@@ -273,8 +273,20 @@ function History({ log }) {
   );
 }
 
+const SHUT_KEY = 'wren.interests.closed';
+const readShut = () => { try { return JSON.parse(localStorage.getItem(SHUT_KEY)) || {}; } catch { return {}; } };
+
 /** My interests: a bar for how much I honestly know, and a notebook of what I learned for each. */
 function Interests({ studies, open, setOpen }) {
+  const [shut, setShut] = useState(readShut);
+  // Each group remembers if it was open or closed. Other starts closed: it is the long tail.
+  const isOpen = (c) => (c in shut ? !shut[c] : c !== 'Other');
+  const setGroupOpen = (c, on) => {
+    if (isOpen(c) === on) return;
+    const next = { ...shut, [c]: !on };
+    setShut(next);
+    try { localStorage.setItem(SHUT_KEY, JSON.stringify(next)); } catch { /* private mode: it just won't be remembered */ }
+  };
   const cur = studies.find((x) => x.slug === open);
   if (studies.length === 0) {
     return (
@@ -321,8 +333,8 @@ function Interests({ studies, open, setOpen }) {
   return (
     <div className="wk-groups">
       {groupInterests(studies).map((g) => (
-        <section key={g.category} aria-labelledby={`wk-cat-${g.category}`}>
-          <h2 className="wk-cat" id={`wk-cat-${g.category}`}>{g.category}<span>{g.items.length}</span></h2>
+        <details key={g.category} className="wk-group" open={isOpen(g.category)} onToggle={(e) => setGroupOpen(g.category, e.currentTarget.open)}>
+          <summary className="wk-cat"><CaretRight className="wk-cat-caret" weight="bold" aria-hidden="true" /><h2>{g.category}</h2><span>{g.items.length}</span></summary>
           <ul className="wk-studies">
             {g.items.map((x) => (
               <li key={x.slug}>
@@ -335,7 +347,7 @@ function Interests({ studies, open, setOpen }) {
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       ))}
     </div>
   );

@@ -116,3 +116,13 @@ test('interests get a category: explicit first, then keywords, else Other', () =
 test('the interest name decides its group before the longer text does', () => {
   assert.equal(interestCategory('', 'Octopus arm autonomy', 'x', 'arms think', 'Arms hold most neurons.'), 'Nature');
 });
+test('Wren’s real interests mostly land in a real group, not Other', () => {
+  const names = {
+    'Octopus arm autonomy and distributed neural control': 'Nature', 'Small-farm record keeping': 'Farm', 'Phyllotaxis and the golden angle': 'Nature',
+    'Cattle genetics and breeding': 'Farm', 'Calm wall displays': 'Tech', 'Autonomous agents like Pino': 'Tech', 'How bees count, and whether they grasp zero': 'Nature',
+    'Periodical cicadas and their prime-number life cycles': 'Nature', 'Matiyasevich’s theorem: how Fibonacci numbers make exponentiation Diophantine': 'Math',
+    'The Curie transition and critical exponents in ferromagnets': 'Science', 'Hilbert’s tenth problem and undecidability of Diophantine equations': 'Math',
+    'Ramanujan’s partition congruences': 'Math', 'Mantis shrimp (stomatopod) color vision': 'Nature',
+  };
+  for (const [n, c] of Object.entries(names)) assert.equal(interestCategory('', n), c, n);
+});

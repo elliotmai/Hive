@@ -169,7 +169,7 @@ export function claudeNotes(rows) {
  *                                         why: why it caught my interest
  *                                         known: one line on what I know so far
  *                                         next: what I want to learn next
- *                                         category: Nature, Science, Math, Craft, Mind, Culture or Other (optional)
+ *                                         category: Nature, Math, Science, Tech, Farm, Mind, Craft, Culture or Other (optional)
  *   claude.notebook.<slug>.YYYY-MM-DD   that day's notebook entry for the interest; lines starting
  *                                       "Source: https://..." are its sources, the rest is the entry
  * The level moves only with what the notebook really covers.
@@ -195,14 +195,17 @@ const latest = (rows) => {
 };
 
 /** The groups an interest can sit in. Wren picks one with a `category:` line; older ones are sorted by keyword. */
-export const INTEREST_CATEGORIES = ['Nature', 'Science', 'Math', 'Craft', 'Mind', 'Culture', 'Other'];
+export const INTEREST_CATEGORIES = ['Nature', 'Math', 'Science', 'Tech', 'Farm', 'Mind', 'Craft', 'Culture', 'Other'];
+// Checked in this order against the interest's name first, so a bee clock is Nature, not Mind.
 const CATEGORY_WORDS = [
-  ['Math', /\b(math|prime|geometry|topology|algebra|calculus|proof|fractal|number theory|statistic|probabilit|logic|puzzle|cipher|cryptograph)/i],
-  ['Mind', /\b(mind|brain|conscious|cogniti|memory|neuro|psycholog|sleep|dream|attention|perception|learning|language|philosoph|emotion|clock|circadian)/i],
-  ['Nature', /\b(bee|octopus|bird|tree|plant|animal|insect|ocean|sea|river|forest|weather|cloud|soil|fungi|mushroom|ecolog|migrat|whale|ant|spider|garden|cattle|nature)/i],
-  ['Craft', /\b(craft|build|wood|metal|weav|knit|sew|cook|bread|ferment|brew|bak|forge|ceramic|pottery|solder|electronics|tool|joinery|print|design|typograph)/i],
-  ['Culture', /\b(history|histor|music|art\b|poem|poetry|novel|film|myth|religio|ancient|empire|archaeolog|language|culture|architecture|map)/i],
-  ['Science', /\b(physic|chemi|quantum|astronom|planet|star|space|energy|light|magnet|atom|molecul|geolog|climate|engine|material|biolog|gene|cell|evolution|science)/i],
+  ['Farm', /\b(farm|cattle|cow|calf|calves|breeding|livestock|chicken|poultry|hay|pasture|herd|sire|epd|barn|ranch|crop|harvest|orchard|record keeping)/i],
+  ['Nature', /\b(bee|bees|honeybee|octopus|cephalopod|cicada|mantis|shrimp|bird|tree|plant|phyllotaxis|animal|insect|ocean|sea|river|forest|weather|cloud|soil|fung|mushroom|ecolog|migrat|whale|ant|spider|garden|nature|species|predator|moth|butterfl|monarch|wolf|wombat|pollinat|coral|seed|leaf|flower)/i],
+  ['Math', /\b(math|prime|geometry|topolog|algebra|calculus|proof|fractal|number|fibonacci|diophantine|hilbert|theorem|ramanujan|partition|congruence|modular|undecidab|golden angle|combinator|graph theory|statistic|probabilit|logic|puzzle|cipher|cryptograph|matiyasevich|euler|gauss)/i],
+  ['Science', /\b(physic|chemi|quantum|astronom|planet|star|space|energy|light|magnet|ferromagnet|curie|critical exponent|phase transition|atom|molecul|geolog|climate|material|biolog|gene|genetic|cell|evolution|thermodynamic|entropy|optic|laser|crystal|science)/i],
+  ['Tech', /\b(agent|autonomous|display|screen|software|computer|code|program|algorithm|network|raspberry|pi\b|robot|ai\b|machine learning|model|interface|design|calm|glanceable|app\b|system|sensor|electronics|solder|radio|battery|loop)/i],
+  ['Mind', /\b(mind|brain|conscious|cogniti|memory|neuro|psycholog|sleep|dream|attention|perception|learning|language|philosoph|emotion|clock|circadian|habit|focus)/i],
+  ['Craft', /\b(craft|build|wood|metal|weav|knit|sew|cook|bread|sourdough|ferment|brew|bak|forge|ceramic|pottery|joinery|print|typograph|garment|recipe)/i],
+  ['Culture', /\b(history|histor|music|art\b|poem|poetry|novel|film|myth|religio|ancient|empire|archaeolog|culture|architecture|map)/i],
 ];
 /** The interest's group: Wren's own `category:` when it is one of ours, else the best keyword match, else Other. */
 export function interestCategory(explicit, ...text) {

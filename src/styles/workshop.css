@@ -197,7 +197,14 @@
 
 /* ---- interests grouped by category; journal entries ---------------------------------------------------------- */
 .wk-groups { display: grid; gap: var(--s5); }
-.wk-cat { display: flex; align-items: baseline; gap: var(--s2); margin: 0 0 var(--s3); font-size: var(--t-md); font-weight: 700; letter-spacing: .02em; }
+.wk-cat { display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin: 0; cursor: pointer; list-style: none; }
+.wk-cat::-webkit-details-marker { display: none; }
+.wk-cat h2 { margin: 0; font-size: var(--t-md); font-weight: 700; letter-spacing: .02em; }
+.wk-cat-caret { color: var(--wk); flex: none; }
+.wk-group[open] > .wk-cat .wk-cat-caret { transform: rotate(90deg); }
+.wk-group[open] > .wk-cat { margin-bottom: var(--s2); }
+.wk-cat:focus-visible { outline: 3px solid #9fb4ff; outline-offset: 2px; border-radius: 8px; }
+@media (prefers-reduced-motion: no-preference) { .wk-cat-caret { transition: transform .18s cubic-bezier(.22, 1, .36, 1); } }
 .wk-cat span { font-size: var(--t-sm); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .wk-cat-tag { margin: calc(var(--s2) * -1) 0 var(--s3); font-size: var(--t-sm); font-weight: 600; color: var(--wk); }
 .wk-explain { margin: 0 0 var(--s4); max-width: 40rem; font-size: var(--t-sm); color: var(--muted); line-height: 1.5; }

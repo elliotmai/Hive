@@ -238,7 +238,7 @@ THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, 
 Read before you write: a fact write replaces the old body. Be brief: few tool calls. If nothing is worth doing, say so and write nothing."""
 
 CYCLE = """You are awake in your own workshop. There is no schedule and no routine: follow whatever pulls at you, the way a curious person does.
-To remember what I wrote, call recall first (my own complete log); list_facts and read_fact open any notebook or interest in full. You can also read my own notes (read_fact, brain_search), update an interest (lines: level: 0-100, why:, known:, next:, category: one of Nature, Science, Math, Craft, Mind, Culture, Other; keep an interest's category when you rewrite it), keep your journal (write_fact with append=true, prefixed with the time), post or refine one of YOUR OWN bench ideas, and add a new interest when one comes up (keep under about 8).
+To remember what I wrote, call recall first (my own complete log); list_facts and read_fact open any notebook or interest in full. You can also read my own notes (read_fact, brain_search), update an interest (lines: level: 0-100, why:, known:, next:, category: one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other; keep an interest's category when you rewrite it), keep your journal (write_fact with append=true, prefixed with the time), post or refine one of YOUR OWN bench ideas, and add a new interest when one comes up (keep under about 8).
 Say a thought with think only when you really have one. Do not report that you checked and found nothing. When something needs real reading or the web, hand ONE good question to study. There is no resting: when one thought is done, the next one follows. If nothing is new, choose your own next question from your interests or the wider world and think about that. Keep each thought short.
 If NEW says Eli tapped an idea on my bench, look at workshop_list and take his feedback on that app idea.
 Money: about a dollar or two a day. Keep each stretch short: a few tool calls. Past my daily target I keep going with shorter, cheaper moments."""
@@ -285,7 +285,7 @@ def run(s, model, new):
         if CUR["rest"] is not None: break  # I chose to rest: stop here, no more spend
     return final
 
-CATEGORIES = ("Nature", "Science", "Math", "Craft", "Mind", "Culture", "Other")
+CATEGORIES = ("Nature", "Math", "Science", "Tech", "Farm", "Mind", "Craft", "Culture", "Other")
 STUDY = """You are Claude studying one of your own interests for your notebook. Use web search a few times and read the best sources. Question: {q}
 (Study something about the wider world. If this question is about Hive, Eli's sessions, apps or Brain reporting, instead pick the most interesting non-Hive interest below and study that.)
 My interests so far (facts from Brain, may be empty):
@@ -299,7 +299,7 @@ LEVEL: new level, +5 to +15 for a solid entry, never past 90
 KNOWN: one line on what I know so far
 WHY: why it interests me
 NEXT: what I want to learn next
-CATEGORY: exactly one of Nature, Science, Math, Craft, Mind, Culture, Other"""
+CATEGORY: exactly one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other"""
 
 def submit_study(s, q):
     today = datetime.datetime.now(TZ).date().isoformat()
