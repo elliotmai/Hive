@@ -6,6 +6,15 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.05.5',
+    date: 'December 2026',
+    items: [
+      'Calendar on phones: the day gets the screen. Accounts, household and Find time fold behind one filter button, the Add event button floats in reach, and the day view drops its repeated date row.',
+      'Calendar is quicker to move through: the weeks before and after load quietly ahead of you, the toolbar no longer disappears while a new week loads, and Google reads are lighter.',
+      'Tap the date at the top of Calendar to jump to any day.',
+    ],
+  },
+  {
     version: '2026.12.05.4',
     date: 'December 2026',
     items: [
