@@ -2,13 +2,14 @@ import { Suspense, lazy } from 'react';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { NetworkStatus } from '@/components/NetworkStatus';
-import { WhatsNew } from '@/components/WhatsNew';
 import { KitchenTimerAlarm } from '@/components/KitchenTimerAlarm';
 import { KitchenTimersProvider } from '@/context/KitchenTimers';
 import { Hive } from '@/hive/Hive';
 
 // Hive TV (/tv): the living-room screen, on its own, without Hive's home screen.
 const TV = lazy(() => import('@/hive/TV').then((m) => ({ default: m.TV })));
+// The what's-new card (and its 36 KB of release notes) loads after first paint.
+const WhatsNew = lazy(() => import('@/components/WhatsNew').then((m) => ({ default: m.WhatsNew })));
 const isTv = () => /^\/tv\/?$/.test(window.location.pathname);
 
 /**
@@ -25,7 +26,7 @@ export default function App() {
           <KitchenTimerAlarm />
         </KitchenTimersProvider>
         <NetworkStatus />
-        <WhatsNew />
+        <Suspense fallback={null}><WhatsNew /></Suspense>
       </ToastProvider>
     </ThemeProvider>
   );
