@@ -170,6 +170,10 @@ export function claudeNotes(rows) {
  *                                         known: one line on what I know so far
  *                                         next: what I want to learn next
  *                                         category: Nature, Math, Science, Tech, Farm, Mind, Craft, Culture or Other (optional)
+ *                                         topics: slug, slug, ... (optional) makes this an interest with several topics.
+ *                                           Each listed slug is a topic with its own interest fact (name, level, known)
+ *                                           and its own notebook entries; the topic then shows inside this interest
+ *                                           instead of on its own. Take the line away to split them apart again.
  *   claude.notebook.<slug>.YYYY-MM-DD   that day's notebook entry for the interest; lines starting
  *                                       "Source: https://..." are its sources, the rest is the entry
  * The level moves only with what the notebook really covers.
@@ -242,7 +246,7 @@ export function claudeInterests(rows) {
     if (!entries.has(m[1])) entries.set(m[1], []);
     entries.get(m[1]).push({ date: m[2], text, sources, id: k.id });
   }
-  return facts.flatMap((k) => {
+  const all = facts.flatMap((k) => {
     const m = INTEREST.exec(k.subject);
     if (!m) return [];
     const lvl = Number.parseInt(field(k.body, 'level'), 10);
@@ -252,9 +256,31 @@ export function claudeInterests(rows) {
       level: Number.isFinite(lvl) ? Math.min(100, Math.max(0, lvl)) : 0,
       why: field(k.body, 'why'), known: field(k.body, 'known'), next: field(k.body, 'next'),
       category: interestCategory(field(k.body, 'category'), String(k.title || m[1]), m[1].replace(/-/g, ' '), field(k.body, 'why'), field(k.body, 'known')),
+      topicSlugs: field(k.body, 'topics').split(/[,|\s]+/).map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z0-9][a-z0-9-]{0,59}$/.test(s)),
       entries: list, updated: list[0]?.date || String(k.created_at || '').slice(0, 10),
     }];
-  }).sort((a, b) => b.updated.localeCompare(a.updated) || a.name.localeCompare(b.name));
+  });
+  // An interest with a `topics:` line gathers those topics (each keeps its own notebook); they leave the top level.
+  const bySlug = new Map(all.map((x) => [x.slug, x]));
+  const inside = new Set();
+  const withTopics = all.map((x) => {
+    const slugs = x.topicSlugs.filter((s) => s !== x.slug);
+    if (!slugs.length) return x;
+    const topics = slugs.map((s) => {
+      inside.add(s);
+      const own = bySlug.get(s);
+      const list = own?.entries || (entries.get(s) || []).sort((a, b) => b.date.localeCompare(a.date));
+      return own ? { ...own, entries: list } : { slug: s, name: s.replace(/-/g, ' '), level: 0, why: '', known: '', next: '', entries: list, updated: list[0]?.date || '' };
+    });
+    const all2 = [...x.entries, ...topics.flatMap((tp) => tp.entries)].sort((a, b) => b.date.localeCompare(a.date));
+    return {
+      ...x, topics, entries: all2,
+      level: x.level || Math.max(0, ...topics.map((tp) => tp.level)),
+      updated: [x.updated, ...topics.map((tp) => tp.updated)].filter(Boolean).sort().pop() || x.updated,
+    };
+  });
+  return withTopics.filter((x) => !inside.has(x.slug) || x.topics).map((x) => { const o = { ...x }; delete o.topicSlugs; return o; })
+    .sort((a, b) => b.updated.localeCompare(a.updated) || a.name.localeCompare(b.name));
 }
 
 /** My own words for each place an idea can be, and for the household's taps. */

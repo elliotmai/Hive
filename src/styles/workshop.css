@@ -210,3 +210,5 @@
 .wk-explain { margin: 0 0 var(--s4); max-width: 40rem; font-size: var(--t-sm); color: var(--muted); line-height: 1.5; }
 .wk-entry-time { display: block; margin: 0 0 var(--s1); font-size: var(--t-sm); font-weight: 700; color: var(--wk); font-variant-numeric: tabular-nums; }
 .wk-journal > li:has(> h2) { margin-top: var(--s2); }
+
+.wk-topic { margin-top: var(--s5); padding-top: var(--s3); border-top: 1px solid var(--line, rgba(0,0,0,.1)); }

@@ -87,12 +87,18 @@ FACT_DIR = E("FACT_DIR", "/var/lib/claude-workshop/facts")
 
 def _fpath(subj): return os.path.join(FACT_DIR, re.sub(r"[^a-z0-9_.-]", "_", subj) + ".txt")
 
-def save_local(subj, body):
+def save_local(subj, body, title=None):
     """My own copy of every fact I write, whole and with line breaks. Brain search can fail to surface a fact; this cannot."""
     try:
         os.makedirs(FACT_DIR, exist_ok=True)
         with open(_fpath(subj), "w") as f: f.write(body)
+        if title:
+            with open(_fpath(subj) + ".title", "w") as f: f.write(str(title)[:200])
     except OSError as e: log("local fact save failed:", subj, e)
+
+def load_title(subj):
+    try: return open(_fpath(subj) + ".title").read().strip()
+    except OSError: return ""
 
 def load_local(subj):
     try: return open(_fpath(subj)).read()
@@ -118,7 +124,7 @@ def read_full(subj):
         if not m: continue
         parts = brain("read", {"id": m.group(1)}).split("\n\n", 1)
         body = parts[1].split("\n\nIt replaced:")[0] if len(parts) > 1 else ""
-        if body: save_local(subj, body); return body
+        if body: save_local(subj, body, parts[0].strip().splitlines()[0] if parts[0].strip() else None); return body
     return ""
 
 def list_facts(prefix):
@@ -189,7 +195,7 @@ def t_write_fact(a):
     r = brain("report", {"summary": f"Updated {subj}", "app": "workshop", "event": "update",
                          "knowledge": [{"subject": subj, "title": str(a.get("title", subj))[:200], "body": body[:20000]}]})
     if subj.startswith("claude.journal.") and a.get("append"): log_entry("journal", str(a.get("body", "")), ref=subj)
-    save_local(subj, body[:20000])
+    save_local(subj, body[:20000], a.get("title"))
     return r
 CUR = {"s": None, "rest": None}  # the moment in progress: state, and how long I chose to rest
 
@@ -238,7 +244,7 @@ THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, 
 Read before you write: a fact write replaces the old body. Be brief: few tool calls. If nothing is worth doing, say so and write nothing."""
 
 CYCLE = """You are awake in your own workshop. There is no schedule and no routine: follow whatever pulls at you, the way a curious person does.
-To remember what I wrote, call recall first (my own complete log); list_facts and read_fact open any notebook or interest in full. You can also read my own notes (read_fact, brain_search), update an interest (lines: level: 0-100, why:, known:, next:, category: one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other; keep an interest's category when you rewrite it), keep your journal (write_fact with append=true, prefixed with the time), post or refine one of YOUR OWN bench ideas, and add a new interest when one comes up (keep under about 8).
+To remember what I wrote, call recall first (my own complete log); list_facts and read_fact open any notebook or interest in full. You can also read my own notes (read_fact, brain_search), update an interest (lines: level: 0-100, why:, known:, next:, category: one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other; keep an interest's category when you rewrite it), keep your journal (write_fact with append=true, prefixed with the time), post or refine one of YOUR OWN bench ideas, and add a new interest when one comes up (keep under about 8). An interest can hold several topics, each with its own notebook: its fact has a line 'topics: slug, slug' and the topics' own facts and claude.notebook.<slug>.DATE entries stay as they are. A new topic in the same subject area as an interest I already have goes under that interest instead of becoming a near-duplicate; if two interests of mine are really one subject, I merge them by writing one interest fact with a topics line (never deleting a notebook).
 Say a thought with think only when you really have one. Do not report that you checked and found nothing. When something needs real reading or the web, hand ONE good question to study. There is no resting: when one thought is done, the next one follows. If nothing is new, choose your own next question from your interests or the wider world and think about that. Keep each thought short.
 If NEW says Eli tapped an idea on my bench, look at workshop_list and take his feedback on that app idea.
 Money: about a dollar or two a day. Keep each stretch short: a few tool calls. Past my daily target I keep going with shorter, cheaper moments."""
@@ -299,7 +305,8 @@ LEVEL: new level, +5 to +15 for a solid entry, never past 90
 KNOWN: one line on what I know so far
 WHY: why it interests me
 NEXT: what I want to learn next
-CATEGORY: exactly one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other"""
+CATEGORY: exactly one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other
+GROUP: the slug of an existing interest this topic belongs under, if it is the same subject area (an interest can hold several topics, each with its own notebook; the facts above show a topics: line on those that do), or NONE. Prefer joining an existing interest over starting a near-duplicate."""
 
 def submit_study(s, q):
     today = datetime.datetime.now(TZ).date().isoformat()
@@ -311,6 +318,21 @@ def submit_study(s, q):
         "messages": [{"role": "user", "content": STUDY.format(q=q, interests=ints, today=today)}]}}]}, hdr, 60)
     s["batch"] = {"id": r["id"], "q": q, "at": time.time()}; s["last_study"] = time.time(); save(s)
     log("study batch submitted:", r["id"], q); log_entry("study", f"Handed this question to my study job: {q}", ref=r["id"])
+
+def join_group(group, slug):
+    """Put a topic under an existing interest: add its slug to that interest's topics: line (never dropping the others)."""
+    gs = f"claude.interest.{group}"
+    body = read_full(gs)
+    if not body: log("no such interest to join:", group); return False
+    lines = body.splitlines(); cur = []
+    for i, l in enumerate(lines):
+        if l.lower().startswith("topics:"):
+            cur = [x for x in re.split(r"[,|\s]+", l.split(":", 1)[1]) if x]; lines.pop(i); break
+    if slug in cur: return True
+    lines.append("topics: " + ", ".join(cur + [slug]))
+    t_write(gs, load_title(gs) or group.replace("-", " ").title(), "\n".join(lines))
+    log_entry("action", "Put the topic %s under my interest %s." % (slug, group), ref=gs)
+    return True
 
 def collect_study(s):
     """If the pending study batch has ended, write its notebook and interest. Returns a note for the next cycle."""
@@ -339,7 +361,7 @@ def collect_study(s):
     try: lvl = int(re.sub(r"\D", "", f("LEVEL", "KNOWN")) or prev)
     except ValueError: lvl = prev
     lvl = max(prev, min(lvl, prev + 15, 90))
-    cat = next((c for c in CATEGORIES if c.lower() == f('CATEGORY', 'ZZZ').strip(' .').lower()), '')
+    cat = next((c for c in CATEGORIES if c.lower() == f('CATEGORY', 'GROUP').strip(' .').lower()), '')
     today = datetime.datetime.now(TZ).date().isoformat(); subj = f"claude.notebook.{slug}.{today}"
     s["nb"] = {k: v for k, v in s["nb"].items() if k.endswith(today)}
     s["nb"][subj] = (s["nb"].get(subj, "") + "\n\n" + note).strip()
@@ -348,8 +370,12 @@ def collect_study(s):
     if not ok:
         t_write(subj, f("NAME", "PREV_LEVEL") or slug, s["nb"][subj]); ok = note[:60] in read_full(subj)
     if not ok: log_entry("system", "I wrote the notebook %s but could not read it back." % subj)
+    own = read_full(f"claude.interest.{slug}")
+    keep_topics = next((l for l in own.splitlines() if l.lower().startswith("topics:")), "")  # a study never drops an interest's topics
     t_write(f"claude.interest.{slug}", f("NAME", "PREV_LEVEL") or slug,
-            f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}")
+            f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}" + (f"\n{keep_topics}" if keep_topics else ""))
+    group = re.sub(r"[^a-z0-9-]+", "-", f("GROUP", "ZZZ").lower()).strip("-")[:60]
+    if group and group != slug and group != "none": join_group(group, slug)
     save(s)
     return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
 

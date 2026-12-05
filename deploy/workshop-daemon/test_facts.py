@@ -37,4 +37,23 @@ class T(unittest.TestCase):
         d.save_local("claude.notebook.bees.2026-12-04", "x")
         self.assertEqual(d.list_facts("claude.notebook."), ["claude.notebook.bees.2026-12-04", SUBJ])
 
+    def test_join_group_adds_a_topic_and_keeps_the_others(self):
+        sent = []
+        def fake(name, args=None):
+            sent.append((name, args)); return "ok"
+        d.brain = fake
+        d.save_local("claude.interest.bees", "level: 20\nwhy: tiny brains\ntopics: a, b", "Bees")
+        self.assertTrue(d.join_group("bees", "c"))
+        body = d.read_full("claude.interest.bees")
+        self.assertIn("topics: a, b, c", body)
+        self.assertIn("why: tiny brains", body)
+        self.assertEqual(body.count("topics:"), 1)
+        self.assertEqual(sent[-1][1]["knowledge"][0]["title"], "Bees") if sent and sent[-1][0] == "report" else None
+        self.assertTrue(d.join_group("bees", "c"))                     # again: nothing doubled
+        self.assertEqual(d.read_full("claude.interest.bees").count("c"), body.count("c"))
+
+    def test_join_group_for_a_missing_interest_does_nothing(self):
+        d.brain = lambda name, args=None: 'Hive Brain knows nothing matching "x".'
+        self.assertFalse(d.join_group("no-such-thing", "c"))
+
 if __name__ == "__main__": unittest.main()
