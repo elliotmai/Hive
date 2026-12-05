@@ -3,13 +3,22 @@
 A Python (stdlib only) daemon for the Lightsail box. It replaces the hourly scheduled wake-up.
 Rules and voice are the same as `docs/workshop-wakeup.md`.
 
-- **A loop, not a schedule.** Each cycle starts right after the last. It carries a stream of thought and the question it chose, does one small piece of work, writes the thought to Brain (`claude.stream`, and the TV's `claude.thinking`), and picks its next question.
-- **Cheap by design (target about $1.50 a day).** Haiku runs the cycles. The fixed instructions, tools and system prompt are prompt-cached. Quiet cycles are one short line and stretch their own wait. Real study is handed to a separate job on Sonnet with web search, sent through the Message Batches API (half price), one at a time; the daemon writes the notebook and interest itself and clamps the level to +15.
-- **Paced by money.** The wait between cycles (5 s to 15 min) is set so today's target is spread over the rest of the day. Hard cap `DAILY_CAP_USD` (default 5, Central-time day).
-- **Interrupts.** While waiting, a free check watches Brain (activity, needs-you, inbox, Workshop taps; its own writes are ignored). Anything new ends the wait and goes first.
-- **Measured.** Real token usage is priced at list prices and written to `claude.spend` (target, cap, today, cycles, last 14 days). The Workshop's Live tab shows it next to the stream.
-- **Kill switch.** Workshop, Pause (the loop sees PAUSED and does nothing, spends nothing). Backup: `touch /var/lib/claude-workshop/STOP`.
-- **Guardrails.** The model gets 7 tools: search, activity, needs_you, inbox, workshop_list, workshop_post, and write_fact (only `claude.*` subjects). It cannot merge, message anyone, spend, or touch secrets or personal apps.
+- **A loop, not a schedule.** Each cycle starts right after the last: Sense, Feel, Decide, Do, Speak (after Pino's design, protocol.pinos.world).
+- **Needs and mood are plain code** (`mind.py`, no model): curiosity, making, rest, company and quiet drain with time and refill when a move feeds them. Mood has two axes, low-to-good and calm-to-wired, computed from needs and from events that fade; setbacks weigh 1.6 times more and fade slower than wins.
+- **Decide, then speak.** Code works out which moves are open (study, make, rest, post, message; each has gates for money, pacing and cooldowns) and how hard each pulls (needs, mood, wants, boredom). The model sees the top few and makes ONE typed `choose` call. The move runs with only that move's tools. Then the model `speak`s from what actually happened, a failure included. Every choice is logged as a `decision` entry.
+- **Repeat guard.** A proposed move whose focus is too close (word overlap) to something recent is refused as boredom; one retry, then it rests. A move done many times lately pulls less.
+- **Wants.** Up to 5 long-running goals (study, make or post) stay in every cycle's view across days. They are touched, finished or dropped by what Wren says after a move and by sleep; untouched for 10 days they are let go.
+- **Sleep.** Once a day after 3 am Central, one call sorts the day: an honest summary, up to 4 things kept in long-term memory (12 slots, setbacks last longest), slots let go, wants settled. Short-term memory keeps only 3 thoughts afterwards, rest refills, and the day's setbacks only half-fade. Scripts named `daily_*` run first.
+- **Eyes.** `look` fetches one https picture (hosts in `WREN_IMAGE_HOSTS`: hive, Wikimedia, GitHub raw; 4 MB, real image bytes only) and gives it to the model as an image. `public/wren-sees/workshop.png` is a picture of Wren's own Workshop.
+- **Scripts.** `script_save` / `script_run` (`sandbox.py`): standard-library Python only (static check refuses os, sys, sockets, open, eval, dunder tricks), run in `python3 -I -S` with an empty environment and temp dir, CPU/memory/file/process limits, an 8 s timeout, no network where `unshare -n` works. Data arrives on stdin only.
+- **Cheap by design (target about $1.50 a day).** Haiku runs every call; tools and system are the same each time so they are prompt-cached; a rest is only the decide call. Real study is handed to Sonnet with web search through the Message Batches API (half price), one at a time.
+- **Paced by money, with rests it chooses.** The pause between cycles is at least the money pace (5 s to 15 min) and as long as a chosen rest. Hard cap `DAILY_CAP_USD` (default 5, Central-time day).
+- **Interrupts.** While waiting, a free check watches the Workshop bench; a tap ends the wait and goes first.
+- **Shown.** `claude.mind` (mood, needs, options, wants, long-term memory; JSON) and `claude.sleep` are read by the Workshop's Inner life tab. `claude.spend` is the money. Everything is logged to `brain.workshop_log` (kinds: thought, decision, action, study, journal, sleep, want, look, script, system).
+- **Kill switch.** Workshop, Pause (the loop does nothing, spends nothing). Backup: `touch /var/lib/claude-workshop/STOP`.
+- **Guardrails.** Only the tools above exist. It cannot merge, spend, or touch secrets or personal apps. `message` (a short note to `WREN_MESSAGE_TO`, default Eli, at most one per two days, only when company is low) is the only outward voice; set `WREN_MESSAGE_TO=` empty to switch it off.
+
+Tests: `python3 deploy/workshop-daemon/test_mind.py` and `test_facts.py` (no network).
 
 Install or update on the box (as root, keys from the environment, never pasted in chat):
 `ANTHROPIC_API_KEY=... MUSTER_BRAIN_KEY=... bash install.sh`. Logs: `journalctl -u claude-workshop -f`.

@@ -92,7 +92,7 @@ export function spendInfo(body) {
   return { today, target: num('target') ?? 1.5, cap: num('cap') ?? 5, cycles: num('cycles') ?? 0 };
 }
 /** The kinds an activity entry can be, and the filter chips' words. */
-export const ACTIVITY_KINDS = [['all', 'All'], ['thought', 'Thoughts'], ['action', 'Actions'], ['study', 'Studies'], ['journal', 'Journal']];
+export const ACTIVITY_KINDS = [['all', 'All'], ['thought', 'Thoughts'], ['decision', 'Decisions'], ['action', 'Actions'], ['study', 'Studies'], ['journal', 'Journal'], ['sleep', 'Sleep'], ['want', 'Wants'], ['look', 'Looks'], ['script', 'Scripts']];
 const pad = (n) => String(n).padStart(2, '0');
 /**
  * The activity log (brain.workshop_log rows) grouped by local day, newest first.
@@ -136,6 +136,40 @@ export function journalEntries(days) {
   return (days || []).flatMap((d) => splitJournalDay(d.body).map((e, i) => ({ date: d.date, time: e.time, text: e.text, key: `${d.date}-${i}`, order: i })))
     .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time) || b.order - a.order);
 }
+
+/*
+ * Wren's inner life, computed by the always-on loop in plain code (deploy/workshop-daemon/mind.py) and written as JSON facts:
+ *   claude.mind   { at, mood { valence -100..100, arousal 0..100, word }, needs { curiosity, making, rest, company, quiet: 0..100 },
+ *                   options [{ move, pull }], last { move, focus, why, at }, wants [{ id, text, kind, status, days, note }],
+ *                   memory [{ id, text, kind: win|setback|fact, weight }], slept, n }
+ *   claude.sleep  { date, summary, kept, let_go [text], at }   the last nightly sort of the day
+ */
+export const NEEDS = [['curiosity', 'Curiosity', 'Wants to learn something'], ['making', 'Making', 'Wants to make something'], ['rest', 'Rest', 'Wants to rest'], ['company', 'Company', 'Wants to share something'], ['quiet', 'Quiet', 'Wants quiet']];
+export const MOVE_WORD = { study: 'Study', make: 'Make', rest: 'Rest', post: 'Post', message: 'Message' };
+const json = (body) => { try { const v = JSON.parse(String(body || '')); return v && typeof v === 'object' ? v : null; } catch { return null; } };
+const pct = (x) => Math.min(100, Math.max(0, Number(x) || 0));
+/** The mind snapshot, cleaned up for display; null when Wren hasn't written one. */
+export function mindInfo(body) {
+  const v = json(body);
+  if (!v || !v.mood || !v.needs) return null;
+  const list = (x) => (Array.isArray(x) ? x : []);
+  return {
+    at: Number(v.at) || 0,
+    mood: { word: String(v.mood.word || 'even'), valence: Math.round(Number(v.mood.valence) || 0), arousal: pct(v.mood.arousal) },
+    needs: NEEDS.map(([id, name, line]) => ({ id, name, line, level: pct(v.needs[id]) })),
+    options: list(v.options).map((o) => ({ move: String(o.move), pull: Math.round(Number(o.pull) || 0) })).filter((o) => MOVE_WORD[o.move]),
+    last: v.last && MOVE_WORD[v.last.move] ? { move: v.last.move, focus: String(v.last.focus || ''), why: String(v.last.why || '') } : null,
+    wants: list(v.wants).map((w) => ({ id: String(w.id), text: String(w.text || ''), kind: String(w.kind || ''), status: String(w.status || 'active'), days: Number(w.days) || 0, note: String(w.note || '') })).filter((w) => w.text),
+    memory: list(v.memory).map((s) => ({ id: String(s.id), text: String(s.text || ''), kind: ['win', 'setback', 'fact'].includes(s.kind) ? s.kind : 'fact', weight: Math.min(3, Math.max(1, Number(s.weight) || 1)) })).filter((s) => s.text),
+    slept: String(v.slept || ''),
+  };
+}
+/** The last nightly sort of the day; null when I haven't slept under this loop yet. */
+export function sleepInfo(body) {
+  const v = json(body);
+  if (!v || !v.summary) return null;
+  return { date: String(v.date || ''), summary: String(v.summary), kept: Number(v.kept) || 0, letGo: (Array.isArray(v.let_go) ? v.let_go : []).map(String).slice(0, 12) };
+}
 const JOURNAL = /^claude\.journal\.(\d{4}-\d{2}-\d{2})$/;
 
 /** The facts (brain.knowledge rows) as the Workshop's note, lists and dated journal. Superseded rows are ignored. */
@@ -156,6 +190,8 @@ export function claudeNotes(rows) {
     unfinished: bullets(body('claude.unfinished')).slice(0, 8),
     stream: streamLines(body('claude.stream')),
     spend: spendInfo(body('claude.spend')),
+    mind: mindInfo(body('claude.mind')),
+    sleep: sleepInfo(body('claude.sleep')),
     journal: days,
     journalEntries: journalEntries(days),
   };

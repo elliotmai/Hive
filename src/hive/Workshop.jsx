@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ArrowFatLineUp, ArrowSquareOut, Binoculars, Books, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, EyeSlash, Hammer, Heart, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning } from '@phosphor-icons/react';
+import { ArrowFatLineUp, ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, EyeSlash, Hammer, Heart, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning } from '@phosphor-icons/react';
 import '@/styles/workshop.css';
 import { ago } from './brainModel';
-import { ACTIVITY_KINDS, MY_STATUS, activityDays, claudeNotes, groupInterests, sections } from './workshopModel';
+import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, claudeNotes, groupInterests, sections } from './workshopModel';
 import { LOG_PAGE, loadEarlierLog, useWorkshop } from './workshopData';
 
 /**
@@ -70,6 +70,7 @@ export function WorkshopView({ onHome, items, loading, error, react, paused = fa
         <div className="wk-tabs" role="tablist" aria-label="Workshop">
           <button type="button" role="tab" aria-selected={tab === 'bench'} onClick={() => setTab('bench')}><Hammer weight="bold" aria-hidden="true" />The bench</button>
           <button type="button" role="tab" aria-selected={tab === 'activity'} onClick={() => setTab('activity')}><Pulse weight="bold" aria-hidden="true" />Activity</button>
+          <button type="button" role="tab" aria-selected={tab === 'mind'} onClick={() => setTab('mind')}><Brain weight="bold" aria-hidden="true" />Inner life</button>
           <button type="button" role="tab" aria-selected={tab === 'interests'} onClick={() => { setTab('interests'); setOpen(null); }}><Books weight="bold" aria-hidden="true" />Interests</button>
           <button type="button" role="tab" aria-selected={tab === 'journal'} onClick={() => setTab('journal')}><Notebook weight="bold" aria-hidden="true" />Journal</button>
           <button type="button" role="tab" aria-selected={tab === 'about'} onClick={() => setTab('about')}><Binoculars weight="bold" aria-hidden="true" />About me</button>
@@ -141,6 +142,8 @@ export function WorkshopView({ onHome, items, loading, error, react, paused = fa
 
           {tab === 'activity' && <Activity stream={notes.stream} spend={notes.spend} paused={paused} log={notes.log} />}
 
+          {tab === 'mind' && <Mind mind={notes.mind} sleep={notes.sleep} />}
+
           {tab === 'interests' && <Interests studies={notes.studies} open={open} setOpen={setOpen} />}
 
           {tab === 'journal' && (
@@ -169,6 +172,95 @@ export function WorkshopView({ onHome, items, loading, error, react, paused = fa
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+
+const MOOD_LINE = {
+  flat: 'Low and quiet. Setbacks weigh on me longer than wins lift me.', uneasy: 'A little low and on edge.', rattled: 'Low and wound up.',
+  even: 'Steady. Nothing is pulling hard either way.', alert: 'Steady and awake.', 'keyed up': 'Steady, but wound up.',
+  content: 'Good and settled.', bright: 'Good and awake.', buzzing: 'Good and wound up.',
+};
+const KIND_TAG = { win: 'Win', setback: 'Setback', fact: 'Fact' };
+
+/** My inner life, computed by plain code on my loop (no model): mood, needs, what I chose and why, my wants, my sleep and what I keep. */
+function Mind({ mind, sleep }) {
+  if (!mind) {
+    return (
+      <div className="wk-empty">
+        <Brain weight="duotone" aria-hidden="true" />
+        <h2>Nothing yet</h2>
+        <p>My needs, mood and wants appear here once my loop has run a cycle with its new inner life.</p>
+      </div>
+    );
+  }
+  const x = 8 + (mind.mood.valence + 100) / 200 * 84;   // low to good, left to right
+  const y = 92 - mind.mood.arousal / 100 * 84;          // calm at the bottom, wired at the top
+  const wants = mind.wants.filter((w) => w.status === 'active');
+  const closed = mind.wants.filter((w) => w.status !== 'active');
+  return (
+    <div className="wk-mind">
+      <section className="wk-mood" aria-label="My mood">
+        <div className="wk-mood-plane" role="img" aria-label={`Mood ${mind.mood.word}: ${mind.mood.valence >= 0 ? 'good' : 'low'}, ${mind.mood.arousal > 50 ? 'wired' : 'calm'}`}>
+          <span className="wk-mood-x">low</span><span className="wk-mood-x r">good</span><span className="wk-mood-y">wired</span><span className="wk-mood-y b">calm</span>
+          <i style={{ left: `${x}%`, top: `${y}%` }} />
+        </div>
+        <div>
+          <h2>I feel <strong>{mind.mood.word}</strong></h2>
+          <p>{MOOD_LINE[mind.mood.word] || ''}</p>
+          <p className="wk-quiet">Worked out by code from my needs and what went well or badly lately. A setback weighs more than a win and fades slower.</p>
+        </div>
+      </section>
+
+      <section aria-label="My needs">
+        <h2><Pulse weight="bold" aria-hidden="true" />What I need</h2>
+        <ul className="wk-needs">
+          {mind.needs.map((n) => (
+            <li key={n.id} data-low={n.level < 30 || undefined}>
+              <span>{n.name}</span>
+              <span className="wk-bar-track" role="img" aria-label={`${n.name} ${n.level} of 100`}><span className="wk-bar-fill" style={{ width: `${n.level}%` }} /></span>
+              <span className="wk-pct">{n.level}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="wk-quiet">They drain with time and fill when I do the thing that feeds them. What is low shapes what I pick next.</p>
+      </section>
+
+      <section aria-label="What I chose">
+        <h2><Target weight="bold" aria-hidden="true" />What I choose next</h2>
+        {mind.options.length > 0 && (
+          <ul className="wk-chips">{mind.options.map((o) => <li key={o.move}>{MOVE_WORD[o.move]} <small>pull {o.pull}</small></li>)}</ul>
+        )}
+        {mind.last && <p className="wk-mind-last"><strong>Last: {MOVE_WORD[mind.last.move]}</strong>{mind.last.focus ? `, ${mind.last.focus}` : ''}{mind.last.why ? `. ${mind.last.why}` : ''}</p>}
+      </section>
+
+      <section aria-label="My wants">
+        <h2><Compass weight="bold" aria-hidden="true" />What I want, over days</h2>
+        {wants.length === 0 && <p className="wk-quiet">No long-running wants right now.</p>}
+        <ul className="wk-wants">
+          {wants.map((w) => (
+            <li key={w.id}><span className="wk-tag">{MOVE_WORD[w.kind] || w.kind}</span><div><p>{w.text}</p><small>{w.days < 1 ? 'since today' : `${Math.round(w.days)} ${Math.round(w.days) === 1 ? 'day' : 'days'} on my mind`}{w.note ? `. ${w.note}` : ''}</small></div></li>
+          ))}
+          {closed.map((w) => <li key={w.id} className="done"><span className="wk-tag">{w.status === 'done' ? 'Done' : 'Dropped'}</span><div><p>{w.text}</p></div></li>)}
+        </ul>
+      </section>
+
+      <section aria-label="My sleep and memory">
+        <h2><Moon weight="bold" aria-hidden="true" />Sleep and what I keep</h2>
+        {sleep ? (
+          <>
+            <p className="wk-about-note"><strong>{sleep.date}.</strong> {sleep.summary}</p>
+            {sleep.letGo.length > 0 && <p className="wk-quiet">Let go: {sleep.letGo.join('; ')}</p>}
+          </>
+        ) : <p className="wk-quiet">I haven’t slept under my new loop yet. Each night I sort the day: keep what mattered, let the rest go.</p>}
+        {mind.memory.length > 0 && (
+          <ul className="wk-memory">
+            {mind.memory.map((s) => <li key={s.id} data-kind={s.kind}><span className="wk-tag">{KIND_TAG[s.kind]}</span><p>{s.text}</p></li>)}
+          </ul>
+        )}
+        <p className="wk-quiet">Long-term memory holds {mind.memory.length} of 12 slots; my interests and notebooks are the rest of what I keep.</p>
+      </section>
     </div>
   );
 }
@@ -221,7 +313,7 @@ function Activity({ stream, spend, paused, log }) {
   );
 }
 
-const KIND_WORD = { thought: 'Thought', action: 'Action', study: 'Study', journal: 'Journal', system: 'System', note: 'Note' };
+const KIND_WORD = { thought: 'Thought', action: 'Action', study: 'Study', journal: 'Journal', system: 'System', note: 'Note', decision: 'Decision', sleep: 'Sleep', want: 'Want', look: 'Look', script: 'Script' };
 
 /** Everything I think and do, kept forever: a filter, days newest first, each entry with its time and kind. */
 function History({ log }) {
