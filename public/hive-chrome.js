@@ -46,14 +46,14 @@
 
   var send = function (msg) { msg.v = 1; window.parent.postMessage(msg, HIVE); };
 
-  var css = '.hive-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px 0 8px;border-radius:10px;'
+  var css = '.hive-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;justify-content:center;padding:0 12px 0 10px;border-radius:12px;'
     + 'cursor:pointer;font:600 14px/1 system-ui,-apple-system,"Segoe UI",sans-serif;color:inherit;-webkit-tap-highlight-color:transparent;'
     + 'background:color-mix(in srgb,currentColor 9%,transparent);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;flex:none}'
     + '.hive-btn:hover{background:color-mix(in srgb,currentColor 15%,transparent)}'
     + '.hive-btn:active{transform:scale(.96)}'
     + '.hive-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}'
-    + '.hive-btn svg{width:18px;height:18px;flex:none}'
-    + '.hive-btn.tab{flex-direction:column;gap:3px;height:auto;padding:4px 10px;background:none;font-size:11px;font-weight:500}'
+    + '.hive-btn svg{width:20px;height:20px;flex:none}'
+    + '.hive-btn.tab{flex-direction:column;gap:3px;min-height:44px;padding:4px 10px;background:none;font-size:11px;font-weight:500}'
     + '.hive-btn.tab:hover{background:none;opacity:.8}.hive-btn.tab svg{width:20px;height:20px}'
     + '[data-hive-slot]:empty{display:none}[data-hive-slot]{display:inline-flex;align-items:center;justify-content:center}';
 
