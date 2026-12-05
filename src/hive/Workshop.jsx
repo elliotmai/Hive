@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowFatLineUp, ArrowSquareOut, Binoculars, Books, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, EyeSlash, Hammer, Heart, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning } from '@phosphor-icons/react';
 import '@/styles/workshop.css';
 import { ago } from './brainModel';
-import { ACTIVITY_KINDS, MY_STATUS, activityDays, claudeNotes, sections } from './workshopModel';
+import { ACTIVITY_KINDS, MY_STATUS, activityDays, claudeNotes, groupInterests, sections } from './workshopModel';
 import { LOG_PAGE, loadEarlierLog, useWorkshop } from './workshopData';
 
 /**
@@ -153,14 +153,18 @@ export function WorkshopView({ onHome, items, loading, error, react, paused = fa
                 </div>
               )
               : (
-                <ol className="wk-journal">
-                  {notes.journal.map((j) => (
-                    <li key={j.date}>
-                      <h2>{dayName(j.date)}</h2>
-                      <div className="wk-entry">{j.body.split(/\n{2,}|\n/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>)}</div>
-                    </li>
-                  ))}
-                </ol>
+                <>
+                  <p className="wk-explain">My own write-up, in my words, one entry for each time I sit down to write. Newest first. For everything I do, with times and costs, see Activity.</p>
+                  <ol className="wk-journal">
+                    {notes.journalEntries.map((e, i, all) => (
+                      <li key={e.key}>
+                        {(i === 0 || all[i - 1].date !== e.date) && <h2>{dayName(e.date)}</h2>}
+                        {e.time && <time className="wk-entry-time">{e.time}</time>}
+                        <div className="wk-entry">{e.text.split(/\n+/).filter(Boolean).map((p, j) => <p key={j}>{p}</p>)}</div>
+                      </li>
+                    ))}
+                  </ol>
+                </>
               )
           )}
         </div>
@@ -210,6 +214,7 @@ function Activity({ stream, spend, paused, log }) {
   }
   return (
     <>
+      <p className="wk-explain">Everything I think, study and do, logged automatically with times and costs. It is the full record. My Journal tab is the short write-up I choose to keep.</p>
       <Live stream={stream} spend={spend} paused={paused} showStream={!hasLog} />
       {hasLog && <History log={log} />}
     </>
@@ -285,6 +290,7 @@ function Interests({ studies, open, setOpen }) {
       <article className="wk-study">
         <button type="button" className="wk-back" onClick={() => setOpen(null)}><CaretLeft weight="bold" aria-hidden="true" />All my interests</button>
         <h2>{cur.name}</h2>
+        <p className="wk-cat-tag">{cur.category}</p>
         <Level x={cur} />
         {cur.why && <p className="wk-why"><b>Why I care:</b> {cur.why}</p>}
         {cur.known && <p><b>What I know so far:</b> {cur.known}</p>}
@@ -313,18 +319,25 @@ function Interests({ studies, open, setOpen }) {
     );
   }
   return (
-    <ul className="wk-studies">
-      {studies.map((x) => (
-        <li key={x.slug}>
-          <button type="button" className="wk-study-card" onClick={() => setOpen(x.slug)}>
-            <span className="wk-study-top"><b>{x.name}</b><CaretRight weight="bold" aria-hidden="true" /></span>
-            <Level x={x} />
-            {x.known && <span className="wk-study-known">{x.known}</span>}
-            <span className="wk-meta">{x.entries.length} notebook {x.entries.length === 1 ? 'entry' : 'entries'}{x.updated ? ` · last studied ${dayName(x.updated)}` : ''}</span>
-          </button>
-        </li>
+    <div className="wk-groups">
+      {groupInterests(studies).map((g) => (
+        <section key={g.category} aria-labelledby={`wk-cat-${g.category}`}>
+          <h2 className="wk-cat" id={`wk-cat-${g.category}`}>{g.category}<span>{g.items.length}</span></h2>
+          <ul className="wk-studies">
+            {g.items.map((x) => (
+              <li key={x.slug}>
+                <button type="button" className="wk-study-card" onClick={() => setOpen(x.slug)}>
+                  <span className="wk-study-top"><b>{x.name}</b><CaretRight weight="bold" aria-hidden="true" /></span>
+                  <Level x={x} />
+                  {x.known && <span className="wk-study-known">{x.known}</span>}
+                  <span className="wk-meta">{x.entries.length} notebook {x.entries.length === 1 ? 'entry' : 'entries'}{x.updated ? ` · last studied ${dayName(x.updated)}` : ''}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   );
 }
 

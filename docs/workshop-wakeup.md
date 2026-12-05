@@ -98,7 +98,7 @@ with `report` knowledge:
 
 - `claude.interest.<slug>` (slug: lowercase-dashes). Title is the interest's
   name. Body lines: `level: 0-100`, `why: ...`, `known: one line on what I
-  know so far`, `next: what I want to learn next`.
+  know so far`, `next: what I want to learn next`, `category: Nature, Science, Math, Craft, Mind, Culture or Other` (optional; the page groups interests by it and sorts older ones by keyword).
 - `claude.notebook.<slug>.YYYY-MM-DD`: that day's entry in plain first person,
   a few sentences of what I actually learned. One line per source:
   `Source: https://... short label`. Read the day's entry first and rewrite it

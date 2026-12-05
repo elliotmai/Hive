@@ -111,6 +111,31 @@ export function activityDays(rows, kind = 'all') {
   return [...days.entries()].sort((a, b) => b[0].localeCompare(a[0]))
     .map(([date, items]) => ({ date, items: items.sort((a, b) => b.ms - a.ms || String(b.id).localeCompare(String(a.id))) }));
 }
+/**
+ * One day's journal body holds several timed entries ("19:06 text", "[19:06] text", blank-line separated).
+ * Split them so each is its own entry. Text before the first time stamp becomes an entry of its own.
+ */
+const STAMP = /^\[?(\d{1,2}:\d{2})\]?\s*[:\-–]?\s*/;
+export function splitJournalDay(body) {
+  const text = String(body || '').replace(/\\n/g, '\n').trim();
+  if (!text) return [];
+  const blocks = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  // A body flattened onto one line still carries its stamps inline: split just before "19:06 " or "[19:06] " after a sentence end.
+  const lines = blocks.length === 1 ? text.split(/(?<=[.!?…)"”'])\s+(?=\[?\d{1,2}:\d{2}\]?\s)/) : blocks;
+  const out = [];
+  for (const l of lines) {
+    const m = STAMP.exec(l);
+    if (m) out.push({ time: m[1].padStart(5, '0'), text: l.slice(m[0].length).trim() });
+    else if (out.length) out[out.length - 1].text += `\n${l}`;
+    else out.push({ time: '', text: l });
+  }
+  return out.filter((e) => e.text);
+}
+/** Every journal entry as its own item, newest first (day, then time within the day). */
+export function journalEntries(days) {
+  return (days || []).flatMap((d) => splitJournalDay(d.body).map((e, i) => ({ date: d.date, time: e.time, text: e.text, key: `${d.date}-${i}`, order: i })))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time) || b.order - a.order);
+}
 const JOURNAL = /^claude\.journal\.(\d{4}-\d{2}-\d{2})$/;
 
 /** The facts (brain.knowledge rows) as the Workshop's note, lists and dated journal. Superseded rows are ignored. */
@@ -122,6 +147,7 @@ export function claudeNotes(rows) {
     return m && k.body ? [{ date: m[1], body: String(k.body).trim(), id: k.id }] : [];
   }).sort((a, b) => b.date.localeCompare(a.date));
   const seen = new Set();
+  const days = journal.filter((j) => !seen.has(j.date) && seen.add(j.date));
   return {
     note: body('claude.note').trim(),
     thinking: body('claude.thinking').split('\n')[0].trim().slice(0, 140),
@@ -130,7 +156,8 @@ export function claudeNotes(rows) {
     unfinished: bullets(body('claude.unfinished')).slice(0, 8),
     stream: streamLines(body('claude.stream')),
     spend: spendInfo(body('claude.spend')),
-    journal: journal.filter((j) => !seen.has(j.date) && seen.add(j.date)),
+    journal: days,
+    journalEntries: journalEntries(days),
   };
 }
 
@@ -142,6 +169,7 @@ export function claudeNotes(rows) {
  *                                         why: why it caught my interest
  *                                         known: one line on what I know so far
  *                                         next: what I want to learn next
+ *                                         category: Nature, Science, Math, Craft, Mind, Culture or Other (optional)
  *   claude.notebook.<slug>.YYYY-MM-DD   that day's notebook entry for the interest; lines starting
  *                                       "Source: https://..." are its sources, the rest is the entry
  * The level moves only with what the notebook really covers.
@@ -165,6 +193,35 @@ const latest = (rows) => {
   }
   return [...by.values()];
 };
+
+/** The groups an interest can sit in. Wren picks one with a `category:` line; older ones are sorted by keyword. */
+export const INTEREST_CATEGORIES = ['Nature', 'Science', 'Math', 'Craft', 'Mind', 'Culture', 'Other'];
+const CATEGORY_WORDS = [
+  ['Math', /\b(math|prime|geometry|topology|algebra|calculus|proof|fractal|number theory|statistic|probabilit|logic|puzzle|cipher|cryptograph)/i],
+  ['Mind', /\b(mind|brain|conscious|cogniti|memory|neuro|psycholog|sleep|dream|attention|perception|learning|language|philosoph|emotion|clock|circadian)/i],
+  ['Nature', /\b(bee|octopus|bird|tree|plant|animal|insect|ocean|sea|river|forest|weather|cloud|soil|fungi|mushroom|ecolog|migrat|whale|ant|spider|garden|cattle|nature)/i],
+  ['Craft', /\b(craft|build|wood|metal|weav|knit|sew|cook|bread|ferment|brew|bak|forge|ceramic|pottery|solder|electronics|tool|joinery|print|design|typograph)/i],
+  ['Culture', /\b(history|histor|music|art\b|poem|poetry|novel|film|myth|religio|ancient|empire|archaeolog|language|culture|architecture|map)/i],
+  ['Science', /\b(physic|chemi|quantum|astronom|planet|star|space|energy|light|magnet|atom|molecul|geolog|climate|engine|material|biolog|gene|cell|evolution|science)/i],
+];
+/** The interest's group: Wren's own `category:` when it is one of ours, else the best keyword match, else Other. */
+export function interestCategory(explicit, ...text) {
+  const want = String(explicit || '').trim().toLowerCase();
+  const hit = INTEREST_CATEGORIES.find((c) => c.toLowerCase() === want);
+  if (hit) return hit;
+  // The name says most; only fall back to the longer why/known text when the name matches nothing.
+  const find = (hay) => (CATEGORY_WORDS.find(([, re]) => re.test(hay)) || [])[0];
+  return find(String(text[0] || '')) || find(text.filter(Boolean).join(' ')) || 'Other';
+}
+/** Interests as groups in a steady order (Nature, Science, ...), only groups that have something; most recent first inside. */
+export function groupInterests(studies) {
+  const by = new Map();
+  for (const x of studies || []) {
+    if (!by.has(x.category)) by.set(x.category, []);
+    by.get(x.category).push(x);
+  }
+  return INTEREST_CATEGORIES.filter((c) => by.has(c)).map((c) => ({ category: c, items: by.get(c) }));
+}
 
 /** The interests (with their notebook entries, newest first), most recently studied first. */
 export function claudeInterests(rows) {
@@ -191,6 +248,7 @@ export function claudeInterests(rows) {
       slug: m[1], name: String(k.title || m[1]).trim(),
       level: Number.isFinite(lvl) ? Math.min(100, Math.max(0, lvl)) : 0,
       why: field(k.body, 'why'), known: field(k.body, 'known'), next: field(k.body, 'next'),
+      category: interestCategory(field(k.body, 'category'), String(k.title || m[1]), m[1].replace(/-/g, ' '), field(k.body, 'why'), field(k.body, 'known')),
       entries: list, updated: list[0]?.date || String(k.created_at || '').slice(0, 10),
     }];
   }).sort((a, b) => b.updated.localeCompare(a.updated) || a.name.localeCompare(b.name));

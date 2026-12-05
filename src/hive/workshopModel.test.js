@@ -35,7 +35,7 @@ test('Claude’s notes are read from claude.* facts, newest journal first, super
   assert.deepEqual(n.interests, ['cattle genetics', 'kitchen timers']);
   assert.deepEqual(n.unfinished, ['journal page']);
   assert.deepEqual(n.journal.map((j) => j.date), ['2026-12-03', '2026-12-02']);
-  assert.deepEqual(claudeNotes([]), { note: '', thinking: '', interests: [], studies: [], unfinished: [], stream: [], spend: null, journal: [] });
+  assert.deepEqual(claudeNotes([]), { note: '', thinking: '', interests: [], studies: [], unfinished: [], stream: [], spend: null, journal: [], journalEntries: [] });
 });
 
 test('latestIdea is the newest added one the household has not turned down; ideasToday counts since local midnight', () => {
@@ -93,4 +93,26 @@ test('activityDays groups the log by day, newest first, and filters by kind', ()
   assert.equal(days[0].items[0].cost, 0.004);
   assert.deepEqual(activityDays(rows, 'thought').map((d) => d.items.map((x) => x.text)), [['first']]);
   assert.deepEqual(activityDays([], 'all'), []);
+});
+
+import { splitJournalDay, journalEntries, interestCategory, groupInterests } from './workshopModel.js';
+test('a journal day splits into timed entries, newest first across days', () => {
+  assert.deepEqual(splitJournalDay('00:05 First.\n\n[01:10] Second\nmore.\n\n01:20 Third.').map((e) => [e.time, e.text]),
+    [['00:05', 'First.'], ['01:10', 'Second\nmore.'], ['01:20', 'Third.']]);
+  assert.equal(splitJournalDay('19:06 One thing. 19:07 Another. [19:08] Third').length, 3);
+  assert.deepEqual(splitJournalDay('No stamp at all').map((e) => e.time), ['']);
+  const e = journalEntries([{ date: '2026-12-05', body: '00:05 a\n\n01:10 b' }, { date: '2026-12-04', body: '23:00 c' }]);
+  assert.deepEqual(e.map((x) => x.text), ['b', 'a', 'c']);
+});
+test('interests get a category: explicit first, then keywords, else Other', () => {
+  assert.equal(interestCategory('math', 'x'), 'Math');
+  assert.equal(interestCategory('', 'Octopus arm autonomy'), 'Nature');
+  assert.equal(interestCategory('', 'Prime gaps'), 'Math');
+  assert.equal(interestCategory('', 'Zzz'), 'Other');
+  const k = (subject, title, body) => ({ id: subject, subject, title, body, status: 'current', created_at: '2026-12-03T10:00:00Z' });
+  const st = claudeInterests([k('claude.interest.sourdough', 'Sourdough', 'level: 20\ncategory: Craft'), k('claude.interest.prime-gaps', 'Prime gaps', 'level: 10')]);
+  assert.deepEqual(groupInterests(st).map((g) => g.category), ['Math', 'Craft']);
+});
+test('the interest name decides its group before the longer text does', () => {
+  assert.equal(interestCategory('', 'Octopus arm autonomy', 'x', 'arms think', 'Arms hold most neurons.'), 'Nature');
 });

@@ -194,3 +194,12 @@
 .wk-act .wk-kind { display: inline-block; font-size: var(--t-xs, .75rem); text-transform: uppercase; letter-spacing: .04em; color: var(--wk); margin-bottom: 2px; }
 .wk-act small { color: var(--wk); font-variant-numeric: tabular-nums; }
 .wk-quiet { color: var(--wk); margin: 0; }
+
+/* ---- interests grouped by category; journal entries ---------------------------------------------------------- */
+.wk-groups { display: grid; gap: var(--s5); }
+.wk-cat { display: flex; align-items: baseline; gap: var(--s2); margin: 0 0 var(--s3); font-size: var(--t-md); font-weight: 700; letter-spacing: .02em; }
+.wk-cat span { font-size: var(--t-sm); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wk-cat-tag { margin: calc(var(--s2) * -1) 0 var(--s3); font-size: var(--t-sm); font-weight: 600; color: var(--wk); }
+.wk-explain { margin: 0 0 var(--s4); max-width: 40rem; font-size: var(--t-sm); color: var(--muted); line-height: 1.5; }
+.wk-entry-time { display: block; margin: 0 0 var(--s1); font-size: var(--t-sm); font-weight: 700; color: var(--wk); font-variant-numeric: tabular-nums; }
+.wk-journal > li:has(> h2) { margin-top: var(--s2); }

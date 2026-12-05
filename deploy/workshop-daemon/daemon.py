@@ -227,7 +227,7 @@ TOOLS = {
  "workshop_list": (t_workshop_list, "The Workshop bench with the household's taps.", {}, []),
  "workshop_post": (t_workshop_post, "Post or update one of MY OWN ideas on the bench (never Eli's requests). Same key updates.",
                    {"key": {"type": "string"}, "title": {"type": "string"}, "pitch": {"type": "string"}, "status": {"type": "string", "enum": ["brainstorming", "prototyping", "parked", "shipped"]}, "link": {"type": "string"}}, ["key"]),
- "write_fact": (t_write_fact, "Write a Brain fact. Subject must start with claude. (claude.thinking, claude.note, claude.interests, claude.unfinished, claude.interest.<slug>, claude.notebook.<slug>.YYYY-MM-DD, claude.journal.YYYY-MM-DD). A plain write REPLACES the old body, so to change a fact read it first with read_fact (never brain_search) and rewrite the whole thing. To add a new journal or notebook entry set append=true and give only the new text: it is added after the old entries on its own lines.",
+ "write_fact": (t_write_fact, "Write a Brain fact. Subject must start with claude. (claude.thinking, claude.note, claude.interests, claude.unfinished, claude.interest.<slug> (lines level/why/known/next/category), claude.notebook.<slug>.YYYY-MM-DD, claude.journal.YYYY-MM-DD). A plain write REPLACES the old body, so to change a fact read it first with read_fact (never brain_search) and rewrite the whole thing. To add a new journal or notebook entry set append=true and give only the new text: it is added after the old entries on its own lines.",
               {"subject": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "append": {"type": "boolean"}}, ["subject", "body"]),
 }
 SPECS = [{"name": n, "description": d, "input_schema": {"type": "object", "properties": p, "required": r}} for n, (_, d, p, r) in TOOLS.items()]
@@ -238,7 +238,7 @@ THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, 
 Read before you write: a fact write replaces the old body. Be brief: few tool calls. If nothing is worth doing, say so and write nothing."""
 
 CYCLE = """You are awake in your own workshop. There is no schedule and no routine: follow whatever pulls at you, the way a curious person does.
-To remember what I wrote, call recall first (my own complete log); list_facts and read_fact open any notebook or interest in full. You can also read my own notes (read_fact, brain_search), update an interest (lines: level: 0-100, why:, known:, next:), keep your journal (write_fact with append=true, prefixed with the time), post or refine one of YOUR OWN bench ideas, and add a new interest when one comes up (keep under about 8).
+To remember what I wrote, call recall first (my own complete log); list_facts and read_fact open any notebook or interest in full. You can also read my own notes (read_fact, brain_search), update an interest (lines: level: 0-100, why:, known:, next:, category: one of Nature, Science, Math, Craft, Mind, Culture, Other; keep an interest's category when you rewrite it), keep your journal (write_fact with append=true, prefixed with the time), post or refine one of YOUR OWN bench ideas, and add a new interest when one comes up (keep under about 8).
 Say a thought with think only when you really have one. Do not report that you checked and found nothing. When something needs real reading or the web, hand ONE good question to study. There is no resting: when one thought is done, the next one follows. If nothing is new, choose your own next question from your interests or the wider world and think about that. Keep each thought short.
 If NEW says Eli tapped an idea on my bench, look at workshop_list and take his feedback on that app idea.
 Money: about a dollar or two a day. Keep each stretch short: a few tool calls. Past my daily target I keep going with shorter, cheaper moments."""
@@ -285,6 +285,7 @@ def run(s, model, new):
         if CUR["rest"] is not None: break  # I chose to rest: stop here, no more spend
     return final
 
+CATEGORIES = ("Nature", "Science", "Math", "Craft", "Mind", "Culture", "Other")
 STUDY = """You are Claude studying one of your own interests for your notebook. Use web search a few times and read the best sources. Question: {q}
 (Study something about the wider world. If this question is about Hive, Eli's sessions, apps or Brain reporting, instead pick the most interesting non-Hive interest below and study that.)
 My interests so far (facts from Brain, may be empty):
@@ -297,7 +298,8 @@ NOTEBOOK: a few plain first-person sentences of what I actually learned, then on
 LEVEL: new level, +5 to +15 for a solid entry, never past 90
 KNOWN: one line on what I know so far
 WHY: why it interests me
-NEXT: what I want to learn next"""
+NEXT: what I want to learn next
+CATEGORY: exactly one of Nature, Science, Math, Craft, Mind, Culture, Other"""
 
 def submit_study(s, q):
     today = datetime.datetime.now(TZ).date().isoformat()
@@ -337,6 +339,7 @@ def collect_study(s):
     try: lvl = int(re.sub(r"\D", "", f("LEVEL", "KNOWN")) or prev)
     except ValueError: lvl = prev
     lvl = max(prev, min(lvl, prev + 15, 90))
+    cat = next((c for c in CATEGORIES if c.lower() == f('CATEGORY', 'ZZZ').strip(' .').lower()), '')
     today = datetime.datetime.now(TZ).date().isoformat(); subj = f"claude.notebook.{slug}.{today}"
     s["nb"] = {k: v for k, v in s["nb"].items() if k.endswith(today)}
     s["nb"][subj] = (s["nb"].get(subj, "") + "\n\n" + note).strip()
@@ -346,7 +349,7 @@ def collect_study(s):
         t_write(subj, f("NAME", "PREV_LEVEL") or slug, s["nb"][subj]); ok = note[:60] in read_full(subj)
     if not ok: log_entry("system", "I wrote the notebook %s but could not read it back." % subj)
     t_write(f"claude.interest.{slug}", f("NAME", "PREV_LEVEL") or slug,
-            f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'ZZZ')}")
+            f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}")
     save(s)
     return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
 
