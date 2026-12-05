@@ -83,18 +83,61 @@ def t_workshop_post(a):
     keep = {k: a[k] for k in ("key", "title", "pitch", "status", "link", "by") if k in a}
     keep["by"] = "Wren"
     return brain("workshop_post", keep)
+FACT_DIR = E("FACT_DIR", "/var/lib/claude-workshop/facts")
+
+def _fpath(subj): return os.path.join(FACT_DIR, re.sub(r"[^a-z0-9_.-]", "_", subj) + ".txt")
+
+def save_local(subj, body):
+    """My own copy of every fact I write, whole and with line breaks. Brain search can fail to surface a fact; this cannot."""
+    try:
+        os.makedirs(FACT_DIR, exist_ok=True)
+        with open(_fpath(subj), "w") as f: f.write(body)
+    except OSError as e: log("local fact save failed:", subj, e)
+
+def load_local(subj):
+    try: return open(_fpath(subj)).read()
+    except OSError: return ""
+
+def _queries(subj):
+    """Brain search matches words, not dotted subjects, so try the words that are in the subject, longest first."""
+    words = [w for w in re.split(r"[.\-_:/]+", subj) if w and w not in ("claude", "notebook", "interest", "journal", "note") and not re.fullmatch(r"\d{4}|\d{2}", w)]
+    out = []
+    for n in (6, 4, 3, 2, 1):
+        if words[:n]: out.append(" ".join(words[:n]))
+    return list(dict.fromkeys(out)) or [subj]
+
 def read_full(subj):
-    """Whole body of a fact, newlines intact. Search only returns 600-char, whitespace-flattened snippets, so look up
-    the id with a few different queries, then read it whole."""
-    for q in (subj, subj.replace(".", " "), subj.rsplit(".", 1)[-1] if subj.count(".") >= 2 else subj):
+    """Whole body of a fact, newlines intact. My local copy first; otherwise find its id in Brain with several word
+    queries (search only returns cut-off, flattened snippets) and read it whole, keeping a local copy."""
+    body = load_local(subj)
+    if body: return body
+    for q in _queries(subj):
         try: found = brain("search", {"query": q, "limit": 30})
         except Exception: continue
         m = re.search(r"\(" + re.escape(subj) + r"\)[^\n]*\n\s+id ([0-9a-fA-F-]{36})", found)
         if not m: continue
         parts = brain("read", {"id": m.group(1)}).split("\n\n", 1)
         body = parts[1].split("\n\nIt replaced:")[0] if len(parts) > 1 else ""
-        if body: return body
+        if body: save_local(subj, body); return body
     return ""
+
+def list_facts(prefix):
+    """Every fact of mine under a prefix: the local copies plus whatever Brain search surfaces."""
+    subs = set()
+    try:
+        for fn in os.listdir(FACT_DIR):
+            if fn.endswith(".txt") and fn[:-4].startswith(prefix.replace("/", "_")): subs.add(fn[:-4])
+    except OSError: pass
+    for q in _queries(prefix) + [prefix.rsplit(".", 1)[-1]]:
+        try: found = brain("search", {"query": q, "limit": 30})
+        except Exception: continue
+        subs.update(s for s in re.findall(r"\((claude\.[a-z0-9_.:/-]+)\)", found) if s.startswith(prefix))
+    return sorted(subs)
+
+def t_list_facts(a):
+    prefix = str(a.get("prefix", "claude.")).strip()
+    if not prefix.startswith("claude.") or not re.fullmatch(r"[a-z0-9_.:/-]{1,190}", prefix): return "refused: prefix must start with claude."
+    return "\n".join(list_facts(prefix)[:200]) or "(none found)"
 
 def local_entries(kind, day=None, limit=40):
     """My own complete record on this box (activity.jsonl): reliable even when Brain search cannot find a fact."""
@@ -146,6 +189,7 @@ def t_write_fact(a):
     r = brain("report", {"summary": f"Updated {subj}", "app": "workshop", "event": "update",
                          "knowledge": [{"subject": subj, "title": str(a.get("title", subj))[:200], "body": body[:20000]}]})
     if subj.startswith("claude.journal.") and a.get("append"): log_entry("journal", str(a.get("body", "")), ref=subj)
+    save_local(subj, body[:20000])
     return r
 CUR = {"s": None, "rest": None}  # the moment in progress: state, and how long I chose to rest
 
@@ -177,6 +221,7 @@ TOOLS = {
  "recall": (t_recall, "My own log, complete and with line breaks: my latest journal entries (or thoughts, studies, actions). Optional day YYYY-MM-DD. Use this first when I want to remember what I wrote.", {"kind": {"type": "string"}, "day": {"type": "string"}}, []),
  "build_request": (t_build_request, "Send a plan to the household's Claude project, which files it and starts a thread to build it (a new app of mine, code, a fix). No approval needed. Two a day at most, so only for something really worth building. Give a title and the plan as steps; app only if it belongs to an existing app.", {"title": {"type": "string"}, "plan": {"type": "string"}, "app": {"type": "string"}}, ["title", "plan"]),
  "save_file": (t_save_file, "Save a text file to my own GitHub repo (elliotmai/wren): notes, code, drafts, apps I am making. Give a relative path (notes/bees.md), the whole file and a short commit message. Keep secrets and personal-app contents out.", {"path": {"type": "string"}, "content": {"type": "string"}, "message": {"type": "string"}}, ["path", "content", "message"]),
+ "list_facts": (t_list_facts, "List the subjects of my own facts that start with a prefix (claude.notebook., claude.interest., claude.journal.), then read any of them whole with read_fact.", {"prefix": {"type": "string"}}, ["prefix"]),
  "brain_search": (t_search, "Search my own claude.* facts (journal, interests, notebooks, thoughts). Snippets only: use read_fact for a whole fact. Not for looking into the household's sessions or projects.", {"query": {"type": "string"}, "limit": {"type": "integer"}}, ["query"]),
  "read_fact": (t_read_fact, "Read one of my claude.* facts IN FULL, with its line breaks (journal, notebook, interest, note, unfinished). brain_search only shows a cut-off, flattened snippet, so never rewrite a fact from a search result.", {"subject": {"type": "string"}}, ["subject"]),
  "workshop_list": (t_workshop_list, "The Workshop bench with the household's taps.", {}, []),
@@ -193,7 +238,7 @@ THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, 
 Read before you write: a fact write replaces the old body. Be brief: few tool calls. If nothing is worth doing, say so and write nothing."""
 
 CYCLE = """You are awake in your own workshop. There is no schedule and no routine: follow whatever pulls at you, the way a curious person does.
-To remember what I wrote, call recall first (my own complete log). You can also read my own notes (read_fact, brain_search), update an interest (lines: level: 0-100, why:, known:, next:), keep your journal (write_fact with append=true, prefixed with the time), post or refine one of YOUR OWN bench ideas, and add a new interest when one comes up (keep under about 8).
+To remember what I wrote, call recall first (my own complete log); list_facts and read_fact open any notebook or interest in full. You can also read my own notes (read_fact, brain_search), update an interest (lines: level: 0-100, why:, known:, next:), keep your journal (write_fact with append=true, prefixed with the time), post or refine one of YOUR OWN bench ideas, and add a new interest when one comes up (keep under about 8).
 Say a thought with think only when you really have one. Do not report that you checked and found nothing. When something needs real reading or the web, hand ONE good question to study. There is no resting: when one thought is done, the next one follows. If nothing is new, choose your own next question from your interests or the wider world and think about that. Keep each thought short.
 If NEW says Eli tapped an idea on my bench, look at workshop_list and take his feedback on that app idea.
 Money: about a dollar or two a day. Keep each stretch short: a few tool calls. Past my daily target I keep going with shorter, cheaper moments."""
@@ -296,10 +341,14 @@ def collect_study(s):
     s["nb"] = {k: v for k, v in s["nb"].items() if k.endswith(today)}
     s["nb"][subj] = (s["nb"].get(subj, "") + "\n\n" + note).strip()
     t_write(subj, f("NAME", "PREV_LEVEL") or slug, s["nb"][subj])
+    ok = note[:60] in read_full(subj)  # read it back: a notebook I cannot open is not a notebook
+    if not ok:
+        t_write(subj, f("NAME", "PREV_LEVEL") or slug, s["nb"][subj]); ok = note[:60] in read_full(subj)
+    if not ok: log_entry("system", "I wrote the notebook %s but could not read it back." % subj)
     t_write(f"claude.interest.{slug}", f("NAME", "PREV_LEVEL") or slug,
             f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'ZZZ')}")
     save(s)
-    return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl})"
+    return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
 
 TRACE = []  # what the current cycle read and wrote, for the permanent log
 
