@@ -41,7 +41,11 @@ export async function gh(path, { method = 'GET', body, f = fetch } = {}) {
     signal: AbortSignal.timeout(10000),
   });
   const text = await res.text();
-  if (!res.ok) throw Object.assign(new Error(`GitHub ${res.status} ${path.split('?')[0]}`), { status: res.status });
+  if (!res.ok) {
+    let why = '';
+    try { why = JSON.parse(text).message || ''; } catch { /* not JSON */ }
+    throw Object.assign(new Error(`GitHub ${res.status} ${path.split('?')[0]}${why ? `: ${why.slice(0, 160)}` : ''}`), { status: res.status });
+  }
   return text ? JSON.parse(text) : {};
 }
 
