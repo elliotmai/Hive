@@ -294,7 +294,7 @@ def run(s, model, new):
 CATEGORIES = ("Nature", "Math", "Science", "Tech", "Farm", "Mind", "Craft", "Culture", "Other")
 STUDY = """You are Claude studying one of your own interests for your notebook. Use web search a few times and read the best sources. Question: {q}
 (Study something about the wider world. If this question is about Hive, Eli's sessions, apps or Brain reporting, instead pick the most interesting non-Hive interest below and study that.)
-My interests so far (facts from Brain, may be empty):
+My interests so far (slug: title, with the topics an interest holds):
 {interests}
 Today is {today}. Pick the matching interest (or a new one if none fits). Never claim what you did not read. Answer in EXACTLY this format, nothing else:
 SLUG: lowercase-dashes
@@ -308,10 +308,38 @@ NEXT: what I want to learn next
 CATEGORY: exactly one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other
 GROUP: the slug of an existing interest this topic belongs under, if it is the same subject area (an interest can hold several topics, each with its own notebook; the facts above show a topics: line on those that do), or NONE. Prefer joining an existing interest over starting a near-duplicate."""
 
+def interest_index():
+    """Every interest of mine as one line: slug, title, and its topics if it holds several. Topics are listed under their interest only."""
+    items = {}
+    for subj in list_facts("claude.interest."):
+        slug = subj.split("claude.interest.", 1)[1]
+        body = read_full(subj)
+        tl = next((l for l in body.splitlines() if l.lower().startswith("topics:")), "")
+        items[slug] = (load_title(subj) or slug.replace("-", " "), [x for x in re.split(r"[,|\s]+", tl.split(":", 1)[1]) if x] if tl else [])
+    inside = {x for _, tp in items.values() for x in tp}
+    return [(s, ti, tp) for s, (ti, tp) in sorted(items.items()) if s not in inside]
+
+def index_text(idx):
+    return "\n".join(f"- {s}: {ti}" + (f" [topics: {', '.join(tp)}]" if tp else "") for s, ti, tp in idx) or "(none yet)"
+
+def pick_group(idx, slug, name, known):
+    """A cheap check that a new topic goes under an existing interest when it fits one. Returns that interest's slug or ''."""
+    cands = [s for s, _, _ in idx if s != slug]
+    if not cands: return ""
+    prompt = ("My interests (slug: title):\n" + index_text([x for x in idx if x[0] != slug]) +
+              f"\n\nNew topic: {name} ({slug}). {known[:300]}\n\nIs this the same subject area as one of those interests, so it belongs under it as a topic "
+              "(for example 'honeybee waggle dance' under a Bees interest, or a lemma of Hilbert's tenth problem under that interest)? "
+              "Answer with exactly one slug from the list, or NONE if it is a genuinely different subject.")
+    r = post(API_URL, {"model": FAST, "max_tokens": 40, "messages": [{"role": "user", "content": prompt}]},
+             {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}, 60)
+    ans = " ".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text").strip().strip("`'\". ").lower()
+    CUR["s"]["spend"] += cost(FAST, r.get("usage", {})) if CUR.get("s") else 0
+    return ans if ans in cands else ""
+
 def submit_study(s, q):
     today = datetime.datetime.now(TZ).date().isoformat()
-    try: ints = brain("search", {"query": "claude.interest", "limit": 20})[:6000]
-    except Exception: ints = ""
+    try: ints = index_text(interest_index())
+    except Exception as e: log("interest list failed:", e); ints = ""
     hdr = {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}
     r = post(API_URL.replace("/messages", "/messages/batches"), {"requests": [{"custom_id": "study", "params": {
         "model": DEEP, "max_tokens": 3000, "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
@@ -376,6 +404,11 @@ def collect_study(s):
             f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}" + (f"\n{keep_topics}" if keep_topics else ""))
     group = re.sub(r"[^a-z0-9-]+", "-", f("GROUP", "ZZZ").lower()).strip("-")[:60]
     if group and group != slug and group != "none": join_group(group, slug)
+    elif not keep_topics:  # the study did not name an interest to join: a cheap second look at all of them
+        try:
+            idx = interest_index(); g2 = pick_group(idx, slug, f("NAME", "PREV_LEVEL") or slug, f("KNOWN", "WHY"))
+            if g2 and slug in {x[0] for x in idx}: join_group(g2, slug)  # only a topic that is not already inside an interest
+        except Exception as e: log("grouping check failed:", e)
     save(s)
     return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
 
