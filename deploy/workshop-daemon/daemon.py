@@ -27,7 +27,7 @@ CAP = float(E("DAILY_CAP_USD", "5"))            # hard backstop
 TARGET = float(E("DAILY_TARGET_USD", "1.5"))   # what pacing aims for
 TICK = int(E("TICK_SECONDS", "60"))
 MIN_PAUSE = int(E("MIN_PAUSE_SECONDS", "3"))
-MAX_PAUSE = int(E("MAX_PAUSE_SECONDS", "120"))
+MAX_PAUSE = int(E("MAX_PAUSE_SECONDS", "900"))
 DEEP_SHARE = float(E("DEEP_SPEND_SHARE", "0.6"))  # at most this share of a day's spend on the bigger model
 STREAM_KEEP = 60
 STATE = E("STATE_FILE", "/var/lib/claude-workshop/state.json")
@@ -212,6 +212,7 @@ def run(s, model, new):
     # Prompt caching: tools, system and the fixed cycle instructions are the same every cycle, so they are cached.
     quiet = s["spend"] >= TARGET  # past the day's target: same loop, but short and cheap
     ctx = ctx.replace("\n\n" + CYCLE, "")
+    if quiet: ctx += "\nThis is a short moment: say ONE real thought now with think (one or two plain sentences, a new angle on what is on my mind, not a repeat of my recent thoughts), then stop."
     msgs = [{"role": "user", "content": [{"type": "text", "text": CYCLE, "cache_control": {"type": "ephemeral"}}, {"type": "text", "text": ctx}]}]
     tools = [dict(t) for t in SPECS]
     tools[-1]["cache_control"] = {"type": "ephemeral"}
