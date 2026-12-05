@@ -321,8 +321,8 @@ function Interests({ studies, open, setOpen }) {
   return (
     <div className="wk-groups">
       {groupInterests(studies).map((g) => (
-        <section key={g.category} aria-labelledby={`wk-cat-${g.category}`}>
-          <h2 className="wk-cat" id={`wk-cat-${g.category}`}>{g.category}<span>{g.items.length}</span></h2>
+        <details key={g.category} className="wk-catgroup" open={g.category !== 'Other' || g.items.length <= 3}>
+          <summary className="wk-cat"><CaretRight className="wk-cat-caret" weight="bold" aria-hidden="true" />{g.category}<span>{g.items.length}</span></summary>
           <ul className="wk-studies">
             {g.items.map((x) => (
               <li key={x.slug}>
@@ -335,7 +335,7 @@ function Interests({ studies, open, setOpen }) {
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       ))}
     </div>
   );

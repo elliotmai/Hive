@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.05.5',
+    date: 'December 2026',
+    items: [
+      'Workshop: Wren’s interest groups now fold open and closed, and Other starts closed when it holds a lot.',
+    ],
+  },
+  {
     version: '2026.12.05.4',
     date: 'December 2026',
     items: [

@@ -198,6 +198,12 @@
 /* ---- interests grouped by category; journal entries ---------------------------------------------------------- */
 .wk-groups { display: grid; gap: var(--s5); }
 .wk-cat { display: flex; align-items: baseline; gap: var(--s2); margin: 0 0 var(--s3); font-size: var(--t-md); font-weight: 700; letter-spacing: .02em; }
+.wk-catgroup > summary { cursor: pointer; list-style: none; align-items: center; min-height: 44px; margin: 0; }
+.wk-catgroup > summary::-webkit-details-marker { display: none; }
+.wk-catgroup[open] > summary { margin-bottom: var(--s2); }
+.wk-cat-caret { align-self: center; color: var(--muted); transition: transform .15s; }
+.wk-catgroup[open] > summary .wk-cat-caret { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .wk-cat-caret { transition: none; } }
 .wk-cat span { font-size: var(--t-sm); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .wk-cat-tag { margin: calc(var(--s2) * -1) 0 var(--s3); font-size: var(--t-sm); font-weight: 600; color: var(--wk); }
 .wk-explain { margin: 0 0 var(--s4); max-width: 40rem; font-size: var(--t-sm); color: var(--muted); line-height: 1.5; }
