@@ -42,6 +42,12 @@ test('tally: outstanding for you and Claude, done today', () => {
   assert.deepEqual(tally(old, [], NOW), { you: 0, claude: 1, nothing: 0, held: 0 });
 });
 
+test('tally: Wren Workshop chats are not anyone\'s plate', () => {
+  const ws = [{ id: 'w', key: 'app:workshop', kind: 'app', status: 'working', last_seen_at: at(1) },
+    ...Array.from({ length: 50 }, (_, i) => ({ id: `c${i}`, key: `chat:${i}`, kind: 'chat', parent_id: 'w', status: 'idle', title: 'Updated claude.spend', last_seen_at: at(i + 1) }))];
+  assert.deepEqual(tally(ws, [], NOW), { you: 0, claude: 0, nothing: 0, held: 0 });
+});
+
 test('feed never shows prompts in words or private events', () => {
   const f = feed(nodes, events);
   assert.ok(!f.some((x) => x.text.includes('secret')));

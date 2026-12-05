@@ -569,10 +569,11 @@ export function reportFrom(a) {
     repo: str(a.repo, 200),
     app: str(a.app, 60),
     node: {
-      key: chatKey(a.chat_id),
+      // Wren's Workshop writes share one chat, not one per write (they piled up into thousands).
+      key: !a.chat_id && String(a.app || '').toLowerCase() === 'workshop' ? 'chat:workshop' : chatKey(a.chat_id),
       kind: 'chat',
       // A later report without a title keeps the chat's name.
-      title: str(a.chat_title, 200) || (a.chat_id ? undefined : str(a.summary, 80)),
+      title: str(a.chat_title, 200) || (a.chat_id ? undefined : String(a.app || '').toLowerCase() === 'workshop' ? 'Workshop' : str(a.summary, 80)),
       status: event === 'done' ? 'done' : owner === 'you' ? 'waiting' : 'working',
       attrs: { source: 'claude.ai', ...(claudeLink(a.link) ? { url: claudeLink(a.link) } : {}) },
     },

@@ -12,6 +12,9 @@
 import { headline } from './brainHeadline.js';
 import { MOON, STALE_MS, heldAsks, label, needsYou, readableTitles, system, whoseMove, workKey } from './brainModel.js';
 
+/** The Workshop app's node key: its chats are Wren's own thinking, never counted as work. */
+export const WORKSHOP_APP = 'app:workshop';
+
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
@@ -207,8 +210,11 @@ export function tally(nodes, events, now = Date.now(), me = null) {
   const any = lastEvents(events);
   const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
   const claude = new Set(); const done = new Set();
+  const byId = new Map(nodes.map((n) => [n.id, n]));
   for (const n of nodes) {
     if (!MOON.has(n.kind)) continue;
+    // Wren's own Workshop writes are not Eli's plate (they once made ~1,100 'claude' items).
+    if (byId.get(n.parent_id)?.key === WORKSHOP_APP) continue;
     const m = moves.get(n.id);
     const seen = Math.max(Date.parse(n.last_seen_at || 0) || 0, Date.parse(m?.event?.at || 0) || 0);
     if (m?.owner === 'claude' && !stopped(n, any.get(n.id)) && now - seen < STALE_MS) claude.add(workKey(n));
