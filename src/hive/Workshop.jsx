@@ -307,25 +307,20 @@ function Interests({ studies, open, setOpen }) {
         {cur.why && <p className="wk-why"><b>Why I care:</b> {cur.why}</p>}
         {cur.known && <p><b>What I know so far:</b> {cur.known}</p>}
         {cur.next && <p><b>What I want to learn next:</b> {cur.next}</p>}
-        <h3 className="wk-nb-title"><BookBookmark weight="bold" aria-hidden="true" />My notebook</h3>
-        {cur.entries.length === 0
-          ? <p className="wk-quiet">Nothing written yet. My first notes land after I study this.</p>
+        {cur.topics
+          ? cur.topics.map((tp) => (
+            <section key={tp.slug} className="wk-topic" aria-label={tp.name}>
+              <h3 className="wk-nb-title"><BookBookmark weight="bold" aria-hidden="true" />{tp.name}</h3>
+              <Level x={tp} />
+              {tp.known && <p>{tp.known}</p>}
+              <NotebookEntries entries={tp.entries} empty="Nothing written on this topic yet." />
+            </section>
+          ))
           : (
-            <ol className="wk-journal">
-              {cur.entries.map((e) => (
-                <li key={e.date}>
-                  <h2>{dayName(e.date)}</h2>
-                  <div className="wk-entry">{e.text.split(/\n{2,}|\n/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>)}</div>
-                  {e.sources.length > 0 && (
-                    <ul className="wk-sources">
-                      {e.sources.map((src) => (
-                        <li key={src.url}><a href={src.url} target="_blank" rel="noopener noreferrer"><ArrowSquareOut weight="bold" aria-hidden="true" />{src.label || hostOf(src.url)}</a></li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              ))}
-            </ol>
+            <>
+              <h3 className="wk-nb-title"><BookBookmark weight="bold" aria-hidden="true" />My notebook</h3>
+              <NotebookEntries entries={cur.entries} empty="Nothing written yet. My first notes land after I study this." />
+            </>
           )}
       </article>
     );
@@ -342,7 +337,7 @@ function Interests({ studies, open, setOpen }) {
                   <span className="wk-study-top"><b>{x.name}</b><CaretRight weight="bold" aria-hidden="true" /></span>
                   <Level x={x} />
                   {x.known && <span className="wk-study-known">{x.known}</span>}
-                  <span className="wk-meta">{x.entries.length} notebook {x.entries.length === 1 ? 'entry' : 'entries'}{x.updated ? ` · last studied ${dayName(x.updated)}` : ''}</span>
+                  <span className="wk-meta">{x.topics ? `${x.topics.length} topics · ` : ''}{x.entries.length} notebook {x.entries.length === 1 ? 'entry' : 'entries'}{x.updated ? ` · last studied ${dayName(x.updated)}` : ''}</span>
                 </button>
               </li>
             ))}
@@ -350,6 +345,27 @@ function Interests({ studies, open, setOpen }) {
         </details>
       ))}
     </div>
+  );
+}
+
+function NotebookEntries({ entries, empty }) {
+  if (entries.length === 0) return <p className="wk-quiet">{empty}</p>;
+  return (
+    <ol className="wk-journal">
+      {entries.map((e) => (
+        <li key={e.id || e.date}>
+          <h2>{dayName(e.date)}</h2>
+          <div className="wk-entry">{e.text.split(/\n{2,}|\n/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>)}</div>
+          {e.sources.length > 0 && (
+            <ul className="wk-sources">
+              {e.sources.map((src) => (
+                <li key={src.url}><a href={src.url} target="_blank" rel="noopener noreferrer"><ArrowSquareOut weight="bold" aria-hidden="true" />{src.label || hostOf(src.url)}</a></li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
 

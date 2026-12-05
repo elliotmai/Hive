@@ -72,6 +72,27 @@ test('interests carry a clamped level and their notebook, newest entry first', (
   assert.equal(claudeNotes([]).studies.length, 0);
 });
 
+test('an interest with a topics line gathers its topics, each keeping its own notebook', () => {
+  const k = (subject, body, extra = {}) => ({ id: subject, subject, body, status: 'current', created_at: '2026-12-04T10:00:00Z', ...extra });
+  const r = claudeInterests([
+    k('claude.interest.bees', 'level: 20\nwhy: tiny brains\ncategory: Nature\ntopics: honeybee-waggle-dance, bee-number-sense | not_a_slug!', { title: 'Bees' }),
+    k('claude.interest.honeybee-waggle-dance', 'level: 15\nknown: the dance', { title: 'Waggle dance' }),
+    k('claude.interest.bee-number-sense', 'level: 30', { title: 'Bee number sense' }),
+    k('claude.interest.octopus', 'level: 5', { title: 'Octopus' }),
+    k('claude.notebook.honeybee-waggle-dance.2026-12-05', 'Dance entry.'),
+    k('claude.notebook.bee-number-sense.2026-12-04', 'Counting entry.'),
+  ]);
+  assert.deepEqual(r.map((x) => x.slug).sort(), ['bees', 'octopus']);
+  const bees = r.find((x) => x.slug === 'bees');
+  assert.equal(bees.level, 20);
+  assert.deepEqual(bees.topics.map((x) => x.name), ['Waggle dance', 'Bee number sense']);
+  assert.deepEqual(bees.topics[0].entries.map((e) => e.text), ['Dance entry.']);
+  assert.deepEqual(bees.topics[1].entries.map((e) => e.text), ['Counting entry.']);
+  assert.equal(bees.entries.length, 2);          // the interest counts every topic's entries, none lost
+  assert.equal(bees.updated, '2026-12-05');
+  assert.equal(r.find((x) => x.slug === 'octopus').topics, undefined);
+});
+
 test('the stream and the spend line read from my facts', () => {
   const n = claudeNotes([
     { subject: 'claude.stream', body: '2026-12-04T19:00:00Z | older\n2026-12-04T19:05:00Z | newer', status: 'current', created_at: '2026-12-04T19:06:00Z' },

@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.05.5',
+    date: 'December 2026',
+    items: [
+      'Workshop: Wren can now put related topics under one interest. Bees, for example, holds four topics, each with its own notebook, instead of four near-duplicate interests.',
+    ],
+  },
+  {
     version: '2026.12.05.4',
     date: 'December 2026',
     items: [
