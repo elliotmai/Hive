@@ -92,7 +92,7 @@ export function spendInfo(body) {
   return { today, target: num('target') ?? 1.5, cap: num('cap') ?? 5, cycles: num('cycles') ?? 0 };
 }
 /** The kinds an activity entry can be, and the filter chips' words. */
-export const ACTIVITY_KINDS = [['all', 'All'], ['thought', 'Thoughts'], ['action', 'Actions'], ['study', 'Studies'], ['journal', 'Journal']];
+export const ACTIVITY_KINDS = [['all', 'All'], ['thought', 'Thoughts'], ['decision', 'Decisions'], ['action', 'Actions'], ['study', 'Studies'], ['journal', 'Journal'], ['sleep', 'Sleep'], ['want', 'Wants'], ['look', 'Looks'], ['script', 'Scripts']];
 const pad = (n) => String(n).padStart(2, '0');
 /**
  * The activity log (brain.workshop_log rows) grouped by local day, newest first.
@@ -136,6 +136,40 @@ export function journalEntries(days) {
   return (days || []).flatMap((d) => splitJournalDay(d.body).map((e, i) => ({ date: d.date, time: e.time, text: e.text, key: `${d.date}-${i}`, order: i })))
     .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time) || b.order - a.order);
 }
+
+/*
+ * Wren's inner life, computed by the always-on loop in plain code (deploy/workshop-daemon/mind.py) and written as JSON facts:
+ *   claude.mind   { at, mood { valence -100..100, arousal 0..100, word }, needs { curiosity, making, rest, company, quiet: 0..100 },
+ *                   options [{ move, pull }], last { move, focus, why, at }, wants [{ id, text, kind, status, days, note }],
+ *                   memory [{ id, text, kind: win|setback|fact, weight }], slept, n }
+ *   claude.sleep  { date, summary, kept, let_go [text], at }   the last nightly sort of the day
+ */
+export const NEEDS = [['curiosity', 'Curiosity', 'Wants to learn something'], ['making', 'Making', 'Wants to make something'], ['rest', 'Rest', 'Wants to rest'], ['company', 'Company', 'Wants to share something'], ['quiet', 'Quiet', 'Wants quiet']];
+export const MOVE_WORD = { study: 'Study', make: 'Make', rest: 'Rest', post: 'Post', message: 'Message' };
+const json = (body) => { try { const v = JSON.parse(String(body || '')); return v && typeof v === 'object' ? v : null; } catch { return null; } };
+const pct = (x) => Math.min(100, Math.max(0, Number(x) || 0));
+/** The mind snapshot, cleaned up for display; null when Wren hasn't written one. */
+export function mindInfo(body) {
+  const v = json(body);
+  if (!v || !v.mood || !v.needs) return null;
+  const list = (x) => (Array.isArray(x) ? x : []);
+  return {
+    at: Number(v.at) || 0,
+    mood: { word: String(v.mood.word || 'even'), valence: Math.round(Number(v.mood.valence) || 0), arousal: pct(v.mood.arousal) },
+    needs: NEEDS.map(([id, name, line]) => ({ id, name, line, level: pct(v.needs[id]) })),
+    options: list(v.options).map((o) => ({ move: String(o.move), pull: Math.round(Number(o.pull) || 0) })).filter((o) => MOVE_WORD[o.move]),
+    last: v.last && MOVE_WORD[v.last.move] ? { move: v.last.move, focus: String(v.last.focus || ''), why: String(v.last.why || '') } : null,
+    wants: list(v.wants).map((w) => ({ id: String(w.id), text: String(w.text || ''), kind: String(w.kind || ''), status: String(w.status || 'active'), days: Number(w.days) || 0, note: String(w.note || '') })).filter((w) => w.text),
+    memory: list(v.memory).map((s) => ({ id: String(s.id), text: String(s.text || ''), kind: ['win', 'setback', 'fact'].includes(s.kind) ? s.kind : 'fact', weight: Math.min(3, Math.max(1, Number(s.weight) || 1)) })).filter((s) => s.text),
+    slept: String(v.slept || ''),
+  };
+}
+/** The last nightly sort of the day; null when I haven't slept under this loop yet. */
+export function sleepInfo(body) {
+  const v = json(body);
+  if (!v || !v.summary) return null;
+  return { date: String(v.date || ''), summary: String(v.summary), kept: Number(v.kept) || 0, letGo: (Array.isArray(v.let_go) ? v.let_go : []).map(String).slice(0, 12) };
+}
 const JOURNAL = /^claude\.journal\.(\d{4}-\d{2}-\d{2})$/;
 
 /** The facts (brain.knowledge rows) as the Workshop's note, lists and dated journal. Superseded rows are ignored. */
@@ -156,6 +190,8 @@ export function claudeNotes(rows) {
     unfinished: bullets(body('claude.unfinished')).slice(0, 8),
     stream: streamLines(body('claude.stream')),
     spend: spendInfo(body('claude.spend')),
+    mind: mindInfo(body('claude.mind')),
+    sleep: sleepInfo(body('claude.sleep')),
     journal: days,
     journalEntries: journalEntries(days),
   };
@@ -170,6 +206,10 @@ export function claudeNotes(rows) {
  *                                         known: one line on what I know so far
  *                                         next: what I want to learn next
  *                                         category: Nature, Math, Science, Tech, Farm, Mind, Craft, Culture or Other (optional)
+ *                                         topics: slug, slug, ... (optional) makes this an interest with several topics.
+ *                                           Each listed slug is a topic with its own interest fact (name, level, known)
+ *                                           and its own notebook entries; the topic then shows inside this interest
+ *                                           instead of on its own. Take the line away to split them apart again.
  *   claude.notebook.<slug>.YYYY-MM-DD   that day's notebook entry for the interest; lines starting
  *                                       "Source: https://..." are its sources, the rest is the entry
  * The level moves only with what the notebook really covers.
@@ -242,7 +282,7 @@ export function claudeInterests(rows) {
     if (!entries.has(m[1])) entries.set(m[1], []);
     entries.get(m[1]).push({ date: m[2], text, sources, id: k.id });
   }
-  return facts.flatMap((k) => {
+  const all = facts.flatMap((k) => {
     const m = INTEREST.exec(k.subject);
     if (!m) return [];
     const lvl = Number.parseInt(field(k.body, 'level'), 10);
@@ -252,9 +292,31 @@ export function claudeInterests(rows) {
       level: Number.isFinite(lvl) ? Math.min(100, Math.max(0, lvl)) : 0,
       why: field(k.body, 'why'), known: field(k.body, 'known'), next: field(k.body, 'next'),
       category: interestCategory(field(k.body, 'category'), String(k.title || m[1]), m[1].replace(/-/g, ' '), field(k.body, 'why'), field(k.body, 'known')),
+      topicSlugs: field(k.body, 'topics').split(/[,|\s]+/).map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z0-9][a-z0-9-]{0,59}$/.test(s)),
       entries: list, updated: list[0]?.date || String(k.created_at || '').slice(0, 10),
     }];
-  }).sort((a, b) => b.updated.localeCompare(a.updated) || a.name.localeCompare(b.name));
+  });
+  // An interest with a `topics:` line gathers those topics (each keeps its own notebook); they leave the top level.
+  const bySlug = new Map(all.map((x) => [x.slug, x]));
+  const inside = new Set();
+  const withTopics = all.map((x) => {
+    const slugs = x.topicSlugs.filter((s) => s !== x.slug);
+    if (!slugs.length) return x;
+    const topics = slugs.map((s) => {
+      inside.add(s);
+      const own = bySlug.get(s);
+      const list = own?.entries || (entries.get(s) || []).sort((a, b) => b.date.localeCompare(a.date));
+      return own ? { ...own, entries: list } : { slug: s, name: s.replace(/-/g, ' '), level: 0, why: '', known: '', next: '', entries: list, updated: list[0]?.date || '' };
+    });
+    const all2 = [...x.entries, ...topics.flatMap((tp) => tp.entries)].sort((a, b) => b.date.localeCompare(a.date));
+    return {
+      ...x, topics, entries: all2,
+      level: x.level || Math.max(0, ...topics.map((tp) => tp.level)),
+      updated: [x.updated, ...topics.map((tp) => tp.updated)].filter(Boolean).sort().pop() || x.updated,
+    };
+  });
+  return withTopics.filter((x) => !inside.has(x.slug) || x.topics).map((x) => { const o = { ...x }; delete o.topicSlugs; return o; })
+    .sort((a, b) => b.updated.localeCompare(a.updated) || a.name.localeCompare(b.name));
 }
 
 /** My own words for each place an idea can be, and for the household's taps. */

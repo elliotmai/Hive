@@ -98,6 +98,12 @@ do $$ begin
   perform brain.key_workshop_log((select hash from whash where who = 'ana'), '{"entries":[{"kind":"gossip","text":"x"}]}');
   raise exception 'bad kind accepted';
 exception when invalid_parameter_value then null; end $$;
+-- Wren's richer kinds are accepted (then removed so the counts below stay as they were).
+do $$ begin
+  perform brain.key_workshop_log((select hash from whash where who = 'ana'), '{"entries":[{"kind":"decision","text":"zz-kind-check"},{"kind":"sleep","text":"zz-kind-check"},{"kind":"want","text":"zz-kind-check"},{"kind":"look","text":"zz-kind-check"},{"kind":"script","text":"zz-kind-check"}]}');
+  if (select count(*) from brain.workshop_log where text = 'zz-kind-check') <> 5 then raise exception 'new kinds not saved'; end if;
+  delete from brain.workshop_log where text = 'zz-kind-check';
+end $$;
 do $$ begin
   perform brain.key_workshop_log((select hash from whash where who = 'ana'), '{"entries":[]}');
   raise exception 'empty list accepted';

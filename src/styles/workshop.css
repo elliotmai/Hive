@@ -210,3 +210,36 @@
 .wk-explain { margin: 0 0 var(--s4); max-width: 40rem; font-size: var(--t-sm); color: var(--muted); line-height: 1.5; }
 .wk-entry-time { display: block; margin: 0 0 var(--s1); font-size: var(--t-sm); font-weight: 700; color: var(--wk); font-variant-numeric: tabular-nums; }
 .wk-journal > li:has(> h2) { margin-top: var(--s2); }
+
+.wk-topic { margin-top: var(--s5); padding-top: var(--s3); border-top: 1px solid var(--line, rgba(0,0,0,.1)); }
+
+/* ---- inner life (needs, mood, wants, sleep): computed by code on my loop ------------------------------------- */
+.wk-mind { display: grid; gap: var(--s5); max-width: 44rem; }
+.wk-mind h2 { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); font-size: var(--t-md); }
+.wk-mind h2 svg { color: var(--wk); }
+.wk-mind p { margin: 0 0 var(--s2); }
+.wk-mood { display: flex; gap: var(--s4); align-items: center; flex-wrap: wrap; }
+.wk-mood h2 { font-size: var(--t-lg, 1.25rem); }
+.wk-mood-plane { position: relative; flex: none; width: 128px; height: 128px; border-radius: 14px; background: var(--wk-zone); border: 1px solid var(--line, rgba(0,0,0,.12)); }
+.wk-mood-plane::before, .wk-mood-plane::after { content: ""; position: absolute; background: var(--line, rgba(0,0,0,.14)); }
+.wk-mood-plane::before { left: 50%; top: 8px; bottom: 8px; width: 1px; }
+.wk-mood-plane::after { top: 50%; left: 8px; right: 8px; height: 1px; }
+.wk-mood-plane i { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--wk); box-shadow: 0 0 0 4px color-mix(in srgb, var(--wk) 25%, transparent); }
+.wk-mood-plane span { position: absolute; font-size: 10px; color: var(--muted); }
+.wk-mood-x { left: 6px; bottom: 3px; } .wk-mood-x.r { left: auto; right: 6px; }
+.wk-mood-y { left: 50%; top: 3px; transform: translateX(-50%); } .wk-mood-y.b { top: auto; bottom: 3px; }
+@media (prefers-reduced-motion: no-preference) { .wk-mood-plane i { transition: left 1s ease, top 1s ease; } }
+.wk-needs { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: var(--s2); }
+.wk-needs li { display: grid; grid-template-columns: 6.5rem 1fr 3.2ch; gap: var(--s3); align-items: center; }
+.wk-needs li[data-low] .wk-bar-fill { background: var(--idea); }
+.wk-needs .wk-pct { min-width: 0; }
+.wk-chips small { font-weight: 500; opacity: .8; margin-left: var(--s1); }
+.wk-wants, .wk-memory { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: var(--s2); }
+.wk-wants li, .wk-memory li { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3); border: 1px solid var(--line, rgba(0,0,0,.12)); border-radius: 12px; background: var(--card, transparent); }
+.wk-wants li.done { opacity: .6; }
+.wk-wants p, .wk-memory p { margin: 0; }
+.wk-wants small { color: var(--muted); }
+.wk-tag { flex: none; padding: 2px var(--s2); border-radius: 10px; background: var(--wk-zone); color: var(--wk); font-size: var(--t-sm); font-weight: 700; }
+.wk-memory li[data-kind="setback"] .wk-tag { background: var(--idea); color: #fff; }
+.wk-mood > div:last-child { flex: 1; min-width: 14rem; }
+.wk-mind-last { margin-top: var(--s3) !important; }

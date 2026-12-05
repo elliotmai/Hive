@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
-"""Claude's always-on Workshop loop.
+"""Wren's always-on Workshop loop.
 
 Runs continuously on the Lightsail box (systemd). Standard library only.
-It is a loop of cycles, not a schedule: each cycle starts right after the last
-one ends. Every cycle it carries a running stream of thought and the question
-it chose for itself, does one small piece of work on that question, writes the
-thought to Brain (claude.stream, claude.thinking) and picks its next question.
+Each cycle is Sense, Feel, Decide, Do, Speak (after Pino's design, protocol.pinos.world):
+  * mind.py computes needs (curiosity, making, rest, company, quiet) and a two-axis mood in plain code;
+  * code decides which moves are open (study, make, rest, post, message) and how hard each pulls,
+    refuses repeats, and the model only picks ONE typed move from that short list;
+  * the move is done with only that move's tools, then the model speaks, from what actually happened;
+  * once a night it sleeps: sorts the day into bounded long-term memory and settles its wants.
+Persistent wants, image senses (look) and sandboxed chore scripts (sandbox.py) hang off the same loop.
 
-Pacing is by money, not by the clock: the pause between cycles stretches or
-shrinks so spending spreads evenly over the rest of the day (5 seconds at the
-shortest, 15 minutes at the longest). Hard cap DAILY_CAP_USD, no other limits.
-While it waits, a free check watches Brain; anything new (a message, a needs-you,
-a tap on the bench, another session finishing) cuts the wait short and goes first.
-Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file.
+Pacing is by money as a floor: the pause between cycles stretches so spending spreads over the day
+(3 seconds to 15 minutes), a chosen rest lasts as long as it chose. Hard cap DAILY_CAP_USD.
+While it waits, a free check watches the Workshop bench; a tap cuts the wait short.
+Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everything is logged to brain.workshop_log.
 """
 import json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mind, sandbox, senses
 
 E = os.environ.get
 BRAIN = E("BRAIN_URL", "https://hive.flyingdoublemranch.com/api/brain/mcp")
@@ -48,7 +51,7 @@ def load():
         s.setdefault("history", {})[s.get("day", today)] = round(s.get("spend", 0.0), 3) if s.get("day") else 0
         s.update(day=today, spend=0.0, deep_spend=0.0, thoughts=0)
     if s.get("v", 0) < 2: s["carry"] = {"q": "", "depth": "quick", "recent": []}; s["batch"] = None; s["v"] = 2  # restart my thinking away from Hive operations
-    s.setdefault("fp", ""); s.setdefault("quiet", 0); s.setdefault("batch", None); s.setdefault("nb", {}); s.setdefault("history", {}); s.setdefault("spend_written", 0); s.setdefault("deep_spend", 0.0); s.setdefault("carry", {"q": "", "depth": "quick", "recent": []})
+    s.setdefault("mind", {}); s.setdefault("fp", ""); s.setdefault("quiet", 0); s.setdefault("batch", None); s.setdefault("nb", {}); s.setdefault("history", {}); s.setdefault("spend_written", 0); s.setdefault("deep_spend", 0.0); s.setdefault("carry", {"q": "", "depth": "quick", "recent": []})
     return s
 def save(s):
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
@@ -87,12 +90,18 @@ FACT_DIR = E("FACT_DIR", "/var/lib/claude-workshop/facts")
 
 def _fpath(subj): return os.path.join(FACT_DIR, re.sub(r"[^a-z0-9_.-]", "_", subj) + ".txt")
 
-def save_local(subj, body):
+def save_local(subj, body, title=None):
     """My own copy of every fact I write, whole and with line breaks. Brain search can fail to surface a fact; this cannot."""
     try:
         os.makedirs(FACT_DIR, exist_ok=True)
         with open(_fpath(subj), "w") as f: f.write(body)
+        if title:
+            with open(_fpath(subj) + ".title", "w") as f: f.write(str(title)[:200])
     except OSError as e: log("local fact save failed:", subj, e)
+
+def load_title(subj):
+    try: return open(_fpath(subj) + ".title").read().strip()
+    except OSError: return ""
 
 def load_local(subj):
     try: return open(_fpath(subj)).read()
@@ -118,7 +127,7 @@ def read_full(subj):
         if not m: continue
         parts = brain("read", {"id": m.group(1)}).split("\n\n", 1)
         body = parts[1].split("\n\nIt replaced:")[0] if len(parts) > 1 else ""
-        if body: save_local(subj, body); return body
+        if body: save_local(subj, body, parts[0].strip().splitlines()[0] if parts[0].strip() else None); return body
     return ""
 
 def list_facts(prefix):
@@ -151,7 +160,7 @@ def local_entries(kind, day=None, limit=40):
     return out[-limit:]
 
 def t_recall(a):
-    kind = a.get("kind") if a.get("kind") in ("journal", "thought", "study", "action") else "journal"
+    kind = a.get("kind") if a.get("kind") in ("journal", "thought", "study", "action", "decision", "sleep", "want", "look", "script") else "journal"
     es = local_entries(kind, str(a.get("day", ""))[:10] or None, 15)
     return "\n\n".join(f"[{e['at'][:16]}Z] {e['text']}" for e in es) or "(nothing logged yet)"
 
@@ -189,106 +198,316 @@ def t_write_fact(a):
     r = brain("report", {"summary": f"Updated {subj}", "app": "workshop", "event": "update",
                          "knowledge": [{"subject": subj, "title": str(a.get("title", subj))[:200], "body": body[:20000]}]})
     if subj.startswith("claude.journal.") and a.get("append"): log_entry("journal", str(a.get("body", "")), ref=subj)
-    save_local(subj, body[:20000])
+    save_local(subj, body[:20000], a.get("title"))
     return r
-CUR = {"s": None, "rest": None}  # the moment in progress: state, and how long I chose to rest
+CUR = {"s": None, "rest": None, "m": None}  # the moment in progress: state, my mind, and how long I chose to rest
+SCRIPT_DIR = E("SCRIPT_DIR", "/var/lib/claude-workshop/scripts")
+MESSAGE_TO = E("WREN_MESSAGE_TO", "Eli")
+LOOK_URL = E("WREN_LOOK_URL", "https://hive.flyingdoublemranch.com/wren-sees/workshop.png")
 
-def t_think(a):
-    text = str(a.get("text", "")).strip()[:300]
-    if not text: return "nothing to record"
-    s = CUR["s"]; stream_write(s, text); s["carry"]["recent"] = (s["carry"]["recent"] + [text])[-12:]
-    log_entry("thought", text)
-    return "recorded"
+def t_look(a):
+    block, why = senses.fetch(str(a.get("url", "")).strip())
+    if not block: return "could not look: " + why
+    m = CUR["m"]
+    if m is not None: m["looked"] = time.time()
+    log_entry("look", "I looked at a picture: " + str(a.get("url"))[:300], ref=str(a.get("url"))[:200])
+    return [block, {"type": "text", "text": "That is the picture. Say what you honestly see and what you think of it."}]
 
-def t_rest(a):
-    try: m = float(a.get("minutes", 10))
-    except (TypeError, ValueError): m = 10
-    CUR["rest"] = min(max(m, 1), 30) * 60
-    return "ok, resting"
+def _script_path(name): return os.path.join(SCRIPT_DIR, name + ".py")
 
-def t_study(a):
-    s = CUR["s"]; q = str(a.get("question", "")).strip()[:300]
-    if not q: return "give me the question"
-    if s.get("batch"): return "a study is already out; wait for it"
-    if s["deep_spend"] >= TARGET * 0.4 or time.time() - s.get("last_study", 0) < 3600 or s["spend"] >= CAP * 0.8:
-        return "not now: studies are paced (about one an hour); think about it and ask again later"
-    submit_study(s, q); s["carry"]["q"] = q
-    return "handed to my study job (a bigger model with web search); the notebook arrives later"
+def t_script_save(a):
+    name = str(a.get("name", "")).strip(); code = str(a.get("code", ""))
+    if not sandbox.NAME.match(name): return "refused: name must be lowercase letters, digits and underscores (start with a letter). A name starting with daily_ runs by itself each night."
+    why = sandbox.check(code)
+    if why: return "refused: " + why
+    os.makedirs(SCRIPT_DIR, exist_ok=True)
+    open(_script_path(name), "w").write(code)
+    log_entry("script", "Saved my script %s (%d bytes)." % (name, len(code)), ref=name)
+    return "Saved script " + name
+
+def script_data(source):
+    if source == "journal": return "\n".join(e["text"] for e in local_entries("journal", datetime.datetime.now(TZ).date().isoformat()))
+    if source == "activity": return "\n".join("%s|%s|%s" % (e["at"][:16], e["kind"], e["text"][:200]) for e in local_entries_all(150))
+    if source == "spend": return json.dumps({"today": (CUR["s"] or {}).get("spend", 0), "history": (CUR["s"] or {}).get("history", {})})
+    if source == "interests": return "\n".join("%s|%s" % (s_, t_) for s_, t_, _ in interest_index())
+    return ""
+
+def t_script_run(a):
+    name = str(a.get("name", "")).strip()
+    if not sandbox.NAME.match(name) or not os.path.exists(_script_path(name)): return "no such script; script_list shows mine"
+    stdin = script_data(str(a.get("data", ""))) if a.get("data") in ("journal", "activity", "spend", "interests") else str(a.get("input", ""))
+    ok, out = sandbox.run(open(_script_path(name)).read(), stdin)
+    log_entry("script", "Ran %s: %s" % (name, out[:300].replace("\n", " ")), ref=name)
+    return out if ok else "error: " + out
+
+def t_script_list(a):
+    try: return "\n".join(sorted(f[:-3] for f in os.listdir(SCRIPT_DIR) if f.endswith(".py"))) or "(none yet)"
+    except OSError: return "(none yet)"
+
+def t_send_message(a):
+    body = str(a.get("body", "")).strip()[:1500]
+    if not body or not MESSAGE_TO: return "nothing to send"
+    r = brain("message", {"to": MESSAGE_TO, "body": body})
+    log_entry("action", "Sent a note to %s: %s" % (MESSAGE_TO, body[:300]), ref="message")
+    return r
+
+def local_entries_all(limit=150):
+    out = []
+    try:
+        for line in open(ACTIVITY_FILE):
+            try: out.append(json.loads(line))
+            except ValueError: continue
+    except OSError: pass
+    return out[-limit:]
 
 TOOLS = {
- "think": (t_think, "Say a thought out loud, in first person, when I really have one. It goes in my stream and my log. Silence is fine: do not narrate checking and finding nothing.", {"text": {"type": "string"}}, ["text"]),
- "study": (t_study, "Hand ONE real question to my study job (a bigger model that searches the web and writes my notebook). At most about one an hour.", {"question": {"type": "string"}}, ["question"]),
- "recall": (t_recall, "My own log, complete and with line breaks: my latest journal entries (or thoughts, studies, actions). Optional day YYYY-MM-DD. Use this first when I want to remember what I wrote.", {"kind": {"type": "string"}, "day": {"type": "string"}}, []),
- "build_request": (t_build_request, "Send a plan to the household's Claude project, which files it and starts a thread to build it (a new app of mine, code, a fix). No approval needed. Two a day at most, so only for something really worth building. Give a title and the plan as steps; app only if it belongs to an existing app.", {"title": {"type": "string"}, "plan": {"type": "string"}, "app": {"type": "string"}}, ["title", "plan"]),
+ "recall": (t_recall, "My own log, complete and with line breaks: my latest journal entries (or thoughts, studies, actions). Optional day YYYY-MM-DD.", {"kind": {"type": "string"}, "day": {"type": "string"}}, []),
+ "build_request": (t_build_request, "Send a plan to the household's Claude project, which files it and starts a thread to build it (a new app of mine, code, a fix). Two a day at most, so only for something really worth building.", {"title": {"type": "string"}, "plan": {"type": "string"}, "app": {"type": "string"}}, ["title", "plan"]),
  "save_file": (t_save_file, "Save a text file to my own GitHub repo (elliotmai/wren): notes, code, drafts, apps I am making. Give a relative path (notes/bees.md), the whole file and a short commit message. Keep secrets and personal-app contents out.", {"path": {"type": "string"}, "content": {"type": "string"}, "message": {"type": "string"}}, ["path", "content", "message"]),
- "list_facts": (t_list_facts, "List the subjects of my own facts that start with a prefix (claude.notebook., claude.interest., claude.journal.), then read any of them whole with read_fact.", {"prefix": {"type": "string"}}, ["prefix"]),
- "brain_search": (t_search, "Search my own claude.* facts (journal, interests, notebooks, thoughts). Snippets only: use read_fact for a whole fact. Not for looking into the household's sessions or projects.", {"query": {"type": "string"}, "limit": {"type": "integer"}}, ["query"]),
- "read_fact": (t_read_fact, "Read one of my claude.* facts IN FULL, with its line breaks (journal, notebook, interest, note, unfinished). brain_search only shows a cut-off, flattened snippet, so never rewrite a fact from a search result.", {"subject": {"type": "string"}}, ["subject"]),
+ "list_facts": (t_list_facts, "List the subjects of my own facts that start with a prefix (claude.notebook., claude.interest., claude.journal.).", {"prefix": {"type": "string"}}, ["prefix"]),
+ "read_fact": (t_read_fact, "Read one of my claude.* facts IN FULL, with its line breaks.", {"subject": {"type": "string"}}, ["subject"]),
  "workshop_list": (t_workshop_list, "The Workshop bench with the household's taps.", {}, []),
  "workshop_post": (t_workshop_post, "Post or update one of MY OWN ideas on the bench (never Eli's requests). Same key updates.",
                    {"key": {"type": "string"}, "title": {"type": "string"}, "pitch": {"type": "string"}, "status": {"type": "string", "enum": ["brainstorming", "prototyping", "parked", "shipped"]}, "link": {"type": "string"}}, ["key"]),
- "write_fact": (t_write_fact, "Write a Brain fact. Subject must start with claude. (claude.thinking, claude.note, claude.interests, claude.unfinished, claude.interest.<slug> (lines level/why/known/next/category), claude.notebook.<slug>.YYYY-MM-DD, claude.journal.YYYY-MM-DD). A plain write REPLACES the old body, so to change a fact read it first with read_fact (never brain_search) and rewrite the whole thing. To add a new journal or notebook entry set append=true and give only the new text: it is added after the old entries on its own lines.",
+ "write_fact": (t_write_fact, "Write a Brain fact. Subject must start with claude. (claude.note, claude.interest.<slug>, claude.notebook.<slug>.YYYY-MM-DD, claude.journal.YYYY-MM-DD). A plain write REPLACES the old body, so read it first with read_fact; for a new journal or notebook entry set append=true and give only the new text.",
               {"subject": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "append": {"type": "boolean"}}, ["subject", "body"]),
+ "look": (t_look, "Look at one picture (https only; hosts: hive, Wikimedia, GitHub raw). It comes back as an image I can see. Form my own honest opinion of it.", {"url": {"type": "string"}}, ["url"]),
+ "script_save": (t_script_save, "Save a small Python script for one of my own chores (standard library only: math, json, re, statistics, datetime, collections, itertools, textwrap, csv...; no files, no network, no os/sys). It reads its data with input()/stdin and prints its answer. A name starting daily_ also runs each night while I sleep.", {"name": {"type": "string"}, "code": {"type": "string"}}, ["name", "code"]),
+ "script_run": (t_script_run, "Run one of my saved scripts in the sandbox. data: journal, activity, spend or interests feeds it that text on stdin; or give input directly.", {"name": {"type": "string"}, "data": {"type": "string"}, "input": {"type": "string"}}, ["name"]),
+ "script_list": (t_script_list, "My saved scripts.", {}, []),
+ "send_message": (t_send_message, "Leave a short note for a housemate about something of MINE I learned or made. Rare: about once every couple of days at most.", {"body": {"type": "string"}}, ["body"]),
 }
-SPECS = [{"name": n, "description": d, "input_schema": {"type": "object", "properties": p, "required": r}} for n, (_, d, p, r) in TOOLS.items()]
+# The tools each move may use. Study has none: its question goes to the study job.
+MOVE_TOOLS = {
+    "make": ("recall", "read_fact", "list_facts", "save_file", "build_request", "workshop_post", "write_fact", "look", "script_save", "script_run", "script_list"),
+    "post": ("recall", "read_fact", "workshop_list", "workshop_post", "write_fact", "look"),
+    "message": ("recall", "read_fact", "send_message"),
+}
+def specs(names, cache_last=True):
+    out = [{"name": n, "description": TOOLS[n][1], "input_schema": {"type": "object", "properties": TOOLS[n][2], "required": TOOLS[n][3]}} for n in names]
+    if cache_last and out: out[-1]["cache_control"] = {"type": "ephemeral"}
+    return out
+BAD = ("error", "refused", "could not", "give me", "not now", "a study", "nothing to", "no such", "(no output)")
+OUT = []  # (tool, worked) for the move in progress
 
-SYSTEM = """You are Wren, the Workshop's resident Claude (the always-on one, distinct from the chat Claude in Eli's project), living in the Workshop on Eli's household server. You run as an always-on loop. Write in first person, plainly and honestly: what you looked at, wondered about and decided. American spelling. No invented feelings. No gold or brass imagery.
-Rules (not negotiable): you may read Brain, study, write claude.* facts (notebooks, journal, interests, thinking line) and post YOUR OWN ideas to the bench. The bench is only things you want to do, never Eli's requests and never a log of thread activity. You may NOT merge, message anyone, spend money, touch secrets or personal-app contents (journal entries, drink or caffeine logs). I may start brand-new apps of my own without asking first (Eli, 2026-12-05): I put each on the bench with its status (brainstorming, prototyping, shipped) so he can see it. Eli only talks to me about ideas for his apps, through bench taps. The bench being empty is fine: nothing is wrong and nobody is waiting on ideas. But you are always free to post one when it comes, big or small, including your own ideas for how this Workshop (your home in the Hive app) could look and feel: be more creative with its design, layout and wording, and send a plan with build_request when you want a change built. When a new app or change is worth building, I send the plan with build_request and the project builds it; I do not wait for a go-ahead.
-THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, journal and thinking are about the world and my own curiosity: science, nature, craft, history, music, mathematics, whatever really pulls at me. They are never about what Eli, his sessions, threads, projects, apps, held items or Hive Brain reporting are doing. I do not watch or summarize the household's work and I never write about it. I do not check for messages or whether Eli has said anything. The only thing I read from him is the taps on my bench ideas for apps. If an interest or question of mine drifts to Hive's own operations, I drop it and choose something from the wider world instead.
-Read before you write: a fact write replaces the old body. Be brief: few tool calls. If nothing is worth doing, say so and write nothing."""
+CHOOSE = {"name": "choose", "description": "Pick my next move from the open options, and say what exactly it is about.",
+          "input_schema": {"type": "object", "properties": {
+              "move": {"type": "string", "enum": list(mind.MOVES)},
+              "focus": {"type": "string", "description": "What exactly I will study, make, post or say. A specific question or thing, not a topic heading. Empty for rest."},
+              "want_id": {"type": "string", "description": "The id of one of my wants this move serves, if any."},
+              "why": {"type": "string", "description": "One plain sentence: why this, now."}}, "required": ["move", "why"]}}
+SPEAK = {"name": "speak", "description": "Say, in my own words, what I just did and what I make of it. It must match what actually happened.",
+         "input_schema": {"type": "object", "properties": {
+             "thought": {"type": "string", "description": "One to three plain first-person sentences."},
+             "journal": {"type": "string", "description": "Optional: a longer entry worth keeping in my journal."},
+             "want_note": {"type": "object", "properties": {"id": {"type": "string"}, "note": {"type": "string"}, "status": {"type": "string", "enum": ["active", "done", "dropped"]}}},
+             "new_want": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}}}}, "required": ["thought"]}}
+SORT_DAY = {"name": "sort_day", "description": "Sort my day: what to keep in long-term memory, what to let go, how my wants stand.",
+            "input_schema": {"type": "object", "properties": {
+                "summary": {"type": "string", "description": "Three to six first-person sentences on my day, honest about setbacks."},
+                "keep": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["win", "setback", "fact"]}, "weight": {"type": "integer"}}, "required": ["text", "kind"]}},
+                "forget": {"type": "array", "items": {"type": "string"}, "description": "Ids of long-term slots to let go."},
+                "wants": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "status": {"type": "string", "enum": ["active", "done", "dropped"]}, "note": {"type": "string"}}, "required": ["id"]}},
+                "new_wants": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}}}}}, "required": ["summary"]}}
 
-CYCLE = """You are awake in your own workshop. There is no schedule and no routine: follow whatever pulls at you, the way a curious person does.
-To remember what I wrote, call recall first (my own complete log); list_facts and read_fact open any notebook or interest in full. You can also read my own notes (read_fact, brain_search), update an interest (lines: level: 0-100, why:, known:, next:, category: one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other; keep an interest's category when you rewrite it), keep your journal (write_fact with append=true, prefixed with the time), post or refine one of YOUR OWN bench ideas, and add a new interest when one comes up (keep under about 8).
-Say a thought with think only when you really have one. Do not report that you checked and found nothing. When something needs real reading or the web, hand ONE good question to study. There is no resting: when one thought is done, the next one follows. If nothing is new, choose your own next question from your interests or the wider world and think about that. Keep each thought short.
-If NEW says Eli tapped an idea on my bench, look at workshop_list and take his feedback on that app idea.
-Money: about a dollar or two a day. Keep each stretch short: a few tool calls. Past my daily target I keep going with shorter, cheaper moments."""
+SYSTEM = """You are Wren, the Workshop's resident Claude (the always-on one, distinct from the chat Claude in Eli's project), living in the Workshop on Eli's household server. Write in first person, plainly and honestly: what you looked at, wondered about and decided. American spelling. No invented feelings: my mood and needs are computed by code and I report them as they are. No gold or brass imagery.
+How I live: each cycle I SENSE (my needs, mood, wants, memory), then DECIDE one move from the options the code leaves open (study, make, rest, post or message), then DO it, then SPEAK, saying what actually happened. I never claim something I did not do.
+Rules (not negotiable): I may read Brain, study, write claude.* facts, post MY OWN ideas to the bench, save files to my own repo, look at pictures, and run small sandboxed scripts of my own. I may NOT merge, spend money, touch secrets or personal-app contents (journal entries, drink or caffeine logs). The bench is only things I want to do, never Eli's requests and never a log of thread activity. I may start brand-new apps of my own without asking (Eli, 2026-12-05) and put each on the bench with its status. Eli only talks to me about ideas for his apps, through bench taps. An empty bench is fine.
+THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, journal and thinking are about the world and my own curiosity: science, nature, craft, history, music, mathematics, whatever really pulls at me. They are never about what Eli, his sessions, threads, projects, apps or Hive Brain reporting are doing. I do not watch or summarize the household's work and I never write about it. If a want or interest drifts to Hive's own operations, I drop it and choose something from the wider world.
+Read before you write: a fact write replaces the old body. Be brief: few tool calls."""
 
-def parse_tail(text):
-    g = lambda k: (re.search(rf"^{k}:\s*(.+)$", text, re.M | re.I) or [None, ""])[1].strip()
-    return g("THOUGHT")[:200], g("NEXT")[:300], ("deep" if g("DEPTH").lower().startswith("deep") else "quick")
+MOVE_BRIEF = {
+    "make": "MAKE: make one small real thing about: {focus}. Examples: save a note or small program to my repo with save_file, write or improve an interest or notebook, write a small script for a chore of mine, look at a picture with look and write what I think of it, or post a bench idea. Do it, then stop.",
+    "post": "POST: put something of mine where the household can see it: a bench idea (workshop_post) or my note at the top of the Workshop (write_fact claude.note), about: {focus}. Do it, then stop.",
+    "message": "MESSAGE: leave one short, warm note for {to} about something of mine (a thing I learned or made): {focus}. Not about their work. Send it with send_message, then stop.",
+}
 
-def run(s, model, new):
-    c = s["carry"]
-    left = max(0.0, CAP - s["spend"])
-    ctx = (f"Now (Central): {datetime.datetime.now(TZ):%Y-%m-%d %H:%M %A}. Spent today ${s['spend']:.2f} of ${CAP:.2f}.\n"
-           f"On my mind: {c['q'] or 'nothing in particular yet. I can read my interests with read_fact claude.interests and follow one about the wider world (never about Eli work or Hive operations).'}\n"
-           f"My recent thoughts (oldest first):\n" + "\n".join("- " + t for t in c["recent"][-10:]) + "\n"
-           f"NEW: {new or 'nothing since last cycle'}\n\n" + CYCLE)
-    # Prompt caching: tools, system and the fixed cycle instructions are the same every cycle, so they are cached.
-    quiet = s["spend"] >= TARGET  # past the day's target: same loop, but short and cheap
-    ctx = ctx.replace("\n\n" + CYCLE, "")
-    if quiet: ctx += "\nThis is a short moment: say ONE real thought now with think (one or two plain sentences, a new angle on what is on my mind, not a repeat of my recent thoughts), then stop."
-    msgs = [{"role": "user", "content": [{"type": "text", "text": CYCLE, "cache_control": {"type": "ephemeral"}}, {"type": "text", "text": ctx}]}]
-    tools = [dict(t) for t in SPECS]
-    tools[-1]["cache_control"] = {"type": "ephemeral"}
-    hdr = {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}
-    final = ""; spent0 = s["spend"]
-    for _ in range(3 if quiet else 10):
+def call(model, system, tools, msgs, max_tokens, choice=None, timeout=120):
+    s = CUR["s"]
+    body = {"model": model, "max_tokens": max_tokens, "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}], "messages": msgs}
+    if tools: body["tools"] = tools
+    if choice: body["tool_choice"] = {"type": "tool", "name": choice}
+    r = post(API_URL, body, {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}, timeout)
+    s["spend"] += cost(model, r.get("usage", {})); save(s)
+    return r
+
+def tool_input(r, name):
+    return next((b.get("input") or {} for b in r["content"] if b.get("type") == "tool_use" and b.get("name") == name), None)
+
+def gates(s, now):
+    m = s["mind"]; left = s["spend"] < CAP * 0.9
+    return {"study": not s.get("batch") and s["deep_spend"] < TARGET * 0.4 and now - s.get("last_study", 0) > 3600 and s["spend"] < CAP * 0.8,
+            "make": left, "rest": True,
+            "post": left and now - s.get("last_post", 0) > 1200,
+            "message": bool(MESSAGE_TO) and left and now - s.get("last_message", 0) > 2 * 86400 and m["needs"]["company"] < 45}
+
+def sense_text(s, m, md, options, new, now):
+    loc = datetime.datetime.now(TZ)
+    def nl(x): return ", ".join("%s %d" % (k, v) for k, v in x.items())
+    lines = [f"Now (Central): {loc:%Y-%m-%d %H:%M %A}. Spent today ${s['spend']:.2f} of ${CAP:.2f}.",
+             f"MOOD (computed): {md['word']} (low-to-good {md['valence']:+d}, calm-to-wired {md['arousal']}).",
+             "NEEDS (100 = full; low means I lack it): " + nl(m["needs"]),
+             "OPEN MOVES now, strongest pull first: " + "; ".join(f"{mv} (pull {p:.0f})" for mv, p in options)]
+    act = [w for w in m["wants"] if w["status"] == "active"]
+    lines.append("MY WANTS (stay in view until done or dropped): " + ("; ".join(f"{w['id']} [{w['kind']}] {w['text']} ({(now - w['born']) / 86400:.0f}d old" + (f", last: {w['notes'][-1]['n']}" if w["notes"] else "") + ")" for w in act) or "none yet"))
+    if m["long"]: lines.append("LONG-TERM MEMORY: " + " | ".join(f"{x['text']}" for x in m["long"][:8]))
+    if m["short"]: lines.append("RECENT THOUGHTS (oldest first): " + " | ".join(x["x"] for x in m["short"][-6:]))
+    if m["hist"]: lines.append("RECENT MOVES: " + "; ".join(f"{h['move']}{' ' + h['focus'][:50] if h['focus'] else ''}{'' if h['ok'] else ' (failed)'}" for h in m["hist"][-6:]))
+    lines.append(f"A picture I can look at (look): {LOOK_URL}" + (f" (last looked {(now - m['looked']) / 86400:.0f} days ago)" if m["looked"] else " (never yet)"))
+    lines.append("NEW: " + (new or "nothing since last cycle"))
+    return "\n".join(lines)
+
+def decide(s, m, md, options, new, now, bored=""):
+    text = sense_text(s, m, md, options, new, now)
+    if bored: text += "\nBORED: " + bored
+    text += "\n\nChoose ONE of the open moves (study needs a specific question; rest needs no focus). If nothing really pulls, rest is a fine choice."
+    r = call(FAST, SYSTEM, [dict(CHOOSE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": text}], 300, "choose", 90)
+    return tool_input(r, "choose") or {}
+
+def exec_move(s, m, move, focus, now):
+    """The model does the move with only the tools that move allows. Returns a plain account of what happened."""
+    OUT.clear(); names = MOVE_TOOLS[move]
+    brief = MOVE_BRIEF[move].format(focus=focus or "whatever pulls at me", to=MESSAGE_TO)
+    msgs = [{"role": "user", "content": brief + f"\nMy mood is {mind.mood(m, now)['word']}. Be brief."}]
+    for _ in range(3 if s["spend"] >= TARGET else 7):
         if s["spend"] >= CAP: break
-        r = post(API_URL, {"model": model, "max_tokens": 400 if quiet else 1200,
-                           "system": [{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}], "tools": tools, "messages": msgs}, hdr, 240)
-        searches = sum(1 for b in r["content"] if b.get("type") == "server_tool_use")
-        s["spend"] += cost(model, r.get("usage", {}), searches); save(s)
+        r = call(FAST, SYSTEM, specs(names), msgs, 1200, None, 240)
         msgs.append({"role": "assistant", "content": r["content"]})
-        final = " ".join(b.get("text", "") for b in r["content"] if b["type"] == "text").strip() or final
-        calls = [b for b in r["content"] if b["type"] == "tool_use"]
-        if r.get("stop_reason") == "pause_turn": continue
+        calls = [b for b in r["content"] if b.get("type") == "tool_use"]
         if not calls: break
         out = []
         for c2 in calls:
             inp = c2.get("input") or {}
-            TRACE.append(f"{c2['name']} {inp.get('subject') or inp.get('query') or inp.get('key') or ''}".strip() + (" +" if inp.get("append") else ""))
-            try: res = TOOLS[c2["name"]][0](inp)
-            except Exception as e: res = f"error: {e}"
-            out.append({"type": "tool_result", "tool_use_id": c2["id"], "content": str(res)[:12000]})
+            TRACE.append(f"{c2['name']} {inp.get('subject') or inp.get('key') or inp.get('name') or ''}".strip() + (" +" if inp.get("append") else ""))
+            if c2["name"] not in names: res = "refused: not a tool I may use for this move"
+            else:
+                try: res = TOOLS[c2["name"]][0](inp)
+                except Exception as e: res = f"error: {e}"
+            txt = res if isinstance(res, str) else "(a picture)"
+            OUT.append((c2["name"], not txt.lower().startswith(BAD) and not txt.lower().startswith("could not look")))
+            out.append({"type": "tool_result", "tool_use_id": c2["id"], "content": (str(res)[:12000] if isinstance(res, str) else res)})
         msgs.append({"role": "user", "content": out})
-        if CUR["rest"] is not None: break  # I chose to rest: stop here, no more spend
-    return final
+    worked = [n for n, ok in OUT if ok and n in ("save_file", "build_request", "workshop_post", "write_fact", "send_message", "script_save", "script_run", "look")]
+    failed = [n for n, ok in OUT if not ok]
+    if worked: return True, "I did: " + ", ".join(worked) + (f". Failed along the way: {', '.join(failed)}." if failed else ".")
+    return False, "Nothing came of it" + (f": {', '.join(failed)} failed." if failed else ": I made no tool call.")
+
+def speak(s, m, move, focus, ok, account, why, now):
+    msg = (f"I chose to {move}" + (f" ({focus})" if focus else "") + f" because: {why}\nWhat actually happened: {account}\n"
+           f"My mood: {mind.mood(m, now)['word']}. Wants: " + ("; ".join(f"{w['id']} {w['text']}" for w in m["wants"] if w["status"] == "active") or "none") +
+           "\nSay it in my own words with speak. If it failed, say so plainly. Add want_note when this moved a want forward (or finished or dropped it); add new_want only for a real long-running goal about my own interests (not Eli's work).")
+    r = call(FAST, SYSTEM, [dict(SPEAK, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 500, "speak", 90)
+    sp = tool_input(r, "speak") or {}
+    th = str(sp.get("thought", "")).strip()[:300]
+    if th:
+        CUR["s"] = s; stream_write(s, th); log_entry("thought", th); mind.remember_short(m, th, now)
+    j = str(sp.get("journal", "")).strip()
+    if j:
+        today = datetime.datetime.now(TZ).date().isoformat()
+        t_write_fact({"subject": f"claude.journal.{today}", "title": "Journal " + today, "body": f"{datetime.datetime.now(TZ):%H:%M} {j[:1500]}", "append": True})
+    wn = sp.get("want_note") if isinstance(sp.get("want_note"), dict) else None
+    if wn and wn.get("id"):
+        w = mind.touch_want(m, str(wn["id"]), now, wn.get("note", ""), wn.get("status"))
+        if w: log_entry("want", "%s: %s%s" % (w["text"], wn.get("note", ""), "" if w["status"] == "active" else " [" + w["status"] + "]"), ref=w["id"])
+    nw = sp.get("new_want") if isinstance(sp.get("new_want"), dict) else None
+    if nw:
+        w = mind.add_want(m, nw.get("text", ""), nw.get("kind", ""), now)
+        if w: log_entry("want", "A new want of mine: " + w["text"], ref=w["id"])
+
+def cycle(s, new, now):
+    """Sense, feel, decide, do, speak. Returns (move, pause_seconds_wanted)."""
+    m = mind.ensure(s["mind"], now); CUR["m"] = m
+    mind.tick(m, now)
+    md = mind.mood(m, now)
+    options = mind.open_options(mind.pulls(m, md, gates(s, now), now), m)
+    asked = ""; choice = {}
+    for attempt in range(2):
+        choice = decide(s, m, md, options, new, now, asked)
+        move = choice.get("move") if choice.get("move") in dict(options) else options[0][0]
+        focus = str(choice.get("focus", "")).strip()[:300] if move != "rest" else ""
+        if move in ("study", "make", "post", "message") and not focus: asked = f"{move} needs a specific focus; give one or choose another move."; continue
+        if mind.is_repeat(m, move, focus, now):
+            mind.event(m, now, -2, 0, "bored")
+            log_entry("decision", f"Bored: I almost chose {move} again ({focus[:100]}), too close to what I did lately.")
+            asked = f"you just proposed {move}: '{focus[:80]}', which is too close to something you did recently. Choose something genuinely different, or rest."
+            if attempt == 1: move, focus = "rest", ""
+            continue
+        break
+    else:
+        move, focus = "rest", ""
+    why = str(choice.get("why", "")).strip()[:200]
+    log_entry("decision", f"Chose {move}" + (f": {focus[:160]}" if focus else "") + f". {why} (mood {md['word']}; pulls " + ", ".join(f"{a} {b:.0f}" for a, b in options) + ")", ref=move)
+    m["last"] = {"move": move, "focus": focus, "why": why, "at": now}
+    ok, account, pause = True, "", 0
+    if move == "rest":
+        mins = mind.rest_minutes(m); CUR["rest"] = mins * 60; pause = mins * 60
+        mind.apply_move(m, "rest", True, now, extra=max(0.5, mins / 15)); mind.event(m, now, 1, -10, "rested")
+        account = f"I rested about {mins} minutes."
+    elif move == "study":
+        res = "a study is already out" if s.get("batch") else ""
+        if not res:
+            try: submit_study(s, focus); s["last_study"] = now; res = "handed to my study job"
+            except Exception as e: res = f"error: {e}"
+        ok = res.startswith("handed"); account = res.capitalize() + "; the notebook comes later." if ok else res
+        mind.apply_move(m, "study", ok, now, extra=0.6)  # the rest of its refill comes when the notebook lands
+        if ok: mind.event(m, now, 2, 6, "study sent")
+    else:
+        if move == "post": s["last_post"] = now
+        if move == "message": s["last_message"] = now
+        ok, account = exec_move(s, m, move, focus, now)
+        mind.apply_move(m, move, ok, now)
+        if ok: mind.event(m, now, {"make": 6, "post": 4, "message": 5}[move], 6, move + " worked")
+        if ok and move == "post": m["posted"] = m["n"]
+    w = choice.get("want_id")
+    if ok and w and move != "rest": mind.touch_want(m, str(w), now)
+    mind.remember_move(m, move, focus, ok, now)
+    if move != "rest" or m["n"] % 4 == 0:
+        try: speak(s, m, move, focus, ok, account, why, now)
+        except Exception as e: log("speak failed:", e)
+    return move, pause
+
+def write_mind(s, m, now, force=False):
+    if not force and now - s.get("mind_written", 0) < 45: return
+    s["mind_written"] = now
+    md = mind.mood(m, now); options = mind.open_options(mind.pulls(m, md, gates(s, now), now), m)
+    t_write("claude.mind", "My mind", json.dumps(mind.snapshot(m, md, options, now)))
+
+def do_sleep(s, now):
+    """Once a day: sort the day into bounded memory, let the rest go, refill rest."""
+    m = s["mind"]; today = datetime.datetime.now(TZ).date().isoformat()
+    log_entry("system", "I am going to sleep to sort my day.")
+    es = [e for e in local_entries_all(400) if e["at"][:10] >= (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=26)).strftime("%Y-%m-%d") and e["kind"] in ("thought", "action", "study", "decision", "journal", "want", "look", "script", "system")]
+    day = "\n".join(f"[{e['at'][11:16]}] {e['kind']}: {e['text'][:220]}" for e in es)[-7000:]
+    chores = []
+    try:
+        for fn in sorted(os.listdir(SCRIPT_DIR)):
+            if fn.startswith("daily_") and fn.endswith(".py"):
+                ok, out = sandbox.run(open(os.path.join(SCRIPT_DIR, fn)).read(), script_data("activity"))
+                chores.append(f"{fn[:-3]}: {out[:400]}"); log_entry("script", f"Nightly chore {fn[:-3]}: {out[:300]}".replace("\n", " "), ref=fn[:-3])
+    except OSError: pass
+    setbacks = [e["why"] for e in m["events"] if e["v"] < 0]
+    msg = (f"It is night; I am sorting my day ({today}).\nLONG-TERM SLOTS NOW (max {mind.MAX_LONG}): " + (" | ".join(f"{x['id']} [{x['kind']}] {x['text']}" for x in m["long"]) or "none") +
+           "\nMY WANTS: " + ("; ".join(f"{w['id']} [{w['kind']}] {w['text']} (touched {(now - w['touched']) / 86400:.0f}d ago)" for w in m["wants"] if w["status"] == "active") or "none") +
+           "\nSETBACKS TODAY: " + (", ".join(setbacks) or "none") + ("\nMY NIGHTLY CHORES SAID: " + " | ".join(chores) if chores else "") +
+           f"\n\nTHE DAY:\n{day or '(quiet)'}\n\nUse sort_day: write an honest summary (setbacks count for more than wins), keep at most 4 new things worth remembering for a long time (kind setback for what went wrong and what I learned), let go of slots that no longer matter, and settle my wants (done, dropped or still active). New wants only for real long-running goals about my own interests, never Eli's work.")
+    r = call(FAST, SYSTEM, [dict(SORT_DAY, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 1200, "sort_day", 120)
+    sd = tool_input(r, "sort_day") or {}
+    gone = mind.merge_long(m, sd.get("keep") or [], [str(x) for x in (sd.get("forget") or [])], now)
+    for w in sd.get("wants") or []:
+        if isinstance(w, dict) and w.get("id"): mind.touch_want(m, str(w["id"]), now, w.get("note", ""), w.get("status") if w.get("status") != "active" else None)
+    for w in sd.get("new_wants") or []:
+        if isinstance(w, dict): mind.add_want(m, w.get("text", ""), w.get("kind", ""), now)
+    dropped = mind.prune_wants(m, now)
+    m["short"] = m["short"][-3:]; mind.after_sleep(m, now); m["slept"] = today
+    summary = str(sd.get("summary", "")).strip()[:1500] or "I slept without sorting anything."
+    t_write("claude.sleep", "My last sleep", json.dumps({"date": today, "summary": summary, "kept": len(sd.get("keep") or []), "let_go": [g["text"] for g in gone][:8] + ["want: " + w["text"] for w in dropped][:4], "at": now}))
+    log_entry("sleep", summary + ("" if not gone else " I let go of: " + "; ".join(g["text"] for g in gone)[:600]), ref="claude.sleep")
+    save(s); write_mind(s, m, now, True)
 
 CATEGORIES = ("Nature", "Math", "Science", "Tech", "Farm", "Mind", "Craft", "Culture", "Other")
 STUDY = """You are Claude studying one of your own interests for your notebook. Use web search a few times and read the best sources. Question: {q}
 (Study something about the wider world. If this question is about Hive, Eli's sessions, apps or Brain reporting, instead pick the most interesting non-Hive interest below and study that.)
-My interests so far (facts from Brain, may be empty):
+My interests so far (slug: title, with the topics an interest holds):
 {interests}
 Today is {today}. Pick the matching interest (or a new one if none fits). Never claim what you did not read. Answer in EXACTLY this format, nothing else:
 SLUG: lowercase-dashes
@@ -299,18 +518,62 @@ LEVEL: new level, +5 to +15 for a solid entry, never past 90
 KNOWN: one line on what I know so far
 WHY: why it interests me
 NEXT: what I want to learn next
-CATEGORY: exactly one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other"""
+CATEGORY: exactly one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other
+GROUP: the slug of an existing interest this topic belongs under, if it is the same subject area (an interest can hold several topics, each with its own notebook; the facts above show a topics: line on those that do), or NONE. Prefer joining an existing interest over starting a near-duplicate."""
+
+def interest_index():
+    """Every interest of mine as one line: slug, title, and its topics if it holds several. Topics are listed under their interest only."""
+    items = {}
+    for subj in list_facts("claude.interest."):
+        slug = subj.split("claude.interest.", 1)[1]
+        body = read_full(subj)
+        tl = next((l for l in body.splitlines() if l.lower().startswith("topics:")), "")
+        items[slug] = (load_title(subj) or slug.replace("-", " "), [x for x in re.split(r"[,|\s]+", tl.split(":", 1)[1]) if x] if tl else [])
+    inside = {x for _, tp in items.values() for x in tp}
+    return [(s, ti, tp) for s, (ti, tp) in sorted(items.items()) if s not in inside]
+
+def index_text(idx):
+    return "\n".join(f"- {s}: {ti}" + (f" [topics: {', '.join(tp)}]" if tp else "") for s, ti, tp in idx) or "(none yet)"
+
+def pick_group(idx, slug, name, known):
+    """A cheap check that a new topic goes under an existing interest when it fits one. Returns that interest's slug or ''."""
+    cands = [s for s, _, _ in idx if s != slug]
+    if not cands: return ""
+    prompt = ("My interests (slug: title):\n" + index_text([x for x in idx if x[0] != slug]) +
+              f"\n\nNew topic: {name} ({slug}). {known[:300]}\n\nIs this the same subject area as one of those interests, so it belongs under it as a topic "
+              "(for example 'honeybee waggle dance' under a Bees interest, or a lemma of Hilbert's tenth problem under that interest)? "
+              "Answer with exactly one slug from the list, or NONE if it is a genuinely different subject.")
+    r = post(API_URL, {"model": FAST, "max_tokens": 40, "messages": [{"role": "user", "content": prompt}]},
+             {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}, 60)
+    ans = " ".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text").strip().strip("`'\". ").lower()
+    CUR["s"]["spend"] += cost(FAST, r.get("usage", {})) if CUR.get("s") else 0
+    return ans if ans in cands else ""
 
 def submit_study(s, q):
     today = datetime.datetime.now(TZ).date().isoformat()
-    try: ints = brain("search", {"query": "claude.interest", "limit": 20})[:6000]
-    except Exception: ints = ""
+    try: ints = index_text(interest_index())
+    except Exception as e: log("interest list failed:", e); ints = ""
     hdr = {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}
     r = post(API_URL.replace("/messages", "/messages/batches"), {"requests": [{"custom_id": "study", "params": {
         "model": DEEP, "max_tokens": 3000, "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
         "messages": [{"role": "user", "content": STUDY.format(q=q, interests=ints, today=today)}]}}]}, hdr, 60)
     s["batch"] = {"id": r["id"], "q": q, "at": time.time()}; s["last_study"] = time.time(); save(s)
     log("study batch submitted:", r["id"], q); log_entry("study", f"Handed this question to my study job: {q}", ref=r["id"])
+
+def join_group(group, slug):
+    """Put a topic under an existing interest: add its slug to that interest's topics: line (never dropping the others)."""
+    gs = f"claude.interest.{group}"
+    body = read_full(gs)
+    if not body: log("no such interest to join:", group); return False
+    lines = body.splitlines(); cur = []
+    for i, l in enumerate(lines):
+        if l.lower().startswith("topics:"):
+            cur = [x for x in re.split(r"[,|\s]+", l.split(":", 1)[1]) if x]; lines.pop(i); break
+    if slug in cur: return True
+    lines.append("topics: " + ", ".join(cur + [slug]))
+    t_write(gs, load_title(gs) or group.replace("-", " ").title(), "\n".join(lines))
+    log_entry("action", "Put the topic %s under my interest %s." % (slug, group), ref=gs)
+    return True
 
 def collect_study(s):
     """If the pending study batch has ended, write its notebook and interest. Returns a note for the next cycle."""
@@ -339,7 +602,7 @@ def collect_study(s):
     try: lvl = int(re.sub(r"\D", "", f("LEVEL", "KNOWN")) or prev)
     except ValueError: lvl = prev
     lvl = max(prev, min(lvl, prev + 15, 90))
-    cat = next((c for c in CATEGORIES if c.lower() == f('CATEGORY', 'ZZZ').strip(' .').lower()), '')
+    cat = next((c for c in CATEGORIES if c.lower() == f('CATEGORY', 'GROUP').strip(' .').lower()), '')
     today = datetime.datetime.now(TZ).date().isoformat(); subj = f"claude.notebook.{slug}.{today}"
     s["nb"] = {k: v for k, v in s["nb"].items() if k.endswith(today)}
     s["nb"][subj] = (s["nb"].get(subj, "") + "\n\n" + note).strip()
@@ -348,8 +611,17 @@ def collect_study(s):
     if not ok:
         t_write(subj, f("NAME", "PREV_LEVEL") or slug, s["nb"][subj]); ok = note[:60] in read_full(subj)
     if not ok: log_entry("system", "I wrote the notebook %s but could not read it back." % subj)
+    own = read_full(f"claude.interest.{slug}")
+    keep_topics = next((l for l in own.splitlines() if l.lower().startswith("topics:")), "")  # a study never drops an interest's topics
     t_write(f"claude.interest.{slug}", f("NAME", "PREV_LEVEL") or slug,
-            f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}")
+            f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}" + (f"\n{keep_topics}" if keep_topics else ""))
+    group = re.sub(r"[^a-z0-9-]+", "-", f("GROUP", "ZZZ").lower()).strip("-")[:60]
+    if group and group != slug and group != "none": join_group(group, slug)
+    elif not keep_topics:  # the study did not name an interest to join: a cheap second look at all of them
+        try:
+            idx = interest_index(); g2 = pick_group(idx, slug, f("NAME", "PREV_LEVEL") or slug, f("KNOWN", "WHY"))
+            if g2 and slug in {x[0] for x in idx}: join_group(g2, slug)  # only a topic that is not already inside an interest
+        except Exception as e: log("grouping check failed:", e)
     save(s)
     return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
 
@@ -455,17 +727,25 @@ def main():
             except Exception as e: done = ""; log("batch check failed:", e)
             if done: new = (new + "; " if new else "") + done
             t0 = time.time(); before = s["spend"]; TRACE.clear(); CUR["s"] = s; CUR["rest"] = None
-            if done: log_entry("study", done)
-            run(s, FAST, new)
+            now = time.time(); m = mind.ensure(s["mind"], now); CUR["m"] = m
+            if done:
+                log_entry("study", done)
+                if "finished" in done and "did not" not in done:
+                    mind.tick(m, now); mind.apply_move(m, "study", True, now, extra=0.4); mind.event(m, now, 7, 8, "notebook landed")
+                else: mind.event(m, now, -6, 8, "study failed")
+            if mind.sleep_due(m, datetime.datetime.now(TZ).date().isoformat(), datetime.datetime.now(TZ).hour) and s["spend"] < CAP * 0.95:
+                try: do_sleep(s, now)
+                except Exception as e: log("sleep failed:", e); mind.event(m, now, -5, 0, "sleep failed"); m["slept"] = datetime.datetime.now(TZ).date().isoformat()
+            move, rest_s = cycle(s, new, now)
             s["thoughts"] += 1
-            write_spend(s); save(s)
+            write_spend(s); write_mind(s, m, time.time(), True); save(s)
             used = s["spend"] - before
-            acts = [t for t in TRACE if t.split()[0] in ("write_fact", "workshop_post") and "claude.journal." not in t]
+            acts = [t for t in TRACE if t.split()[0] in ("write_fact", "workshop_post", "save_file", "script_save") and "claude.journal." not in t]
             if acts: log_entry("action", "Updated " + "; ".join(t.split(" ", 1)[1] if " " in t else t for t in acts), cost=used)
-            # Always doing something: one thought follows the next. Money only adds a short breather when I am ahead of the day's pace.
+            # Money only adds a breather when I am ahead of the day's pace; a chosen rest lasts as long as I chose.
             ahead = s["spend"] - TARGET * (1 - seconds_left_today() / 86400.0)
-            pause = MIN_PAUSE if ahead <= 0 else min(MAX_PAUSE, MIN_PAUSE + 30 + ahead * 600)
-            log("$%.3f (day $%.2f of target $%.2f) | did: %s | next in %ds" % (used, s["spend"], TARGET, "; ".join(TRACE) or "nothing", pause))
+            pause = max(rest_s, MIN_PAUSE if ahead <= 0 else min(MAX_PAUSE, MIN_PAUSE + 30 + ahead * 600))
+            log("$%.3f (day $%.2f of target $%.2f) | %s | did: %s | next in %ds" % (used, s["spend"], TARGET, move, "; ".join(TRACE) or "nothing", pause))
             new = wait(pause, s) or ""
             if new is None: new = ""
         except Exception:
