@@ -15,7 +15,6 @@ import { useTick } from '@/hooks/useTick';
 import { accountsOn, USER_CHANGED, useHiveUser } from './account';
 import { connectGoogle } from './googleConnect';
 import { connectRequest } from './googleReturn';
-import { Settings } from './Settings';
 import { useBrainBadge } from './brainBadge';
 import { rememberJoinCode } from './joinCode';
 import { announce, listenForBusy, listenForChrome, listenForClose, listenForUsage, startBridge } from './bridge';
@@ -65,6 +64,8 @@ const idleOf = (s) => s.idle ?? (s.idleToBoard ? 'board' : 'off');
 
 // Apps that can't be framed open in a tab, never here.
 // The Brain app loads only when it's opened: most screens never open it.
+// Settings is a big screen most visits never open.
+const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
 const Brain = lazy(() => import('./Brain').then((m) => ({ default: m.Brain })));
 const Insights = lazy(() => import('./Insights').then((m) => ({ default: m.Insights })));
 const Finances = lazy(() => import('./Finances').then((m) => ({ default: m.Finances })));
@@ -610,10 +611,12 @@ export function Hive() {
           onOpenWidget={openWidget} onClose={stopResting} />
       )}
       {!view && (sheet === 'settings' || sheet === 'account' || sheet === 'google' || sheet === 'gaccounts' || sheet === 'email') && (
-        <Settings start={sheet === 'settings' ? null : sheet} user={user} recovering={recovering} account={account} onClose={() => setSheet(null)}
+        <Suspense fallback={null}>
+          <Settings start={sheet === 'settings' ? null : sheet} user={user} recovering={recovering} account={account} onClose={() => setSheet(null)}
           settings={{ ...s, idle }} setSettings={(f) => setSettings(f({ ...s, idle }))}
           onLook={() => setSheet('look')} onEdit={() => { setSheet(null); setEditing(true); }}
           onResetLayout={() => setStored(defaultLayout())} />
+        </Suspense>
       )}
     </div>
   );

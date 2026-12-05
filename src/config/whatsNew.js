@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.05.4',
+    date: 'December 2026',
+    items: [
+      "Hive opens a little faster on phones: Settings and this What's new card now load only when needed, and fonts no longer hold up the first screen.",
+    ],
+  },
+  {
     version: '2026.12.05.3',
     date: 'December 2026',
     items: [
