@@ -20,7 +20,7 @@ test('counts every idea by status', () => {
   assert.deepEqual(c, { prototyping: 1, brainstorming: 0, parked: 2, shipped: 1 });
 });
 
-import { claudeNotes, mindInfo, sleepInfo } from './workshopModel.js';
+import { askGroups, claudeNotes, mindInfo, sleepInfo, wantGroups } from './workshopModel.js';
 test('Claude’s notes are read from claude.* facts, newest journal first, superseded ignored', () => {
   const k = (subject, body, extra = {}) => ({ id: subject, subject, body, status: 'current', created_at: '2026-12-03T10:00:00Z', ...extra });
   const n = claudeNotes([
@@ -173,4 +173,28 @@ test('interests sit in a folder-style tree: Science / Nature / Cicadas', () => {
   assert.deepEqual(g.map((x) => x.category), ['Science', 'Tech']);
   assert.deepEqual(g[0].subs.map((x) => [x.name, x.items.map((i) => i.slug)]), [['Nature', ['cicadas']], ['Math', ['hilbert']]]);
   assert.equal(g[1].direct.length, 1);
+});
+
+test('wants carry a percent and a trail; groups sort strongest first, someday under 20, got-it newest first', () => {
+  const m = mindInfo(JSON.stringify({ mood: { word: 'even' }, needs: {}, wants: [
+    { id: 'w1', text: 'bees', kind: 'study', status: 'active', p: 41.6, trail: [{ t: 1, p: 40, why: 'start' }, { t: 2, p: 41.6, why: 'longing' }] },
+    { id: 'w2', text: 'tides', kind: 'make', status: 'active', p: 88 },
+    { id: 'w3', text: 'moss', kind: 'study', status: 'active', p: 12 },
+    { id: 'w4', text: 'camera', kind: 'make', status: 'done', p: 0, closed: 20 }, { id: 'w5', text: 'old', kind: 'post', status: 'done', p: 0, closed: 50 },
+    { id: 'w6', text: 'legacy want', kind: 'study', status: 'active' },
+  ], conflicts: [{ a: 'w1', b: 'w2', chose: 'w2', why: 'tides are due' }] }));
+  const g = wantGroups(m.wants);
+  assert.deepEqual(g.active.map((w) => w.id), ['w2', 'w6', 'w1']);          // an old want without a percent counts as 50
+  assert.deepEqual(g.someday.map((w) => w.id), ['w3']); assert.deepEqual(g.got.map((w) => w.id), ['w5', 'w4']);
+  assert.equal(m.wants[0].p, 42); assert.deepEqual(m.wants[0].trail.map((e) => e.p), [40, 42]); assert.equal(m.conflicts[0].chose, 'w2');
+});
+
+test('asks: open ones strongest first with what they wait on; answered ones after; never mixed into wants', () => {
+  const ask = (id, p, status, extra = {}) => ({ id, text: id, kind: 'ask', status: status === 'done' ? 'done' : 'active', p, ask: { type: 'do', ask: 'Please?', blocked: 'a probe', status, answered: 5, did: status === 'done', ...extra } });
+  const m = mindInfo(JSON.stringify({ mood: { word: 'even' }, needs: {}, wants: [ask('a1', 30, 'open'), ask('a2', 92, 'open', { type: 'bogus' }), ask('a3', 60, 'answered', { answer: 'ordered' }), ask('a4', 70, 'done')] }));
+  const g = askGroups(m.wants);
+  assert.deepEqual(g.open.map((w) => w.id), ['a2', 'a1']); assert.equal(g.open[0].ask.type, 'do'); assert.equal(g.open[0].ask.blocked, 'a probe');
+  assert.deepEqual(g.closed.map((w) => w.id).sort(), ['a3', 'a4']); assert.equal(g.closed.find((w) => w.id === 'a3').ask.answer, 'ordered');
+  assert.deepEqual(wantGroups(m.wants), { active: [], someday: [], got: [] });
+  assert.deepEqual(askGroups(undefined), { open: [], closed: [] });
 });

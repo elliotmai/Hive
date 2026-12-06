@@ -43,12 +43,83 @@ class Mind(unittest.TestCase):
         g = {"make": True, "study": True, "post": True}
         self.assertLess(mind.pulls(m, mind.mood(m, 0), g, 0)["make"], mind.pulls(base, mind.mood(base, 0), g, 0)["make"])
 
-    def test_wants_persist_then_drop_when_stale(self):
-        m = mind.fresh(0); w = mind.add_want(m, "learn how swifts sleep in flight", "study", 0)
+    def test_wants_persist_then_fade_instead_of_a_hard_drop(self):
+        D = 86400
+        m = mind.fresh(0); w = mind.add_want(m, "learn how swifts sleep in flight", "study", 0, p=40)
+        self.assertEqual(w["p"], 40)
         self.assertIsNone(mind.add_want(m, "learn how swifts sleep in flight now", "study", 0))
-        self.assertEqual(mind.prune_wants(m, 9 * 86400), []); self.assertEqual(len(mind.prune_wants(m, 11 * 86400)), 1)
-        for i in range(6): mind.add_want(m, " ".join(w + "z" * i for w in ("aaa", "bbb", "ccc")), "make", 12 * 86400)
-        self.assertLessEqual(len([x for x in m["wants"] if x["status"] == "active"]), mind.MAX_WANTS)
+        self.assertEqual(mind.prune_wants(m, 11 * D), [])        # no hard 10-day drop any more
+        for day in range(1, 40): mind.rescore_daily(m, day * D)  # left alone it fades toward zero, slowly at first
+        self.assertEqual(w["p"], 0); self.assertEqual(len(mind.prune_wants(m, 40 * D)), 1)
+        for i in range(6): mind.add_want(m, " ".join(x + "z" * i for x in ("aaa", "bbb", "ccc")), "make", 41 * D, p=60)
+        self.assertLessEqual(len(mind.acted(m)), mind.MAX_WANTS)
+
+    def test_longing_progress_setback_fulfilled(self):
+        D = 86400
+        m = mind.fresh(0); w = mind.add_want(m, "build a bee hive camera", "make", 0, p=50)
+        mind.rescore_daily(m, D); self.assertEqual(w["p"], 50 + mind.LONGING_PER_DAY)       # unmet: longing grows
+        a = w["p"]; mind.touch_want(m, w["id"], D, "wired the sensor"); self.assertEqual(w["p"], a + mind.PROGRESS)
+        b = w["p"]; mind.touch_want(m, w["id"], D, "", setback=True)
+        self.assertAlmostEqual(b - w["p"], mind.PROGRESS * mind.SETBACK_WEIGHT)             # a setback weighs 1.6x
+        mind.touch_want(m, w["id"], D, "it works", "done"); self.assertEqual((w["p"], w["status"]), (0, "done"))
+        self.assertEqual(mind.snapshot(m, mind.mood(m, D), [], D)["wants"][0]["status"], "done")
+        self.assertEqual(len(w["trail"]), 5)   # start, longing, progress, setback, got it
+        self.assertEqual(w["trail"][-1]["why"], "got it")
+
+    def test_someday_tier_and_pull_is_a_nudge(self):
+        m = mind.fresh(0); lo = mind.add_want(m, "learn about moss growth in cold shade", "study", 0, p=10)
+        self.assertEqual(mind.tier(lo), "someday"); self.assertEqual(mind.acted(m), [])
+        base = mind.pulls(m, mind.mood(m, 0), {"study": True}, 0)["study"]
+        hi = mind.add_want(m, "make a tide chart for the creek", "make", 0, p=90)
+        self.assertIs(mind.strongest(m), hi)
+        g = {"make": True, "study": True}
+        p0 = mind.pulls(mind.fresh(0), mind.mood(mind.fresh(0), 0), g, 0)["make"]
+        self.assertAlmostEqual(mind.pulls(m, mind.mood(m, 0), g, 0)["make"] - p0, 4 + 90 * 0.14, delta=1.5)
+        self.assertEqual(mind.pulls(m, mind.mood(m, 0), {"study": True}, 0)["study"], base)   # a someday want adds nothing
+
+    def test_nightly_rescore_is_clamped_and_logged_in_the_trail(self):
+        m = mind.fresh(0); w = mind.add_want(m, "learn bee waggle dance", "study", 0, p=50)
+        ch = mind.apply_rescore(m, [{"id": w["id"], "p": 99, "why": "it keeps coming back"}, {"id": "w99", "p": 5}], 100)
+        self.assertEqual(w["p"], 50 + mind.MAX_NIGHT_MOVE); self.assertEqual(len(ch), 1)
+        self.assertEqual(w["trail"][-1]["why"], "it keeps coming back")
+
+    def test_conflicts_are_noted_only_between_real_wants(self):
+        m = mind.fresh(0); a = mind.add_want(m, "learn bee waggle dance", "study", 0); b = mind.add_want(m, "build a tide chart", "make", 0)
+        self.assertIsNotNone(mind.note_conflict(m, a["id"], b["id"], b["id"], "tides are due", 5))
+        self.assertIsNone(mind.note_conflict(m, a["id"], "w9", a["id"], "x", 5)); self.assertEqual(len(m["conflicts"]), 1)
+
+    def test_asks_never_repeat_and_follow_the_reply(self):
+        m = mind.fresh(0)
+        w = mind.add_ask(m, "a soil moisture probe for the garden", "do", "Could you buy a probe for me to read?", "a physical probe", 0, p=85)
+        self.assertEqual(w["kind"], "ask"); self.assertEqual(mind.acted(m), [])           # an ask pulls no move
+        self.assertIsNone(mind.add_ask(m, "a soil moisture probe for garden beds", "do", "again", "x", 0))
+        self.assertIsNone(mind.add_ask(m, "x y z", "approve", "bad type", "", 0))
+        self.assertIs(mind.alert_due(m, "", "2026-12-06"), w); self.assertIsNone(mind.alert_due(m, "2026-12-06", "2026-12-06"))
+        mind.receive_reply(m, w["id"], "Ordered one, arrives Friday", False, 10)
+        self.assertEqual((w["ask"]["status"], w["status"]), ("answered", "active")); self.assertEqual(mind.open_asks(m), [])
+        self.assertIsNone(mind.add_ask(m, "a soil moisture probe for the garden", "do", "again", "x", 20))   # even after answered
+        w2 = mind.add_ask(m, "run the notebook on the new laptop", "curious", "Can I try it on your laptop?", "your yes", 0)
+        mind.receive_reply(m, w2["id"], "I did it.", True, 11)
+        self.assertEqual((w2["status"], w2["ask"]["did"]), ("done", True)); self.assertIsNone(mind.receive_reply(m, w2["id"], "again", True, 12))
+
+    def test_ask_rules_no_secrets_and_one_alert_a_day_above_80(self):
+        m = mind.fresh(0)
+        w = mind.add_ask(m, "an api key for the weather service", "do", "Please send me the API key", "a key", 0, p=70)
+        self.assertIn("secure route", w["ask"]["ask"])
+        self.assertIsNone(mind.alert_due(m, "", "d"))                                       # 70 is casual: no phone alert
+        self.assertIs(mind.casual_ask(m), w)
+        v = mind.add_ask(m, "console click for the domain", "do", "Click verify in the console", "a console click", 0, p=95)
+        self.assertIs(mind.alert_due(m, "", "d"), v); v["ask"]["alerted"] = 1; self.assertIsNone(mind.alert_due(m, "", "d"))
+        self.assertEqual(len(mind.open_asks(m)), 2); self.assertIs(mind.open_asks(m)[0], v)  # strongest on top
+
+    def test_snapshot_shows_percent_trail_shelf_and_asks(self):
+        m = mind.fresh(0); w = mind.add_want(m, "build a bee hive camera", "make", 0, p=70); mind.add_ask(m, "a probe for soil", "do", "a probe?", "a probe", 0, p=60)
+        g = mind.add_want(m, "learn the tide tables", "study", 0, p=30); mind.touch_want(m, g["id"], 5, "learned them", "done")
+        sn = mind.snapshot(m, mind.mood(m, 10), [], 10)
+        self.assertEqual([x["p"] for x in sn["wants"] if x["status"] == "active"], [70, 60])
+        self.assertTrue(any(x["status"] == "done" and x["closed"] == 5 for x in sn["wants"]))
+        self.assertEqual(next(x for x in sn["wants"] if x["kind"] == "ask")["ask"]["status"], "open")
+        self.assertTrue(sn["wants"][0]["trail"])
 
     def test_long_memory_is_bounded_and_keeps_setbacks(self):
         m = mind.fresh(0)
@@ -87,6 +158,7 @@ class Cycle(unittest.TestCase):
             u = {"input_tokens": 100, "output_tokens": 20}
             if tc == "choose": return {"content": [{"type": "tool_use", "id": "1", "name": "choose", "input": {"move": "make", "focus": "a tiny page about swift flight", "why": "I lack making"}}], "usage": u}
             if tc == "speak": return {"content": [{"type": "tool_use", "id": "3", "name": "speak", "input": {"thought": "I wrote a small page about swifts.", "new_want": {"text": "learn how swifts sleep on the wing", "kind": "study"}}}], "usage": u}
+            if tc == "rescore": return {"content": [{"type": "tool_use", "id": "6", "name": "rescore", "input": {"wants": [{"id": "w1", "p": 80, "why": "it keeps pulling me"}], "conflicts": [{"a": "w1", "b": "w2", "chose": "w1", "why": "the page is nearly done"}]}}], "usage": u}
             if tc == "sort_day": return {"content": [{"type": "tool_use", "id": "5", "name": "sort_day", "input": {"summary": "A calm day.", "keep": [{"text": "Swifts can sleep in flight", "kind": "fact", "weight": 2}], "wants": []}}], "usage": u}
             msgs = body["messages"]
             if len(msgs) == 1: return {"content": [{"type": "tool_use", "id": "2", "name": "save_file", "input": {"path": "notes/swift.md", "content": "swifts", "message": "swifts"}}], "usage": u, "stop_reason": "tool_use"}
@@ -94,7 +166,11 @@ class Cycle(unittest.TestCase):
         d.post = fake_post
         def fake_brain(name, args=None):
             self.brainlog.append((name, args)); return "Saved notes/swift.md" if name == "wren_commit" else "ok"
-        d.brain = fake_brain
+        d.brain = fake_brain; self.replies = "[]"
+        def fake_brain2(name, args=None):
+            if name == "wren_replies": self.brainlog.append((name, args)); return self.replies
+            return fake_brain(name, args)
+        d.brain = fake_brain2
         self.s = d.load(); self.s["mind"] = {}; d.CUR["s"] = self.s
     def test_make_cycle(self):
         now = 1_800_000_000.0
@@ -115,5 +191,41 @@ class Cycle(unittest.TestCase):
         now = 1_800_000_000.0; m = mind.ensure(self.s["mind"], now)
         d.do_sleep(self.s, now); self.assertEqual(m["slept"], d.datetime.datetime.now(d.TZ).date().isoformat())
         self.assertEqual(m["long"][0]["text"], "Swifts can sleep in flight"); self.assertEqual(m["needs"]["rest"], 100)
+
+    def test_new_want_with_percent_and_ask_then_alert_once_a_day(self):
+        now = 1_800_000_000.0; m = mind.ensure(self.s["mind"], now)
+        d.new_want_and_ask(m, {"text": "learn how swifts sleep on the wing", "kind": "study", "p": 72},
+                           {"text": "a garden soil probe", "type": "do", "ask": "Could you plug the probe in?", "blocked_on": "a physical probe", "p": 91}, now)
+        self.assertEqual(sorted(w["p"] for w in m["wants"]), [72, 91])
+        d.send_alerts(self.s, m, now)
+        al = [a for n, a in self.brainlog if n == "wren_alert"]
+        self.assertEqual(len(al), 1); self.assertIn("91%", al[0]["title"]); self.assertIn("plug the probe in", al[0]["body"])
+        d.new_want_and_ask(m, None, {"text": "open the console and verify the domain", "type": "do", "ask": "Click verify.", "blocked_on": "a console click", "p": 95}, now)
+        d.send_alerts(self.s, m, now + 60)
+        self.assertEqual(len([1 for n, _ in self.brainlog if n == "wren_alert"]), 1)       # at most one a day
+        kinds = [json.loads(l)["kind"] for l in open(os.environ["ACTIVITY_FILE"])]
+        self.assertIn("ask", kinds)
+
+    def test_replies_close_the_ask_and_are_read_once(self):
+        now = 1_800_000_000.0; m = mind.ensure(self.s["mind"], now)
+        d.new_want_and_ask(m, None, {"text": "a garden soil probe", "type": "do", "ask": "Could you plug the probe in?", "blocked_on": "a probe", "p": 60}, now)
+        wid = m["wants"][0]["id"]
+        self.replies = json.dumps([{"at": "2027-01-16T08:00:00Z", "ref": wid, "text": "I did it.", "did": True}])
+        d.poll_replies(self.s, m, now)
+        self.assertEqual(m["wants"][0]["status"], "done"); self.assertTrue(m["wants"][0]["ask"]["did"])
+        self.assertGreater(self.s["replies_seen"], 1_800_000_000)
+        self.assertEqual(d.mind.open_asks(m), [])
+        n = len([1 for k, _ in self.brainlog if k == "wren_replies"]); d.poll_replies(self.s, m, now + 10)
+        self.assertEqual(len([1 for k, _ in self.brainlog if k == "wren_replies"]), n)  # at most every five minutes
+
+    def test_sleep_rescores_wants_with_reasons_and_conflicts(self):
+        now = 1_800_000_000.0; m = mind.ensure(self.s["mind"], now)
+        a = mind.add_want(m, "learn how swifts sleep on the wing", "study", now, p=50); b = mind.add_want(m, "build a tide chart for the creek", "make", now, p=40)
+        d.do_sleep(self.s, now)
+        self.assertEqual(a["p"], 70)                                   # clamped to 20 from 50
+        self.assertEqual(a["trail"][-1]["why"], "it keeps pulling me"); self.assertEqual(m["conflicts"][-1]["chose"], "w1")
+        self.assertTrue(any((c.get("tool_choice") or {}).get("name") == "rescore" and "opus" in c["model"] for c in self.calls))
+        lines = [json.loads(l) for l in open(os.environ["ACTIVITY_FILE"])]
+        self.assertTrue(any(e["kind"] == "want" and "50% to 70%" in e["text"] for e in lines))
 
 if __name__ == "__main__": unittest.main()

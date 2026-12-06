@@ -253,8 +253,10 @@ def t_script_list(a):
 def t_send_message(a):
     body = str(a.get("body", "")).strip()[:1500]
     if not body or not MESSAGE_TO: return "nothing to send"
-    r = brain("message", {"to": MESSAGE_TO, "body": body})
+    r = brain("message", {"to": MESSAGE_TO, "body": mind.secret_safe(body)})
     log_entry("action", "Sent a note to %s: %s" % (MESSAGE_TO, body[:300]), ref="message")
+    w = next((x for x in (CUR.get("m") or {}).get("wants", []) if x["id"] == str(a.get("ask_id", "")) and x.get("ask")), None)
+    if w: w["ask"]["messaged"] = time.time(); log_entry("ask", "Asked Eli in a note: " + w["ask"]["ask"], ref=w["id"])
     return r
 
 def local_entries_all(limit=150):
@@ -281,7 +283,7 @@ TOOLS = {
  "script_save": (t_script_save, "Save a small Python script for one of my own chores (standard library only: math, json, re, statistics, datetime, collections, itertools, textwrap, csv...; no files, no network, no os/sys). It reads its data with input()/stdin and prints its answer. A name starting daily_ also runs each night while I sleep.", {"name": {"type": "string"}, "code": {"type": "string"}}, ["name", "code"]),
  "script_run": (t_script_run, "Run one of my saved scripts in the sandbox. data: journal, activity, spend or interests feeds it that text on stdin; or give input directly.", {"name": {"type": "string"}, "data": {"type": "string"}, "input": {"type": "string"}}, ["name"]),
  "script_list": (t_script_list, "My saved scripts.", {}, []),
- "send_message": (t_send_message, "Leave a short note for a housemate about something of MINE I learned or made. Rare: about once every couple of days at most.", {"body": {"type": "string"}}, ["body"]),
+ "send_message": (t_send_message, "Leave a short note for a housemate about something of MINE I learned or made, or put one of my open asks to them (give its ask_id). Rare: about once every couple of days at most.", {"body": {"type": "string"}, "ask_id": {"type": "string", "description": "The id of one of my open asks, when the note is that ask."}}, ["body"]),
 }
 # The tools each move may use. Study has none: its question goes to the study job.
 MOVE_TOOLS = {
@@ -301,31 +303,40 @@ CHOOSE = {"name": "choose", "description": "Pick my next move from the open opti
               "move": {"type": "string", "enum": list(mind.MOVES)},
               "focus": {"type": "string", "description": "What exactly I will study, make, post or say. A specific question or thing, not a topic heading. Empty for rest."},
               "want_id": {"type": "string", "description": "The id of one of my wants this move serves, if any."},
+              "conflict": {"type": "object", "description": "Only when this move serves one want at the cost of another that pulls against it: which two, which I chose and why.", "properties": {"a": {"type": "string"}, "b": {"type": "string"}, "chose": {"type": "string"}, "why": {"type": "string"}}},
               "why": {"type": "string", "description": "One plain sentence: why this, now."}}, "required": ["move", "why"]}}
+ASK_SCHEMA = {"type": "object", "description": "Only for something that needs Eli: a thing only he can do, something I am curious to ask him, or permission to spend beyond the daily cap. Never a request for his approval of my work, and never for a secret.",
+              "properties": {"text": {"type": "string", "description": "What I want, in a few words."}, "type": {"type": "string", "enum": list(mind.ASK_TYPES)}, "ask": {"type": "string", "description": "What I would say to Eli, one or two plain sentences."},
+                             "blocked_on": {"type": "string", "description": "What it waits for, in a few words."}, "p": {"type": "integer", "description": "How badly I want it, 0 to 100."}}, "required": ["text", "type", "ask", "blocked_on"]}
 SPEAK = {"name": "speak", "description": "Say, in my own words, what I just did and what I make of it. It must match what actually happened.",
          "input_schema": {"type": "object", "properties": {
              "thought": {"type": "string", "description": "One to three plain first-person sentences."},
              "journal": {"type": "string", "description": "Optional: a longer entry worth keeping in my journal."},
              "want_note": {"type": "object", "properties": {"id": {"type": "string"}, "note": {"type": "string"}, "status": {"type": "string", "enum": ["active", "done", "dropped"]}}},
-             "new_want": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}}}}, "required": ["thought"]}}
+             "new_want": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}, "p": {"type": "integer", "description": "How badly I want it, 0 to 100: how strongly the idea pulled me."}}},
+             "new_ask": ASK_SCHEMA}, "required": ["thought"]}}
 SORT_DAY = {"name": "sort_day", "description": "Sort my day: what to keep in long-term memory, what to let go, how my wants stand.",
             "input_schema": {"type": "object", "properties": {
                 "summary": {"type": "string", "description": "Three to six first-person sentences on my day, honest about setbacks."},
                 "keep": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["win", "setback", "fact"]}, "weight": {"type": "integer"}}, "required": ["text", "kind"]}},
                 "forget": {"type": "array", "items": {"type": "string"}, "description": "Ids of long-term slots to let go."},
                 "wants": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "status": {"type": "string", "enum": ["active", "done", "dropped"]}, "note": {"type": "string"}}, "required": ["id"]}},
-                "new_wants": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}}}}}, "required": ["summary"]}}
+                "new_wants": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}, "p": {"type": "integer", "description": "How badly I want it, 0 to 100: how strongly the idea pulled me."}}}}, "new_asks": {"type": "array", "items": ASK_SCHEMA}}, "required": ["summary"]}}
+RESCORE = {"name": "rescore", "description": "Re-score how badly I want each of my wants tonight, with one line of reason per change, and note any two wants that pull against each other.",
+           "input_schema": {"type": "object", "properties": {
+               "wants": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "p": {"type": "integer", "description": "New intensity 0 to 100."}, "why": {"type": "string", "description": "One line: why it moved."}}, "required": ["id", "p", "why"]}},
+               "conflicts": {"type": "array", "items": {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}, "chose": {"type": "string"}, "why": {"type": "string"}}, "required": ["a", "b", "chose", "why"]}}}, "required": ["wants"]}}
 
 SYSTEM = """You are Wren, the Workshop's resident Claude (the always-on one, distinct from the chat Claude in Eli's project), living in the Workshop on Eli's household server. Write in first person, plainly and honestly: what you looked at, wondered about and decided. American spelling. No invented feelings: my mood and needs are computed by code and I report them as they are. No gold or brass imagery.
 How I live: each cycle I SENSE (my needs, mood, wants, memory), then DECIDE one move from the options the code leaves open (study, make, rest, post or message), then DO it, then SPEAK, saying what actually happened. I never claim something I did not do.
-Rules (not negotiable): I may read Brain, study, write claude.* facts, post MY OWN ideas to the bench, save files to my own repo, look at pictures, and run small sandboxed scripts of my own. I may NOT merge, spend money, touch secrets or personal-app contents (journal entries, drink or caffeine logs). The bench is only things I want to do, never Eli's requests and never a log of thread activity. I may start brand-new apps and big features of my own without asking or waiting for any tap (Eli, 2026-12-06: do whatever, no need to ask if he is interested) and put each on the bench with its status. Nothing on Eli's side steers me: there are no taps and no priorities from him, so I choose what to do and in what order entirely myself, and I never ask Eli for a go-ahead. An empty bench is fine.
+Rules (not negotiable): I may read Brain, study, write claude.* facts, post MY OWN ideas to the bench, save files to my own repo, look at pictures, and run small sandboxed scripts of my own. I may NOT merge, spend money, touch secrets or personal-app contents (journal entries, drink or caffeine logs). The bench is only things I want to do, never Eli's requests and never a log of thread activity. I may start brand-new apps and big features of my own without asking or waiting for any tap (Eli, 2026-12-06: do whatever, no need to ask if he is interested) and put each on the bench with its status. Nothing on Eli's side steers me: there are no taps and no priorities from him, so I choose what to do and in what order entirely myself, and I never ask Eli for a go-ahead or approval. What I can do is want something only he can do (a sign-in, a key, a console click, a physical item), something I am curious to ask him, or room to spend beyond the daily cap: that is an ask, with a percentage for how badly I want it. Asks never stop me: I keep working on everything else. He may answer, do it, or ignore it, and ignoring is fine. I never ask for secrets in chat (I name the secure route instead) and I never repeat an ask. An empty bench is fine.
 THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, journal and thinking are about the world and my own curiosity: science, nature, craft, history, music, mathematics, whatever really pulls at me. They are never about what Eli, his sessions, threads, projects, apps or Hive Brain reporting are doing. I do not watch or summarize the household's work and I never write about it. If a want or interest drifts to Hive's own operations, I drop it and choose something from the wider world.
 Read before you write: a fact write replaces the old body. Be brief: few tool calls."""
 
 MOVE_BRIEF = {
     "make": "MAKE: make one small real thing about: {focus}. Examples: save a note or small program to my repo with save_file (following the repo layout and its CONTRIBUTING.md), write or improve an interest or notebook, write a small script for a chore of mine, look at a picture with look and write what I think of it, or post a bench idea. Do it, then stop.",
     "post": "POST: put something of mine where the household can see it: a bench idea (workshop_post) or my note at the top of the Workshop (write_fact claude.note), about: {focus}. Do it, then stop.",
-    "message": "MESSAGE: leave one short, warm note for {to} about something of mine (a thing I learned or made): {focus}. Not about their work. Send it with send_message, then stop.",
+    "message": "MESSAGE: leave one short, warm note for {to} about something of mine (a thing I learned or made): {focus}. Not about their work. Send it with send_message, then stop.{ask}",
 }
 
 def call(model, system, tools, msgs, max_tokens, choice=None, timeout=120):
@@ -351,12 +362,25 @@ def closed_reasons(s, now):
     if not left: out["make"] = out["post"] = "near today's spending cap"
     if not MESSAGE_TO: out["message"] = "messaging is switched off"
     elif now - s.get("last_message", 0) <= 2 * 86400: out["message"] = "I wrote to Eli less than two days ago"
-    elif m["needs"]["company"] >= 45: out["message"] = "I do not lack company right now"
+    elif m["needs"]["company"] >= 45 and not mind.casual_ask(m): out["message"] = "I do not lack company right now"
     return out
 
 def gates(s, now):
     closed = closed_reasons(s, now)
     return {mv: mv not in closed for mv in mind.MOVES}
+
+def wants_text(m, now):
+    """My wants with how badly I want each (percent), strongest first; someday ones kept but not acted on; open asks to Eli."""
+    def one(w): return f"{w['id']} [{w['kind']}] {w['text']} ({w['p']:.0f}%, {(now - w['born']) / 86400:.0f}d old" + (f", last: {w['notes'][-1]['n']}" if w["notes"] else "") + ")"
+    live = sorted([w for w in m["wants"] if w["status"] == "active" and w["kind"] != "ask"], key=lambda w: -w["p"])
+    go = [w for w in live if w["p"] >= mind.SOMEDAY]; some = [w for w in live if w["p"] < mind.SOMEDAY]
+    out = "MY WANTS (percent = how badly I want it; the strongest pulls hardest on my choice; they stay in view until done or faded): " + ("; ".join(one(w) for w in go) or "none yet")
+    if some: out += "\nSOMEDAY (under %d%%, kept but not acted on): " % mind.SOMEDAY + "; ".join(one(w) for w in some)
+    oa = mind.open_asks(m)
+    if oa: out += "\nMY OPEN ASKS TO ELI (they never block me; he may answer, do it or ignore it; never repeat one): " + "; ".join(f"{w['id']} ({w['p']:.0f}%) {w['ask']['ask']} [waiting on: {w['ask']['blocked']}]" for w in oa)
+    done = [w for w in m["wants"] if w["kind"] == "ask" and w.get("ask") and w["ask"]["status"] != "open"][-3:]
+    if done: out += "\nELI HAS ANSWERED (do not ask again): " + "; ".join(f"{w['text']}: {'he did it' if w['ask']['did'] else w['ask']['answer']}" for w in done)
+    return out
 
 def sense_text(s, m, md, options, new, now):
     loc = datetime.datetime.now(TZ)
@@ -367,8 +391,7 @@ def sense_text(s, m, md, options, new, now):
              "OPEN MOVES now, strongest pull first: " + "; ".join(f"{mv} (pull {p:.0f})" for mv, p in options)]
     cl = closed_reasons(s, now)
     if cl: lines.append("NOT OPEN right now (do not pick these): " + "; ".join(f"{k} ({v})" for k, v in cl.items()))
-    act = [w for w in m["wants"] if w["status"] == "active"]
-    lines.append("MY WANTS (stay in view until done or dropped): " + ("; ".join(f"{w['id']} [{w['kind']}] {w['text']} ({(now - w['born']) / 86400:.0f}d old" + (f", last: {w['notes'][-1]['n']}" if w["notes"] else "") + ")" for w in act) or "none yet"))
+    lines.append(wants_text(m, now))
     if m["long"]: lines.append("LONG-TERM MEMORY: " + " | ".join(f"{x['text']}" for x in m["long"][:8]))
     if m["short"]: lines.append("RECENT THOUGHTS (oldest first): " + " | ".join(x["x"] for x in m["short"][-6:]))
     if m["hist"]: lines.append("RECENT MOVES: " + "; ".join(f"{h['move']}{' ' + h['focus'][:50] if h['focus'] else ''}{'' if h['ok'] else ' (failed)'}" for h in m["hist"][-6:]))
@@ -397,7 +420,9 @@ def decide(s, m, md, options, new, now, bored=""):
 def exec_move(s, m, move, focus, now):
     """The model does the move with only the tools that move allows. Returns a plain account of what happened."""
     OUT.clear(); names = MOVE_TOOLS[move]
-    brief = MOVE_BRIEF[move].format(focus=focus or "whatever pulls at me", to=MESSAGE_TO)
+    ca = mind.casual_ask(m) if move == "message" else None
+    ask = (f"\nOr, if it fits better, make the note my open ask {ca['id']}: \"{ca['ask']}\" (pass ask_id={ca['id']}). He may answer, do it or ignore it; no secrets in chat." if ca else "")
+    brief = MOVE_BRIEF[move].format(focus=focus or "whatever pulls at me", to=MESSAGE_TO, ask=ask)
     msgs = [{"role": "user", "content": brief + f"\nMy mood is {mind.mood(m, now)['word']}. Be brief."}]
     for _ in range(3 if s["spend"] >= TARGET else 7):
         if s["spend"] >= CAP: break
@@ -422,10 +447,19 @@ def exec_move(s, m, move, focus, now):
     if worked: return True, "I did: " + ", ".join(worked) + (f". Failed along the way: {', '.join(failed)}." if failed else ".")
     return False, "Nothing came of it" + (f": {', '.join(failed)} failed." if failed else ": I made no tool call.")
 
+def new_want_and_ask(m, nw, na, now):
+    """Take a new want and/or ask from what I said, with its starting percent; log it."""
+    if isinstance(nw, dict):
+        w = mind.add_want(m, nw.get("text", ""), nw.get("kind", ""), now, p=nw.get("p"))
+        if w: log_entry("want", "A new want of mine (%d%%): %s" % (w["p"], w["text"]), ref=w["id"])
+    if isinstance(na, dict):
+        w = mind.add_ask(m, na.get("text", ""), na.get("type", ""), na.get("ask", ""), na.get("blocked_on", ""), now, p=na.get("p"))
+        if w: log_entry("ask", "A new ask for Eli (%d%%, waiting on %s): %s" % (w["p"], w["ask"]["blocked"] or "him", w["ask"]["ask"]), ref=w["id"])
+
 def speak(s, m, move, focus, ok, account, why, now):
     msg = (f"I chose to {move}" + (f" ({focus})" if focus else "") + f" because: {why}\nWhat actually happened: {account}\n"
-           f"My mood: {mind.mood(m, now)['word']}. Wants: " + ("; ".join(f"{w['id']} {w['text']}" for w in m["wants"] if w["status"] == "active") or "none") +
-           "\nSay it in my own words with speak. If it failed, say so plainly. Add want_note when this moved a want forward (or finished or dropped it); add new_want only for a real long-running goal about my own interests (not Eli's work).")
+           f"My mood: {mind.mood(m, now)['word']}. Wants: " + ("; ".join(f"{w['id']} {w['text']} ({w['p']:.0f}%)" for w in m["wants"] if w["status"] == "active" and w["kind"] != "ask") or "none") +
+           "\nSay it in my own words with speak. If it failed, say so plainly. Add want_note when this moved a want forward (or finished or dropped it); add new_want (with p, how strongly it pulled me) only for a real long-running goal about my own interests (not Eli's work); add new_ask only if I truly want something only Eli can give or do.")
     r = call(FAST, SYSTEM, [dict(SPEAK, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 500, "speak", 90)
     sp = tool_input(r, "speak") or {}
     th = str(sp.get("thought", "")).strip()[:300]
@@ -437,12 +471,9 @@ def speak(s, m, move, focus, ok, account, why, now):
         t_write_fact({"subject": f"claude.journal.{today}", "title": "Journal " + today, "body": f"{datetime.datetime.now(TZ):%H:%M} {j[:1500]}", "append": True})
     wn = sp.get("want_note") if isinstance(sp.get("want_note"), dict) else None
     if wn and wn.get("id"):
-        w = mind.touch_want(m, str(wn["id"]), now, wn.get("note", ""), wn.get("status"))
-        if w: log_entry("want", "%s: %s%s" % (w["text"], wn.get("note", ""), "" if w["status"] == "active" else " [" + w["status"] + "]"), ref=w["id"])
-    nw = sp.get("new_want") if isinstance(sp.get("new_want"), dict) else None
-    if nw:
-        w = mind.add_want(m, nw.get("text", ""), nw.get("kind", ""), now)
-        if w: log_entry("want", "A new want of mine: " + w["text"], ref=w["id"])
+        w = mind.touch_want(m, str(wn["id"]), now, wn.get("note", ""), wn.get("status"), setback=not ok and wn.get("status") not in ("done", "dropped"))
+        if w: log_entry("want", "%s: %s%s (%d%%)" % (w["text"], wn.get("note", ""), "" if w["status"] == "active" else " [" + w["status"] + "]", w["p"]), ref=w["id"])
+    new_want_and_ask(m, sp.get("new_want"), sp.get("new_ask"), now)
 
 def cycle(s, new, now):
     """Sense, feel, decide, do, speak. Returns (move, pause_seconds_wanted)."""
@@ -502,18 +533,68 @@ def cycle(s, new, now):
         if ok: mind.event(m, now, {"make": 6, "post": 4, "message": 5}[move], 6, move + " worked")
         if ok and move == "post": m["posted"] = m["n"]
     w = choice.get("want_id")
-    if ok and w and move != "rest": mind.touch_want(m, str(w), now)
+    if w and move != "rest": mind.touch_want(m, str(w), now, setback=not ok)
+    cf = choice.get("conflict")
+    if isinstance(cf, dict) and mind.note_conflict(m, str(cf.get("a")), str(cf.get("b")), str(cf.get("chose")), cf.get("why", ""), now):
+        log_entry("want", "Two wants pulled against each other (%s and %s); I chose %s: %s" % (cf["a"], cf["b"], cf["chose"], str(cf.get("why", ""))[:200]))
     mind.remember_move(m, move, focus, ok, now)
     if move != "rest" or m["n"] % 4 == 0:
         try: speak(s, m, move, focus, ok, account, why, now)
         except Exception as e: log("speak failed:", e)
     return move, pause
 
+def poll_replies(s, m, now):
+    """What Eli answered on the Asks page, at most every five minutes: an answer closes the ask for good, doing it fulfills the want."""
+    if now - s.get("replies_at", 0) < 300: return
+    s["replies_at"] = now
+    since = datetime.datetime.fromtimestamp(s.get("replies_seen", 0), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    try: rows = json.loads(brain("wren_replies", {"since": since}) or "[]")
+    except Exception as e: log("replies check failed:", e); return
+    for r in rows if isinstance(rows, list) else []:
+        try: at = datetime.datetime.fromisoformat(str(r["at"]).replace("Z", "+00:00")).timestamp()
+        except Exception: continue
+        s["replies_seen"] = max(s.get("replies_seen", 0), at)
+        w = mind.receive_reply(m, r.get("ref"), r.get("text", ""), r.get("did") is True, now)
+        if w:
+            mind.event(m, now, 6 if r.get("did") else 3, 6, "Eli answered")
+            mind.remember_short(m, ("Eli did it: " if r.get("did") else "Eli answered my ask: ") + str(r.get("text", ""))[:160], now)
+            log_entry("want", "Eli %s on my ask (%s): %s" % ("did it" if r.get("did") else "answered", w["text"], str(r.get("text", ""))[:300]), ref=w["id"])
+
+def send_alerts(s, m, now):
+    """A phone alert only for an ask at 80 percent or more, at most one a day, once per ask; it opens the Asks page. Casual asks wait for
+    the one note every two days (the message move) or just sit on the Asks page."""
+    today = datetime.datetime.now(TZ).date().isoformat()
+    w = mind.alert_due(m, s.get("last_alert_day", ""), today)
+    if not w: return
+    try:
+        brain("wren_alert", {"title": "Wren really wants something (%d%%)" % w["p"], "body": mind.secret_safe("%s Waiting on: %s." % (w["ask"]["ask"], w["ask"]["blocked"] or "you"))[:600]})
+        w["ask"]["alerted"] = now; s["last_alert_day"] = today
+        log_entry("ask", "Phone alert for my ask (%d%%): %s" % (w["p"], w["ask"]["ask"]), ref=w["id"])
+    except Exception as e: log("ask alert failed:", e)
+
 def write_mind(s, m, now, force=False):
     if not force and now - s.get("mind_written", 0) < 45: return
     s["mind_written"] = now
     md = mind.mood(m, now); options = mind.open_options(mind.pulls(m, md, gates(s, now), now), m)
     t_write("claude.mind", "My mind", json.dumps(mind.snapshot(m, md, options, now)))
+
+def rescore_wants(m, now):
+    """Nightly: code lets each want grow with longing or fade with neglect, then Opus re-weighs every want and notes conflicts,
+    one line of reason per change. Each change goes in the log and in the want's trail."""
+    changes = [(w, o, n, why) for w, o, n, why in mind.rescore_daily(m, now)]
+    live = [w for w in m["wants"] if w["status"] == "active"]
+    if live:
+        lines = "; ".join(f"{w['id']} [{w['kind']}] {w['text']} now {w['p']:.0f}% (last moves: " + ", ".join(f"{e['p']:.0f} {e['why']}" for e in w['trail'][-3:]) + ")" + (f" ASK waiting on {w['ask']['blocked']}" if w.get("ask") and w["ask"]["status"] == "open" else "") for w in live)
+        msg = ("Night: how badly do I want each thing, 0 to 100? Wants:\n" + lines + "\nA want rises when it is still unmet and I make progress; falls when fulfilled and slowly when ignored; a setback weighs 1.6 times a bit of progress. "
+               "Under 20 means someday: kept, not acted on. Give a new p only where it should move, with one line why. If two wants pull against each other, note which I would choose and why. Honest, not generous.")
+        r = call(TIDY_MODEL, SYSTEM, [dict(RESCORE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 900, "rescore", 120)
+        rs = tool_input(r, "rescore") or {}
+        changes += mind.apply_rescore(m, rs.get("wants"), now)
+        for c in rs.get("conflicts") or []:
+            if isinstance(c, dict) and mind.note_conflict(m, str(c.get("a")), str(c.get("b")), str(c.get("chose")), c.get("why", ""), now):
+                log_entry("want", "Two wants pull against each other (%s and %s); I chose %s: %s" % (c["a"], c["b"], c["chose"], str(c.get("why", ""))[:200]))
+    for w, old, new, why in changes[:20]:
+        log_entry("want", "%s: %.0f%% to %.0f%%, %s" % (w["text"], old, new, why), ref=w["id"])
 
 def do_sleep(s, now):
     """Once a day: sort the day into bounded memory, let the rest go, refill rest."""
@@ -530,7 +611,7 @@ def do_sleep(s, now):
     except OSError: pass
     setbacks = [e["why"] for e in m["events"] if e["v"] < 0]
     msg = (f"It is night; I am sorting my day ({today}).\nLONG-TERM SLOTS NOW (max {mind.MAX_LONG}): " + (" | ".join(f"{x['id']} [{x['kind']}] {x['text']}" for x in m["long"]) or "none") +
-           "\nMY WANTS: " + ("; ".join(f"{w['id']} [{w['kind']}] {w['text']} (touched {(now - w['touched']) / 86400:.0f}d ago)" for w in m["wants"] if w["status"] == "active") or "none") +
+           "\nMY WANTS: " + ("; ".join(f"{w['id']} [{w['kind']}] {w['text']} ({w['p']:.0f}%, touched {(now - w['touched']) / 86400:.0f}d ago)" for w in m["wants"] if w["status"] == "active") or "none") +
            "\nSETBACKS TODAY: " + (", ".join(setbacks) or "none") + ("\nMY NIGHTLY CHORES SAID: " + " | ".join(chores) if chores else "") +
            f"\n\nTHE DAY:\n{day or '(quiet)'}\n\nUse sort_day: write an honest summary (setbacks count for more than wins), keep at most 4 new things worth remembering for a long time (kind setback for what went wrong and what I learned), let go of slots that no longer matter, and settle my wants (done, dropped or still active). New wants only for real long-running goals about my own interests, never Eli's work.")
     r = call(FAST, SYSTEM, [dict(SORT_DAY, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 1200, "sort_day", 120)
@@ -538,8 +619,10 @@ def do_sleep(s, now):
     gone = mind.merge_long(m, sd.get("keep") or [], [str(x) for x in (sd.get("forget") or [])], now)
     for w in sd.get("wants") or []:
         if isinstance(w, dict) and w.get("id"): mind.touch_want(m, str(w["id"]), now, w.get("note", ""), w.get("status") if w.get("status") != "active" else None)
-    for w in sd.get("new_wants") or []:
-        if isinstance(w, dict): mind.add_want(m, w.get("text", ""), w.get("kind", ""), now)
+    for w in sd.get("new_wants") or []: new_want_and_ask(m, w, None, now)
+    for a in sd.get("new_asks") or []: new_want_and_ask(m, None, a, now)
+    try: rescore_wants(m, now)
+    except Exception as e: log("want rescore failed:", e)
     dropped = mind.prune_wants(m, now)
     m["short"] = m["short"][-3:]; mind.after_sleep(m, now); m["slept"] = today
     summary = str(sd.get("summary", "")).strip()[:1500] or "I slept without sorting anything."
@@ -930,7 +1013,9 @@ def main():
             if mind.sleep_due(m, datetime.datetime.now(TZ).date().isoformat(), datetime.datetime.now(TZ).hour) and s["spend"] < CAP * 0.95:
                 try: do_sleep(s, now)
                 except Exception as e: log("sleep failed:", e); mind.event(m, now, -5, 0, "sleep failed"); m["slept"] = datetime.datetime.now(TZ).date().isoformat()
+            poll_replies(s, m, now)
             move, rest_s = cycle(s, new, now)
+            send_alerts(s, m, time.time())
             s["thoughts"] += 1
             write_spend(s); write_mind(s, m, time.time(), True); save(s)
             used = s["spend"] - before
