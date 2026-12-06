@@ -96,6 +96,39 @@ def similarity(a, b):
     ta, tb = tokens(a), tokens(b)
     return len(ta & tb) / len(ta | tb) if ta and tb else 0.0
 
+def same_subject(a, b):
+    """True when two interest names (slug plus title) are about the same subject: at least two shared words and
+    nearly all of the shorter one's words appear in the other ("periodical cicada prime cycles" and
+    "periodical cicada prime life cycles"). Pure word overlap, no model."""
+    ta, tb = tokens(a), tokens(b)
+    n = len(ta & tb)
+    return n >= 2 and (n / min(len(ta), len(tb)) >= 0.75 or n / len(ta | tb) >= 0.6)
+
+def find_match(text, existing, skip=()):
+    """The existing interest (slug, title) that `text` is the same subject as, best overlap first, or None."""
+    best, score = None, 0.0
+    for slug, title in existing:
+        if slug in skip: continue
+        cand = slug.replace("-", " ") + " " + str(title)
+        if same_subject(text, cand):
+            sc = similarity(text, cand)
+            if sc > score: best, score = slug, sc
+    return best
+
+def duplicate_clusters(items):
+    """items: [(slug, title)]. Groups of two or more that are the same subject (chained), as lists of slugs."""
+    parent = {s: s for s, _ in items}
+    def root(x):
+        while parent[x] != x: parent[x] = parent[parent[x]]; x = parent[x]
+        return x
+    txt = {s: s.replace("-", " ") + " " + str(t) for s, t in items}
+    for i, (a, _) in enumerate(items):
+        for b, _ in items[i + 1:]:
+            if same_subject(txt[a], txt[b]): parent[root(a)] = root(b)
+    groups = {}
+    for s, _ in items: groups.setdefault(root(s), []).append(s)
+    return [g for g in groups.values() if len(g) > 1]
+
 def is_repeat(m, move, focus, now, window=14, limit=0.5):
     """True when this move+focus is too close to something I did recently (I am bored of it). Rest never counts."""
     if move == "rest" or not focus: return False

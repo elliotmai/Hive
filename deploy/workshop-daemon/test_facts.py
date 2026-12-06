@@ -74,4 +74,53 @@ class T(unittest.TestCase):
         self.assertEqual(d.pick_group(idx, "x", "X", ""), "")                  # NONE
         self.assertEqual(d.pick_group(idx, "x", "X", ""), "")                  # an answer that is not on the list is ignored
 
+    def _interests(self, rows):
+        import shutil
+        shutil.rmtree(d.FACT_DIR, ignore_errors=True)
+        d.brain = lambda name, args=None: ""
+        for subj, body, title in rows: d.save_local(subj, body, title)
+
+    def test_same_subject_catches_the_cicada_pair_but_not_neighbors(self):
+        self.assertTrue(d.mind.same_subject("periodical cicada prime cycles Periodical cicadas and their prime-number life cycles",
+                                            "periodical cicada prime life cycles Periodical cicadas and their prime-number life cycles"))
+        self.assertTrue(d.mind.same_subject("hilberts tenth problem Hilbert's tenth problem", "hilberts tenth problem and undecidability Hilbert's tenth problem and undecidability"))
+        self.assertFalse(d.mind.same_subject("honeybee sun compass clock", "honeybee waggle dance"))
+        self.assertFalse(d.mind.same_subject("bees", "bee number sense"))
+        self.assertFalse(d.mind.same_subject("octopus arm autonomy", "mantis shrimp color vision"))
+
+    def test_resolve_slug_attaches_to_an_existing_interest_or_topic(self):
+        self._interests([("claude.interest.periodical-cicadas", "level: 12\ntopics: periodical-cicada-prime-cycles", "Periodical cicadas"),
+                         ("claude.interest.periodical-cicada-prime-cycles", "level: 12", "Periodical cicadas and their prime-number life cycles"),
+                         ("claude.interest.octopus-arm-autonomy", "level: 12", "Octopus arms")])
+        self.assertEqual(d.resolve_slug("periodical-cicada-prime-life-cycles", "Periodical cicadas and their prime life cycles"), "periodical-cicada-prime-cycles")
+        self.assertEqual(d.resolve_slug("octopus-arm-autonomy", "x"), "octopus-arm-autonomy")   # it already exists: kept
+        self.assertEqual(d.resolve_slug("mantis-shrimp-vision", "Mantis shrimp vision"), "mantis-shrimp-vision")
+
+    def test_write_fact_refuses_a_near_copy_of_an_interest(self):
+        self._interests([("claude.interest.periodical-cicada-prime-cycles", "level: 12", "Periodical cicadas and their prime-number life cycles")])
+        r = d.t_write_fact({"subject": "claude.interest.periodical-cicada-prime-life-cycles", "title": "Periodical cicadas and their prime life cycles", "body": "level: 5"})
+        self.assertTrue(r.startswith("refused") and "periodical-cicada-prime-cycles" in r)
+        self.assertEqual(d.read_full("claude.interest.periodical-cicada-prime-life-cycles"), "")
+        ok = d.t_write_fact({"subject": "claude.interest.mantis-shrimp-vision", "title": "Mantis shrimp vision", "body": "level: 5"})
+        self.assertFalse(str(ok).startswith("refused"))
+
+    def test_merge_cluster_keeps_every_topic_and_flattens_nesting(self):
+        self._interests([("claude.interest.bees", "level: 15\ncategory: Nature\ntopics: waggle, clock", "Bees"),
+                         ("claude.interest.waggle", "level: 15", "Waggle"), ("claude.interest.clock", "level: 15", "Clock"),
+                         ("claude.interest.honeybees", "level: 9\ntopics: nectar", "Honeybees"), ("claude.interest.nectar", "level: 5", "Nectar")])
+        self.assertEqual(d.merge_cluster(["honeybees", "bees"], "Bees"), "bees")
+        body = d.read_full("claude.interest.bees")
+        self.assertEqual(body.count("topics:"), 1)
+        for t in ("waggle", "clock", "nectar", "honeybees"): self.assertIn(t, body)
+        self.assertNotIn("topics:", d.read_full("claude.interest.honeybees"))
+        self.assertIn("level: 15", body)
+
+    def test_tidy_merges_duplicates_without_a_model(self):
+        self._interests([("claude.interest.cicada-prime-cycles", "level: 12", "Cicadas and prime cycles"),
+                         ("claude.interest.cicada-prime-life-cycles", "level: 12", "Cicadas and prime life cycles"),
+                         ("claude.interest.phyllotaxis", "level: 12", "Phyllotaxis and the golden angle")])
+        d.API_KEY = ""
+        self.assertEqual(d.tidy_interests(), 1)
+        self.assertEqual([s for s, _, _ in d.interest_index()], ["cicada-prime-cycles", "phyllotaxis"])
+
 if __name__ == "__main__": unittest.main()

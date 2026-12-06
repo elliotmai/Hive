@@ -192,6 +192,10 @@ def t_write_fact(a):
     subj = str(a.get("subject", ""))
     if not SUBJECT.match(subj): return "refused: subject must start with claude."
     body = str(a.get("body", ""))
+    mt = re.match(r"claude\.(?:interest|notebook)\.([a-z0-9-]+)", subj)
+    if mt and not read_full(subj) and not (subj.startswith("claude.notebook.") and read_full("claude.interest." + mt.group(1))):
+        hit = resolve_slug(mt.group(1), a.get("title", ""))   # a new interest or notebook: is it one I already have?
+        if hit != mt.group(1): return f"refused: that is the same subject as my interest '{hit}'. Write to claude.interest.{hit} (or claude.notebook.{hit}.DATE) instead of starting a near copy."
     if a.get("append"):  # add to the end of what is stored, one entry per line block, nothing lost
         old = read_full(subj).rstrip()
         body = (old + "\n\n" + body.strip()) if old else body.strip()
@@ -504,6 +508,10 @@ def do_sleep(s, now):
     summary = str(sd.get("summary", "")).strip()[:1500] or "I slept without sorting anything."
     t_write("claude.sleep", "My last sleep", json.dumps({"date": today, "summary": summary, "kept": len(sd.get("keep") or []), "let_go": [g["text"] for g in gone][:8] + ["want: " + w["text"] for w in dropped][:4], "at": now}))
     log_entry("sleep", summary + ("" if not gone else " I let go of: " + "; ".join(g["text"] for g in gone)[:600]), ref="claude.sleep")
+    try:
+        merged = tidy_interests()
+        if merged: log_entry("sleep", "While sleeping I tidied my interests: %d merge(s) of near-duplicates." % merged)
+    except Exception as e: log("interest tidy failed:", e)
     save(s); write_mind(s, m, now, True)
 
 CATEGORIES = ("Nature", "Math", "Science", "Tech", "Farm", "Mind", "Craft", "Culture", "Other")
@@ -523,16 +531,89 @@ NEXT: what I want to learn next
 CATEGORY: exactly one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other
 GROUP: the slug of an existing interest this topic belongs under, if it is the same subject area (an interest can hold several topics, each with its own notebook; the facts above show a topics: line on those that do), or NONE. Prefer joining an existing interest over starting a near-duplicate."""
 
-def interest_index():
-    """Every interest of mine as one line: slug, title, and its topics if it holds several. Topics are listed under their interest only."""
+def interest_map():
+    """Every interest fact of mine, topics included: {slug: (title, [topic slugs])}."""
     items = {}
     for subj in list_facts("claude.interest."):
         slug = subj.split("claude.interest.", 1)[1]
         body = read_full(subj)
         tl = next((l for l in body.splitlines() if l.lower().startswith("topics:")), "")
         items[slug] = (load_title(subj) or slug.replace("-", " "), [x for x in re.split(r"[,|\s]+", tl.split(":", 1)[1]) if x] if tl else [])
+    return items
+
+def interest_index():
+    """Every interest of mine as one line: slug, title, and its topics if it holds several. Topics are listed under their interest only."""
+    items = interest_map()
     inside = {x for _, tp in items.values() for x in tp}
     return [(s, ti, tp) for s, (ti, tp) in sorted(items.items()) if s not in inside]
+
+def resolve_slug(slug, name):
+    """The slug an interest should really go under: an existing interest or topic about the same subject, else this one."""
+    if slug.startswith("claude."): slug = slug.split(".")[-1]
+    try: items = interest_map()
+    except Exception as e: log("interest list failed:", e); return slug
+    if slug in items: return slug
+    hit = mind.find_match(slug.replace("-", " ") + " " + str(name), [(x, t) for x, (t, _) in items.items()])
+    return hit or slug
+
+def _field(body, key):
+    m = re.search(rf"^{key}:\s*(.*)$", body, re.I | re.M)
+    return m.group(1).strip() if m else ""
+
+def merge_cluster(slugs, name=None):
+    """Fold interests about one subject into one: the one already holding topics (else the most advanced) stays as the
+    interest, the rest become its topics. Their own topics move up (no nesting) and every notebook stays where it is.
+    Returns the surviving slug, or ''."""
+    items = interest_map()
+    slugs = [x for x in dict.fromkeys(slugs) if x in items]
+    if len(slugs) < 2: return ""
+    def lvl(x):
+        try: return int(re.sub(r"\D", "", _field(read_full(f"claude.interest.{x}"), "level")) or 0)
+        except ValueError: return 0
+    parent = sorted(slugs, key=lambda x: (-len(items[x][1]), -lvl(x), len(x)))[0]
+    topics = []
+    for x in slugs:
+        topics += items[x][1]
+        if x != parent: topics.append(x)
+    topics = [t for t in dict.fromkeys(topics) if t != parent]
+    for x in slugs:  # a folded interest keeps its own facts but no longer holds topics (no nesting)
+        if x != parent and items[x][1]:
+            b = read_full(f"claude.interest.{x}")
+            t_write(f"claude.interest.{x}", items[x][0], "\n".join(l for l in b.splitlines() if not l.lower().startswith("topics:")))
+    body = read_full(f"claude.interest.{parent}")
+    lines = [l for l in body.splitlines() if not l.lower().startswith("topics:")] + ["topics: " + ", ".join(topics)]
+    t_write(f"claude.interest.{parent}", (name or items[parent][0])[:200], "\n".join(lines))
+    log_entry("action", "Merged interests about one subject into %s: %s." % (parent, ", ".join(x for x in slugs if x != parent)), ref=f"claude.interest.{parent}")
+    return parent
+
+TIDY = ("My interests (slug: title [topics]):\n{idx}\n\nWhich of these are the same subject area, so they should be ONE interest with the others as topics "
+        "(for example four bee topics under Bees, or two cicada interests under Periodical cicadas)? Only group real overlaps; different subjects stay apart. "
+        "Give each group a short clear name (a plain subject, not a sentence). Answer ONLY JSON: "
+        '{{"groups": [{{"name": "Periodical cicadas", "slugs": ["slug-a", "slug-b"]}}]}} with {{"groups": []}} when nothing overlaps.')
+
+def tidy_interests():
+    """Sleep-time housekeeping: merge interests that are the same subject (word overlap first, then one cheap model look),
+    and give a merged interest a clear name. Notebooks are never touched. Returns how many merges happened."""
+    n = 0
+    for _ in range(3):
+        idx = interest_index()
+        cl = mind.duplicate_clusters([(s, t) for s, t, _ in idx])
+        if not cl: break
+        for c in cl:
+            if merge_cluster(c): n += 1
+    idx = interest_index()
+    if len(idx) >= 5 and API_KEY:
+        try:
+            r = post(API_URL, {"model": FAST, "max_tokens": 600, "messages": [{"role": "user", "content": TIDY.format(idx=index_text(idx))}]},
+                     {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}, 60)
+            if CUR.get("s"): CUR["s"]["spend"] += cost(FAST, r.get("usage", {}))
+            txt = " ".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text")
+            groups = (json.loads(re.search(r"\{.*\}", txt, re.S).group(0)).get("groups") or []) if re.search(r"\{.*\}", txt, re.S) else []
+            for g in groups:
+                sl = [x for x in (g.get("slugs") or []) if x in {s for s, _, _ in idx}]
+                if len(sl) >= 2 and merge_cluster(sl, str(g.get("name", "")).strip() or None): n += 1
+        except Exception as e: log("interest tidy failed:", e)
+    return n
 
 def index_text(idx):
     return "\n".join(f"- {s}: {ti}" + (f" [topics: {', '.join(tp)}]" if tp else "") for s, ti, tp in idx) or "(none yet)"
@@ -601,6 +682,11 @@ def collect_study(s):
     if not slug or not note: save(s); return "my study job came back without a usable notebook entry"
     try: prev = int(re.sub(r"\D", "", f("PREV_LEVEL", "NOTEBOOK")) or 0)
     except ValueError: prev = 0
+    asked = slug; slug = resolve_slug(slug, f("NAME", "PREV_LEVEL"))  # the same subject as an interest I already have: add to that one
+    if slug != asked:
+        log_entry("action", "The study on %s is the same subject as my interest %s, so I added it there." % (asked, slug), ref=f"claude.interest.{slug}")
+        try: prev = max(prev, int(re.sub(r"\D", "", _field(read_full(f"claude.interest.{slug}"), "level")) or 0))
+        except ValueError: pass
     try: lvl = int(re.sub(r"\D", "", f("LEVEL", "KNOWN")) or prev)
     except ValueError: lvl = prev
     lvl = max(prev, min(lvl, prev + 15, 90))
@@ -615,7 +701,7 @@ def collect_study(s):
     if not ok: log_entry("system", "I wrote the notebook %s but could not read it back." % subj)
     own = read_full(f"claude.interest.{slug}")
     keep_topics = next((l for l in own.splitlines() if l.lower().startswith("topics:")), "")  # a study never drops an interest's topics
-    t_write(f"claude.interest.{slug}", f("NAME", "PREV_LEVEL") or slug,
+    t_write(f"claude.interest.{slug}", (load_title(f"claude.interest.{slug}") if slug != asked else "") or f("NAME", "PREV_LEVEL") or slug,
             f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}" + (f"\n{keep_topics}" if keep_topics else ""))
     group = re.sub(r"[^a-z0-9-]+", "-", f("GROUP", "ZZZ").lower()).strip("-")[:60]
     if group and group != slug and group != "none": join_group(group, slug)
