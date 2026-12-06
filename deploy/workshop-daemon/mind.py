@@ -166,8 +166,8 @@ def pulls(m, md, gates, now):
     out.setdefault("rest", round(clamp(raw["rest"], 1, 100), 1))                  # I can always rest
     return out
 
-def open_options(scores, m, k=3):
-    """The short list shown to the model: the top k moves by pull, with rest kept in when I am worn out."""
+def open_options(scores, m, k=5):
+    """Every open move, strongest pull first (k is a ceiling: all five moves fit), with rest kept in when I am worn out."""
     ranked = sorted(scores.items(), key=lambda kv: -kv[1])
     top = [mv for mv, _ in ranked[:k]]
     if m["needs"]["rest"] < 20 and "rest" not in top: top = top[:-1] + ["rest"]
