@@ -245,6 +245,9 @@ export function whoseMove(nodes, events) {
     const heldAt = heldSince(members);
     for (const n of members) {
       let o = owner;
+      // A finished conversation (its closing report, status done) whose last line promises Claude
+      // something later (e.g. "release in the next batch") isn't Claude working: nobody is on it.
+      if (o === 'claude' && e?.type === 'done' && ENDED.has(n.status)) o = 'nothing';
       if (!o) o = n.status === 'waiting' && !clearedAt ? 'you' : n.status === 'waiting' || ENDED.has(n.status) ? 'nothing' : 'claude';
       if (o === 'you' && heldAt > clearedAt) out.set(n.id, { owner: 'nothing', held: true, heldAt: new Date(heldAt).toISOString(), event: e });
       else out.set(n.id, { owner: o, event: e });

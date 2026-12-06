@@ -28,8 +28,10 @@ async function gget(f, token, url) {
 }
 
 /** The calendars this account shows in Google's own list (the ones ticked there), minus ones it can't read. */
+const LIST_FIELDS = 'items(id,summary,summaryOverride,selected,deleted,hidden,primary,accessRole,timeZone)';
+const EVENT_FIELDS = 'nextPageToken,items(id,status,summary,location,htmlLink,start,end,attendees(self,responseStatus))';
 export async function calendarsOf(token, { f = fetch } = {}) {
-  const body = await gget(f, token, `${API}/users/me/calendarList?minAccessRole=reader&maxResults=100`);
+  const body = await gget(f, token, `${API}/users/me/calendarList?minAccessRole=reader&maxResults=100&fields=${encodeURIComponent(LIST_FIELDS)}`);
   return (body.items || [])
     .filter((c) => c.selected !== false && !c.deleted && !c.hidden)
     .map((c) => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, primary: Boolean(c.primary), canWrite: ['owner', 'writer'].includes(c.accessRole), tz: c.timeZone || null }));
@@ -48,7 +50,7 @@ export async function eventsOf(token, calendarId, { from, to }, { f = fetch } = 
   const out = [];
   let page = '';
   for (let i = 0; i < 5; i++) {
-    const q = new URLSearchParams({ timeMin, timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: '250' });
+    const q = new URLSearchParams({ timeMin, timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: '250', fields: EVENT_FIELDS });
     if (page) q.set('pageToken', page);
     const body = await gget(f, token, `${API}/calendars/${encodeURIComponent(calendarId)}/events?${q}`);
     out.push(...(body.items || []));
@@ -75,6 +77,18 @@ export function range(from, to) {
   return { from, to };
 }
 
+/** An account's calendar list rarely changes, so a warm function keeps it for ten minutes (real Google calls only; tests pass their own fetch). */
+const LIST_TTL = 10 * 60 * 1000;
+const listCache = new Map();
+async function calendarsCached(accountId, token, f) {
+  if (f !== fetch) return calendarsOf(token, { f });
+  const hit = listCache.get(accountId);
+  if (hit && Date.now() - hit.at < LIST_TTL) return hit.cals;
+  const cals = await calendarsOf(token, { f });
+  listCache.set(accountId, { at: Date.now(), cals });
+  return cals;
+}
+
 /**
  * One owner's accounts, read: `ctx` acts as that person. `only` limits it to
  * accounts they share with the household. Returns { events, problems } where
@@ -88,7 +102,7 @@ export async function readOwner(ctx, owner, days, { f = fetch, den, only = false
   await Promise.all(accounts.map(async (a) => {
     try {
       const token = await tokenFor(ctx, a.id, { f, den });
-      const cals = await calendarsOf(token, { f });
+      const cals = await calendarsCached(a.id, token, f);
       const lists = await Promise.all(cals.map(async (c) => (await eventsOf(token, c.id, days, { f })).map((e) => ({ ...e, calendar: c.name, calendarId: c.id, canWrite: c.canWrite }))));
       for (const e of lists.flat()) events.push({ ...e, key: `${a.id}:${e.calendarId}:${e.id}:${e.start}`, accountId: a.id, account: a.email, color: a.color, owner: owner.name || '', mine: Boolean(owner.me) });
     } catch (e) {

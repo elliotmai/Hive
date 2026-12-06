@@ -21,7 +21,7 @@ test('counts ignore turned-down ideas', () => {
   assert.deepEqual(c, { prototyping: 1, brainstorming: 0, parked: 1, shipped: 1, promote: 1, like: 1 });
 });
 
-import { claudeNotes } from './workshopModel.js';
+import { claudeNotes, mindInfo, sleepInfo } from './workshopModel.js';
 test('Claude’s notes are read from claude.* facts, newest journal first, superseded ignored', () => {
   const k = (subject, body, extra = {}) => ({ id: subject, subject, body, status: 'current', created_at: '2026-12-03T10:00:00Z', ...extra });
   const n = claudeNotes([
@@ -35,7 +35,7 @@ test('Claude’s notes are read from claude.* facts, newest journal first, super
   assert.deepEqual(n.interests, ['cattle genetics', 'kitchen timers']);
   assert.deepEqual(n.unfinished, ['journal page']);
   assert.deepEqual(n.journal.map((j) => j.date), ['2026-12-03', '2026-12-02']);
-  assert.deepEqual(claudeNotes([]), { note: '', thinking: '', interests: [], studies: [], unfinished: [], stream: [], spend: null, journal: [], journalEntries: [] });
+  assert.deepEqual(claudeNotes([]), { note: '', thinking: '', interests: [], studies: [], unfinished: [], stream: [], spend: null, mind: null, sleep: null, journal: [], journalEntries: [] });
 });
 
 test('latestIdea is the newest added one the household has not turned down; ideasToday counts since local midnight', () => {
@@ -146,4 +146,17 @@ test('Wren’s real interests mostly land in a real group, not Other', () => {
     'Ramanujan’s partition congruences': 'Math', 'Mantis shrimp (stomatopod) color vision': 'Nature',
   };
   for (const [n, c] of Object.entries(names)) assert.equal(interestCategory('', n), c, n);
+});
+
+test('Wren’s mind and sleep facts are read as JSON and cleaned', () => {
+  const m = mindInfo(JSON.stringify({ at: 1, mood: { word: 'content', valence: 30.4, arousal: 120 }, needs: { curiosity: 40, making: -5, rest: 80, company: 60, quiet: 70 },
+    options: [{ move: 'study', pull: 59.6 }, { move: 'nap', pull: 3 }], last: { move: 'make', focus: 'a page', why: 'lack' },
+    wants: [{ id: 'w1', text: 'swifts', kind: 'study', status: 'active', days: 2 }, { id: 'w2', text: '' }], memory: [{ id: 'm1', text: 'x', kind: 'weird', weight: 9 }], slept: '2026-12-06' }));
+  assert.equal(m.mood.arousal, 100); assert.equal(m.needs.find((n) => n.id === 'making').level, 0);
+  assert.deepEqual(m.options, [{ move: 'study', pull: 60 }]); assert.equal(m.wants.length, 1);
+  assert.deepEqual(m.memory[0], { id: 'm1', text: 'x', kind: 'fact', weight: 3 });
+  assert.equal(mindInfo('not json'), null); assert.equal(mindInfo(''), null);
+  assert.equal(sleepInfo('{"summary":"A calm day.","date":"2026-12-06","kept":2,"let_go":["a"]}').kept, 2); assert.equal(sleepInfo('{}'), null);
+  const n = claudeNotes([{ id: 1, subject: 'claude.mind', body: '{"mood":{"word":"even"},"needs":{}}', status: 'current', created_at: '2026-12-06T00:00:00Z' }]);
+  assert.equal(n.mind.mood.word, 'even'); assert.equal(n.sleep, null);
 });

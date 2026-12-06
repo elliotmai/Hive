@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise, CalendarBlank, CaretLeft, CaretRight, Plus, Sparkle, Trash, UsersThree, Warning, X } from '@phosphor-icons/react';
+import { ArrowClockwise, CalendarBlank, CaretDown, CaretLeft, CaretRight, FunnelSimple, Plus, Sparkle, Trash, UsersThree, Warning, X } from '@phosphor-icons/react';
 import '@/styles/calendar.css';
 import { callApi } from '@/data/api';
 import { OPEN_ACCOUNT } from '@/components/board/bits';
-import { iso, startOf } from '@/lib/dates';
+import { iso, parseDate, startOf } from '@/lib/dates';
 import { Agenda, MonthGrid, TimeGrid } from './CalendarViews';
 import { linkGoogle, loginToOffer } from './googleLink';
 import {
@@ -42,7 +42,7 @@ const cacheWrite = (key, data) => {
   try {
     const all = JSON.parse(store.get(CACHE_KEY, '{}'));
     all[key] = { at: Date.now(), events: data.events, problems: data.problems, accounts: data.accounts };
-    const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 8);
+    const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 14);
     store.set(CACHE_KEY, JSON.stringify(Object.fromEntries(keep)));
   } catch { /* cache is a nicety */ }
 };
@@ -58,9 +58,11 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
   const [finder, setFinder] = useState(false);
   const [narrow, setNarrow] = useState(isNarrow);
   const [linked, setLinked] = useState(null); // the linked Google accounts, shared with every tool
+  const [panel, setPanel] = useState(false); // phone: the accounts / household / find-time row
   const [skipped, setSkipped] = useState(() => store.get('hive.calendar.skipLogin', '') === loginEmail);
   const live = useRef(true);
   const quickRef = useRef(null);
+  const jumpRef = useRef(null);
   useEffect(() => () => { live.current = false; }, []);
   useEffect(() => {
     const m = window.matchMedia?.('(max-width: 700px)');
@@ -77,20 +79,31 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
   const load = useCallback(async () => {
     const r = await callApi(`/api/calendar?from=${from}&to=${to}${household ? '&household=1' : ''}`);
     if (!live.current) return;
-    if (r.ok) { setState({ loading: false, ...r.data }); cacheWrite(cacheKey, r.data); }
+    if (r.ok) { setState({ loading: false, ...r.data }); cacheWrite(cacheKey, r.data); prefetch(); }
     else setState((s) => ({ ...s, loading: false, error: r.data?.error || 'The calendar couldn’t load. Try again.' }));
-  }, [from, to, household, cacheKey]);
+  }, [from, to, household, cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Quietly fetch the next and previous stretch, so stepping through time is instant. */
+  const prefetch = () => {
+    for (const dir of [1, -1]) {
+      const r = rangeFor(view, stepAnchor(view, anchor, dir));
+      const key = `${household ? 'h' : 'm'}:${r.from}:${r.to}`;
+      const hit = cacheRead(key);
+      if (hit && Date.now() - hit.at < 5 * 60 * 1000) continue;
+      callApi(`/api/calendar?from=${r.from}&to=${r.to}${household ? '&household=1' : ''}`).then((x) => { if (x.ok) cacheWrite(key, x.data); });
+    }
+  };
   useEffect(() => {
     if (!signedIn) return;
     const c = cacheRead(cacheKey);
-    setState(c ? { loading: true, stale: true, ...c } : (s) => ({ ...s, loading: true, events: undefined }));
+    setState(c ? { loading: true, stale: true, ...c } : (s) => ({ ...s, loading: true, stale: false, error: undefined }));
     load();
   }, [signedIn, load, cacheKey]);
 
   useEffect(() => {
     if (!signedIn) return;
     callApi('/api/google/accounts').then((r) => { if (live.current && r.ok) setLinked(r.data.accounts || []); });
-  }, [signedIn, state.loading]);
+  }, [signedIn]);
   const startLink = async (hint) => {
     const r = await linkGoogle(hint);
     if (!r.ok && live.current) setNote({ text: r.error, bad: true });
@@ -112,6 +125,7 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
   const go = (v) => { store.set(VIEW_KEY, v); setView(v); };
   const step = (dir) => setAnchor((a) => stepAnchor(view, a, dir));
   const goToday = () => setAnchor(startOf(new Date()));
+  const jumpTo = (v) => { if (v) setAnchor(startOf(parseDate(v))); };
   const showDay = (d) => { setAnchor(startOf(d)); go('day'); };
   const open = (e) => { if (e.mine && e.canWrite) setSheet({ event: e }); else setNote({ text: `${e.title}${e.mine ? '' : ` is on ${e.owner}’s calendar. You can look, not change it.`}` }); };
 
@@ -177,7 +191,12 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
     <div className="cal">
       <header className="cal-top">
         <button type="button" className="cal-home" onClick={onHome}><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
-        <h1 aria-live="polite"><CalendarBlank weight="bold" aria-hidden="true" /><span>{title}</span></h1>
+        <h1 aria-live="polite">
+          <button type="button" className="cal-jump" onClick={() => { const i = jumpRef.current; if (i?.showPicker) i.showPicker(); else i?.focus(); }} aria-label={`${title}. Pick a date`}>
+            <CalendarBlank weight="bold" aria-hidden="true" /><span>{title}</span><CaretDown weight="bold" aria-hidden="true" className="cal-caret" />
+          </button>
+          <input ref={jumpRef} type="date" className="cal-jumpinput" tabIndex={-1} aria-hidden="true" value={iso(anchor)} onChange={(e) => jumpTo(e.target.value)} />
+        </h1>
         <div className="cal-nav" role="group" aria-label="Move through time">
           <button type="button" onClick={() => step(-1)} aria-label="Earlier"><CaretLeft weight="bold" aria-hidden="true" /></button>
           <button type="button" className="cal-today" onClick={goToday} disabled={showsToday && view !== 'month'}>Today</button>
@@ -218,6 +237,8 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
                   <button type="submit" disabled={!parsed?.title}>Add</button>
                 </form>
               )}
+              <button type="button" className="cal-chipbtn cal-filterbtn" aria-pressed={panel} aria-expanded={panel} onClick={() => setPanel((v) => !v)} aria-label="Calendars and household"><FunnelSimple weight="bold" aria-hidden="true" />{hidden.size ? <b>{legend.length - hidden.size}/{legend.length}</b> : null}</button>
+              <div className={`cal-extras${panel ? ' is-open' : ''}`}>
               <ul className="cal-legend" aria-label="Accounts">
                 {legend.map((a) => (
                   <li key={a.id}>
@@ -231,8 +252,9 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
                 {people.length > 1 && <button type="button" className="cal-chipbtn" aria-pressed={finder} onClick={() => setFinder((v) => !v)}>Find time</button>}
                 <button type="button" className="cal-chipbtn" aria-pressed={household} onClick={flip}><UsersThree weight="bold" aria-hidden="true" />Household</button>
                 <button type="button" className="cal-chipbtn" onClick={() => startLink()} title="Link another Google account" aria-label="Link another Google account"><Plus weight="bold" aria-hidden="true" /><span className="cal-lbl">Account</span></button>
-                {canWrite && <button type="button" className="cal-chipbtn is-primary" onClick={() => setSheet({ day: showsToday ? new Date() : anchor })} aria-label="Add event"><Plus weight="bold" aria-hidden="true" /><span className="cal-lbl">Event</span></button>}
               </div>
+              </div>
+              {canWrite && <button type="button" className="cal-chipbtn is-primary cal-fab" onClick={() => setSheet({ day: showsToday ? new Date() : anchor })} aria-label="Add event"><Plus weight="bold" aria-hidden="true" /><span className="cal-lbl">Event</span></button>}
             </div>
 
             {offer && (

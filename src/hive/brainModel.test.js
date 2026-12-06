@@ -494,3 +494,17 @@ test('foldWaiting adds what changed and drops what no longer counts', async () =
   assert.deepEqual([...next.events.keys()].sort(), [1, 3, 5]);
   assert.equal(first.nodes.get('a').status, 'working', 'the earlier look is not changed');
 });
+
+test('a finished chat whose closing line says CLAUDE is done, not Claude working', async () => {
+  const { whoseMove: wm } = await import('./brainModel.js');
+  const ns = [{ id: 'a', kind: 'chat', status: 'done' }, { id: 'b', kind: 'chat', status: 'working' }, { id: 'c', kind: 'chat', status: 'done' }];
+  const ev = [
+    { id: 1, node_id: 'a', type: 'done', next_owner: 'claude', at: '2026-12-05T22:00:00Z' },
+    { id: 2, node_id: 'b', type: 'reply', next_owner: 'claude', at: '2026-12-05T22:00:00Z' },
+    { id: 3, node_id: 'c', type: 'done', next_owner: 'you', at: '2026-12-05T22:00:00Z' },
+  ];
+  const m = wm(ns, ev);
+  assert.equal(m.get('a').owner, 'nothing');
+  assert.equal(m.get('b').owner, 'claude');
+  assert.equal(m.get('c').owner, 'you');
+});
