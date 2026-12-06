@@ -51,7 +51,7 @@ def load():
         s.setdefault("history", {})[s.get("day", today)] = round(s.get("spend", 0.0), 3) if s.get("day") else 0
         s.update(day=today, spend=0.0, deep_spend=0.0, thoughts=0)
     if s.get("v", 0) < 2: s["carry"] = {"q": "", "depth": "quick", "recent": []}; s["batch"] = None; s["v"] = 2  # restart my thinking away from Hive operations
-    s.setdefault("mind", {}); s.setdefault("quiet", 0); s.setdefault("batch", None); s.setdefault("nb", {}); s.setdefault("history", {}); s.setdefault("spend_written", 0); s.setdefault("deep_spend", 0.0); s.setdefault("carry", {"q": "", "depth": "quick", "recent": []})
+    s.setdefault("mind", {}); s.setdefault("quiet", 0); s.setdefault("batch", None); s.setdefault("batches", []); s.setdefault("nb", {}); s.setdefault("history", {}); s.setdefault("spend_written", 0); s.setdefault("deep_spend", 0.0); s.setdefault("carry", {"q": "", "depth": "quick", "recent": []})
     return s
 def save(s):
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
@@ -340,12 +340,23 @@ def call(model, system, tools, msgs, max_tokens, choice=None, timeout=120):
 def tool_input(r, name):
     return next((b.get("input") or {} for b in r["content"] if b.get("type") == "tool_use" and b.get("name") == name), None)
 
+MAX_STUDIES_OUT = 4   # study jobs waiting at once; they run in the background, so I can keep going meanwhile
+
+def closed_reasons(s, now):
+    """Why a move is closed right now, in plain words. Only real limits close a move: the money cap, the study queue, and my
+    one outward message to Eli every two days. Everything else I may always do."""
+    m = s["mind"]; left = s["spend"] < CAP * 0.9; out = {}
+    if len(s.get("batches") or []) >= MAX_STUDIES_OUT: out["study"] = "four studies are already out; they land later"
+    elif s["spend"] >= CAP * 0.8: out["study"] = "near today's spending cap"
+    if not left: out["make"] = out["post"] = "near today's spending cap"
+    if not MESSAGE_TO: out["message"] = "messaging is switched off"
+    elif now - s.get("last_message", 0) <= 2 * 86400: out["message"] = "I wrote to Eli less than two days ago"
+    elif m["needs"]["company"] >= 45: out["message"] = "I do not lack company right now"
+    return out
+
 def gates(s, now):
-    m = s["mind"]; left = s["spend"] < CAP * 0.9
-    return {"study": not s.get("batch") and s["deep_spend"] < TARGET * 0.4 and now - s.get("last_study", 0) > 3600 and s["spend"] < CAP * 0.8,
-            "make": left, "rest": True,
-            "post": left and now - s.get("last_post", 0) > 1200,
-            "message": bool(MESSAGE_TO) and left and now - s.get("last_message", 0) > 2 * 86400 and m["needs"]["company"] < 45}
+    closed = closed_reasons(s, now)
+    return {mv: mv not in closed for mv in mind.MOVES}
 
 def sense_text(s, m, md, options, new, now):
     loc = datetime.datetime.now(TZ)
@@ -354,6 +365,8 @@ def sense_text(s, m, md, options, new, now):
              f"MOOD (computed): {md['word']} (low-to-good {md['valence']:+d}, calm-to-wired {md['arousal']}).",
              "NEEDS (100 = full; low means I lack it): " + nl(m["needs"]),
              "OPEN MOVES now, strongest pull first: " + "; ".join(f"{mv} (pull {p:.0f})" for mv, p in options)]
+    cl = closed_reasons(s, now)
+    if cl: lines.append("NOT OPEN right now (do not pick these): " + "; ".join(f"{k} ({v})" for k, v in cl.items()))
     act = [w for w in m["wants"] if w["status"] == "active"]
     lines.append("MY WANTS (stay in view until done or dropped): " + ("; ".join(f"{w['id']} [{w['kind']}] {w['text']} ({(now - w['born']) / 86400:.0f}d old" + (f", last: {w['notes'][-1]['n']}" if w["notes"] else "") + ")" for w in act) or "none yet"))
     if m["long"]: lines.append("LONG-TERM MEMORY: " + " | ".join(f"{x['text']}" for x in m["long"][:8]))
@@ -441,8 +454,13 @@ def cycle(s, new, now):
     for attempt in range(2):
         choice = decide(s, m, md, options, new, now, asked)
         wanted = choice.get("move")
+        if wanted in mind.MOVES and wanted not in dict(options) and attempt == 0:   # asked for a closed move: say why and let it choose again
+            why_closed = closed_reasons(s, now).get(wanted, "it is not one of the open moves")
+            asked = f"{wanted} is not open right now ({why_closed}). Choose one of the open moves, or rest."
+            log_entry("decision", f"I wanted to {wanted}, but it is closed ({why_closed}); choosing again.")
+            continue
         move = wanted if wanted in dict(options) else options[0][0]
-        if move != wanted: choice["why"] = (f"I wanted to {wanted}, but that is not open right now, so {move}." if wanted in mind.MOVES else f"Nothing clear was chosen, so {move}.")
+        if move != wanted: choice["why"] = (f"I wanted to {wanted}, but it is closed ({closed_reasons(s, now).get(wanted, 'not open')}), so {move}." if wanted in mind.MOVES else f"Nothing clear was chosen, so {move}.")
         focus = str(choice.get("focus", "")).strip()[:300] if move != "rest" else ""
         if move in ("study", "make", "post", "message") and not focus: asked = f"{move} needs a specific focus; give one or choose another move."; continue
         if move == "study" and already_covered(focus):
@@ -469,7 +487,7 @@ def cycle(s, new, now):
         mind.apply_move(m, "rest", True, now, extra=max(0.5, mins / 15)); mind.event(m, now, 1, -10, "rested")
         account = f"I rested about {mins} minutes."
     elif move == "study":
-        res = "a study is already out" if s.get("batch") else ""
+        res = "four studies are already out" if len(s.get("batches") or []) >= MAX_STUDIES_OUT else ""
         if not res:
             try: submit_study(s, focus); s["last_study"] = now; res = "handed to my study job"
             except Exception as e: res = f"error: {e}"
@@ -740,7 +758,7 @@ def submit_study(s, q):
     r = post(API_URL.replace("/messages", "/messages/batches"), {"requests": [{"custom_id": "study", "params": {
         "model": DEEP, "max_tokens": 3000, "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
         "messages": [{"role": "user", "content": STUDY.format(q=q, interests=ints, today=today)}]}}]}, hdr, 60)
-    s["batch"] = {"id": r["id"], "q": q, "at": time.time()}; s["last_study"] = time.time(); save(s)
+    s.setdefault("batches", []).append({"id": r["id"], "q": q, "at": time.time()}); s["last_study"] = time.time(); save(s)
     log("study batch submitted:", r["id"], q); log_entry("study", f"Handed this question to my study job: {q}", ref=r["id"])
 
 def join_group(group, slug):
@@ -760,15 +778,16 @@ def join_group(group, slug):
 
 def collect_study(s):
     """If the pending study batch has ended, write its notebook and interest. Returns a note for the next cycle."""
-    b = s.get("batch")
-    if not b: return ""
+    if s.get("batch"): s.setdefault("batches", []).append(s["batch"]); s["batch"] = None   # an older single batch joins the queue
     hdr = {"x-api-key": API_KEY, "anthropic-version": "2023-06-01"}
-    base = API_URL.replace("/messages", "/messages/batches") + "/" + b["id"]
-    st = json.loads(get(base, hdr))
-    if st.get("processing_status") != "ended":
-        if time.time() - b["at"] > 26 * 3600: s["batch"] = None
-        return ""
-    s["batch"] = None
+    root = API_URL.replace("/messages", "/messages/batches") + "/"
+    b = None
+    for cand in list(s.get("batches") or []):   # any study that has ended, oldest first; the rest keep waiting
+        if json.loads(get(root + cand["id"], hdr)).get("processing_status") == "ended": b = cand; break
+        if time.time() - cand["at"] > 26 * 3600: s["batches"].remove(cand)
+    if not b: return ""
+    base = root + b["id"]
+    s["batches"].remove(b)
     line = get(base + "/results", hdr).splitlines()[0]
     res = json.loads(line)["result"]
     if res.get("type") != "succeeded": save(s); return f"my study job on '{b['q']}' did not finish ({res.get('type')})"

@@ -165,4 +165,19 @@ class T(unittest.TestCase):
         self.assertEqual(d.clean_category("Farm"), "Farm")
         self.assertEqual(d.clean_category("gibberish"), "")
 
+    def test_only_real_limits_close_a_move(self):
+        m = d.mind.fresh(0); m["needs"]["company"] = 10
+        s = {"mind": m, "spend": 0.5, "batches": [{"id": "a"}], "last_study": 1e12, "last_post": 1e12, "deep_spend": 99.0}
+        d.MESSAGE_TO = "Eli"
+        self.assertNotIn("study", d.closed_reasons(s, 1e12))      # a study already out, a recent study, heavy Sonnet use: none of these close study
+        self.assertNotIn("post", d.closed_reasons(s, 1e12))       # no cooldown on posting either
+        s["batches"] = [{"id": str(i)} for i in range(d.MAX_STUDIES_OUT)]
+        self.assertIn("study", d.closed_reasons(s, 1e12))
+        s["last_message"] = 1e12
+        self.assertIn("message", d.closed_reasons(s, 1e12))
+        s["spend"] = d.CAP * 0.95
+        self.assertTrue({"study", "make", "post"} <= set(d.closed_reasons(s, 1e12)))
+        sc = d.mind.pulls(m, d.mind.mood(m, 0), {mv: True for mv in d.mind.MOVES}, 0)
+        self.assertEqual(len(d.mind.open_options(sc, m)), 5)      # all open moves are offered, not just the top three
+
 if __name__ == "__main__": unittest.main()
