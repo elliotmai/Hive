@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "node --test src/hive/*.test.js src/lib/*.test.js netlify/lib/*.test.mjs",
+    "test": "node --test src/config/*.test.js src/hive/*.test.js src/lib/*.test.js netlify/lib/*.test.mjs",
     "predev": "node scripts/face-models.mjs",
     "prebuild": "node scripts/face-models.mjs"
   },
@@ -19,6 +19,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "@vladmandic/face-api": "1.7.15",
+    "cytoscape": "^3.35.0",
     "firebase": "^11.10.0",
     "imapflow": "2.12.1",
     "mailparser": "3.14.5",

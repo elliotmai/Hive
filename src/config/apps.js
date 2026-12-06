@@ -1,3 +1,5 @@
+import { resolveApp } from './channel.js';
+
 /**
  * The apps this board reads from, and where to send people on a phone.
  * On the fridge everything happens in place; on a phone each section links
@@ -36,5 +38,6 @@ export const APPS = {
 export function appLink(app, path, ...args) {
   const a = APPS[app];
   const p = typeof a.paths[path] === 'function' ? a.paths[path](...args) : a.paths[path] ?? path ?? '';
-  return a.url + p;
+  // On a dev or sandbox Hive (config/channel.js) the link goes to the app's branch deploy.
+  return resolveApp(app, a.url).url + p;
 }

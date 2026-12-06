@@ -28,6 +28,7 @@ import { signPass } from '../lib/hiveAssertion.mjs';
 import { env } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 import { passApps } from './hive-pass.mjs';
+import { isPreviewOriginOf } from '../../src/config/channel.js';
 import { admin } from '../lib/household.mjs';
 import { isScreen, screenPass, withMembers } from '../lib/screens.mjs';
 
@@ -40,7 +41,8 @@ export function safeReturn(app, raw) {
   if (!passApps().includes(app) || typeof raw !== 'string') return null;
   let want, url;
   try { want = new URL(CATALOG[app].url).origin; url = new URL(raw); } catch { return null; }
-  if (url.origin !== want || url.protocol !== 'https:') return null;
+  // The app's own address, or its dev/sandbox branch deploy (dev Hive: docs/dev-hive.md).
+  if ((url.origin !== want && !isPreviewOriginOf(app, url.origin)) || url.protocol !== 'https:') return null;
   url.hash = '';
   return url;
 }

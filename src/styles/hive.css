@@ -681,3 +681,28 @@ div.add-row:hover { background: none; }
 .w-sensors .w-dot { margin-top: 0; }
 .w-temp { flex: none; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-lg, 20px); font-weight: 800; letter-spacing: -.02em; }
 .w-temp.is-quiet { color: var(--muted); font-weight: 600; }
+
+/* The dev/sandbox Hive's tab and sheet (src/hive/DevBadge.jsx). Not on the real Hive. */
+.dev-tab {
+  all: unset; box-sizing: border-box; position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 55;
+  display: inline-flex; align-items: center; gap: 4px; height: 17px; padding: 0 8px; border-radius: 0 0 9px 9px;
+  font: 700 10px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .06em; text-transform: uppercase;
+  color: #fff; background: #6d3fc4; opacity: .82; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.dev-tab.sandbox { background: #0f6f84; }
+.dev-tab.is-prod { background: #4a4f55; }
+.dev-tab:hover, .dev-tab:focus-visible { opacity: 1; }
+.dev-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.dev-tab svg { width: 11px; height: 11px; }
+.dev-app { font-weight: 600; letter-spacing: .02em; text-transform: none; padding-left: 6px; border-left: 1px solid rgb(255 255 255 / .45); }
+.dev-scrim { z-index: 70; }
+.dev-panel { padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom, 0px)); }
+.dev-lead, .dev-warn { font-size: var(--t-sm); line-height: 1.5; margin: var(--s2) var(--s1); }
+.dev-warn { padding: var(--s3); border-radius: var(--r-md, 12px); background: color-mix(in srgb, var(--late) 12%, var(--surface)); color: var(--ink); }
+.dev-list { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; gap: 2px; font-size: var(--t-sm); }
+.dev-list li { display: flex; justify-content: space-between; gap: var(--s3); padding: 7px var(--s1); border-bottom: 1px solid var(--line); }
+.dev-ver { font-weight: 700; }
+.dev-ver.branch { color: #6d3fc4; }
+.dev-ver.prod { color: var(--muted); font-weight: 600; }
+:root.dark .dev-ver.branch { color: #b9a0f0; }
+.dev-real { display: inline-block; margin: var(--s3) var(--s1) 0; font-weight: 700; color: var(--ahead); }

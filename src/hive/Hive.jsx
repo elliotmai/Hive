@@ -30,6 +30,7 @@ import { addApp, addStack, addToFolder, addWidget, createFolder, defaultLayout, 
 import { DEFAULT_LOOK, WALLPAPERS, accentFor, fromSaved } from './look';
 import { AddSheet, AppFrame, FolderView, NewFolderSheet, StackSheet, StackWithSheet } from './Sheets';
 import { Spotlight } from './Spotlight';
+import { DevBadge } from './DevBadge';
 import { WidgetActions } from './live';
 import { WIDGETS, signals, useLiveBoard, widgetIds } from './widgets';
 import { homeView, showView, viewIn } from './nav';
@@ -459,6 +460,7 @@ export function Hive() {
           onAccount={() => toSheet(accountsOn ? 'account' : 'settings')} onShortcuts={() => setKeys(true)} />
       )}
       <FacePill faces={faces} />
+      <DevBadge app={view} />
       {boardOpened && (
         <div className={`hive-view board-view${paneOf('board') ? ` pane-${paneOf('board')}` : ''}`} data-app-view="board" hidden={!onBoard && side !== 'board'}>
           {phone

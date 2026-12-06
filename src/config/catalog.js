@@ -1,4 +1,5 @@
 import { APPS } from './apps.js';
+import { resolveApp } from './channel.js';
 
 /**
  * Every app Hive can put on the home screen.
@@ -78,6 +79,16 @@ export const CATALOG = {
   // ticket then shows in Hive Brain as a session (there is no admin page).
   feedback: { name: 'Feedback', url: 'https://tickets.flyingdoublemranch.com/', color: '#6b6f76', glyph: 'ticket', audience: 'owner', blurb: 'Report a bug or ask for a feature in any app. Follow it in Brain.' },
 };
+
+// On a dev or sandbox Hive (config/channel.js) each app opens its branch deploy.
+// `version` is what an app really runs here ('prod' for an app with no branch deploy).
+for (const [id, a] of Object.entries(CATALOG)) {
+  if (!a.url || a.native) continue;
+  const r = resolveApp(id, a.url);
+  a.prodUrl = a.url;
+  a.url = r.url;
+  a.version = r.version;
+}
 
 export const AUDIENCE = {
   anyone: 'Anyone',

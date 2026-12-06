@@ -470,6 +470,8 @@ All three numbers are adjustable in Board settings.
 
 ## Develop
 
+Try everything on `dev` together before releasing: the **dev Hive** (docs/dev-hive.md) at `dev--fridge-board-7u23.netlify.app` opens every app's dev branch deploy.
+
 ```bash
 npm install
 npm run dev

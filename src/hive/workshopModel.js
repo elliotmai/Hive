@@ -60,7 +60,7 @@ const bullets = (body) => String(body || '').split('\n').map((l) => l.replace(/^
 export function streamLines(body) {
   return String(body || '').split('\n').flatMap((l) => {
     const m = /^\s*(\d{4}-\d{2}-\d{2}T[\d:.]+Z?)\s*\|\s*(.+?)\s*$/.exec(l);
-    return m ? [{ at: m[1], text: m[2].slice(0, 300) }] : [];
+    return m ? [{ at: m[1], text: m[2] }] : [];
   }).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 40);
 }
 /** claude.spend: "target: 1.5", "cap: 5", "today: 0.42", "cycles: 31", then dated lines. Null when I haven't written it. */
@@ -135,7 +135,7 @@ export function wantInfo(w) {
   const p = Math.round(pct(w.p === undefined ? 50 : w.p));
   return {
     id: String(w.id), text: String(w.text || ''), kind: String(w.kind || ''), status: String(w.status || 'active'),
-    days: Number(w.days) || 0, note: String(w.note || ''), p, tier: p < 20 ? 'someday' : 'active', closed: Number(w.closed) || 0,
+    days: Number(w.days) || 0, note: String(w.note || ''), why: String(w.why || ''), p, tier: p < 20 ? 'someday' : 'active', closed: Number(w.closed) || 0,
     trail: (Array.isArray(w.trail) ? w.trail : []).map((e) => ({ t: Number(e.t) || 0, p: Math.round(pct(e.p)), why: String(e.why || '') })),
     ask: a ? { type: ['do', 'curious', 'spend'].includes(a.type) ? a.type : 'do', ask: String(a.ask || ''), blocked: String(a.blocked || ''), status: ASK_STATUS.includes(a.status) ? a.status : 'open', asked: Number(a.asked) || 0, answer: String(a.answer || ''), answered: Number(a.answered) || 0, did: a.did === true } : null,
   };
@@ -165,7 +165,8 @@ export function mindInfo(body) {
   return {
     at: Number(v.at) || 0,
     mood: { word: String(v.mood.word || 'even'), valence: Math.round(Number(v.mood.valence) || 0), arousal: pct(v.mood.arousal) },
-    needs: NEEDS.map(([id, name, line]) => ({ id, name, line, level: pct(v.needs[id]) })),
+    needs: NEEDS.map(([id, name, line]) => ({ id, name, line, level: pct(v.needs[id]), why: String(v.why?.needs?.[id] || '') })),
+    moodWhy: String(v.why?.mood || ''),
     options: list(v.options).map((o) => ({ move: String(o.move), pull: Math.round(Number(o.pull) || 0) })).filter((o) => MOVE_WORD[o.move]),
     last: v.last && MOVE_WORD[v.last.move] ? { move: v.last.move, focus: String(v.last.focus || ''), why: String(v.last.why || '') } : null,
     wants: list(v.wants).map(wantInfo).filter((w) => w.text),
@@ -179,6 +180,21 @@ export function sleepInfo(body) {
   const v = json(body);
   if (!v || !v.summary) return null;
   return { date: String(v.date || ''), summary: String(v.summary), kept: Number(v.kept) || 0, letGo: (Array.isArray(v.let_go) ? v.let_go : []).map(String).slice(0, 12) };
+}
+/**
+ * Wren's trains of thought: claude.graph.YYYY-MM facts, each { edges: [{ id, a, b, kind, why, at }], moods: [{ id, at, word, valence, arousal, why }] }
+ * (at in seconds). Nodes are named kind:id (interest:, want:, idea:, note:slug:date, mood:). Merged across months, newest data wins.
+ */
+const GRAPH = /^claude\.graph\.\d{4}-\d{2}$/;
+export function graphInfo(rows) {
+  const edges = new Map(); const moods = new Map();
+  for (const k of rows || []) {
+    if (!GRAPH.test(k.subject || '') || k.status === 'superseded') continue;
+    const v = json(k.body); if (!v) continue;
+    for (const e of Array.isArray(v.edges) ? v.edges : []) if (e && e.a && e.b && e.id) edges.set(e.id, { id: String(e.id), a: String(e.a), b: String(e.b), kind: String(e.kind || 'led_to'), why: String(e.why || ''), at: (Number(e.at) || 0) * 1000 });
+    for (const x of Array.isArray(v.moods) ? v.moods : []) if (x && x.id) moods.set(x.id, { id: String(x.id), word: String(x.word || ''), valence: Number(x.valence) || 0, arousal: Number(x.arousal) || 0, why: String(x.why || ''), at: (Number(x.at) || 0) * 1000 });
+  }
+  return { edges: [...edges.values()].sort((a, b) => a.at - b.at), moods: [...moods.values()].sort((a, b) => a.at - b.at) };
 }
 const JOURNAL = /^claude\.journal\.(\d{4}-\d{2}-\d{2})$/;
 
@@ -194,7 +210,7 @@ export function claudeNotes(rows) {
   const days = journal.filter((j) => !seen.has(j.date) && seen.add(j.date));
   return {
     note: body('claude.note').trim(),
-    thinking: body('claude.thinking').split('\n')[0].trim().slice(0, 140),
+    thinking: body('claude.thinking').split('\n')[0].trim(),
     interests: bullets(body('claude.interests')).slice(0, 12),
     studies: claudeInterests(rows),
     unfinished: bullets(body('claude.unfinished')).slice(0, 8),
@@ -202,6 +218,7 @@ export function claudeNotes(rows) {
     spend: spendInfo(body('claude.spend')),
     mind: mindInfo(body('claude.mind')),
     sleep: sleepInfo(body('claude.sleep')),
+    graph: graphInfo(cur),
     journal: days,
     journalEntries: journalEntries(days),
   };
@@ -312,7 +329,7 @@ export function claudeInterests(rows) {
     });
     const text = lines.filter((l) => !/^\s*source\s*:/i.test(l)).join('\n').trim();
     if (!entries.has(m[1])) entries.set(m[1], []);
-    entries.get(m[1]).push({ date: m[2], text, sources, id: k.id });
+    entries.get(m[1]).push({ date: m[2], text, sources, id: k.id, slug: m[1] });
   }
   const all = facts.flatMap((k) => {
     const m = INTEREST.exec(k.subject);

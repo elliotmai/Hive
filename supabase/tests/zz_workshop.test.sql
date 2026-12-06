@@ -104,6 +104,12 @@ do $$ begin
   if (select count(*) from brain.workshop_log where text = 'zz-kind-check') <> 5 then raise exception 'new kinds not saved'; end if;
   delete from brain.workshop_log where text = 'zz-kind-check';
 end $$;
+-- Long writing is kept whole: a 14,700-character log entry is not cut.
+do $$ declare t text := repeat('Whole sentence kept. ', 700); begin
+  perform brain.key_workshop_log((select hash from whash where who = 'ana'), jsonb_build_object('entries', jsonb_build_array(jsonb_build_object('kind', 'thought', 'text', t))));
+  if not exists (select 1 from brain.workshop_log where char_length(text) = char_length(btrim(t))) then raise exception 'long log entry was cut'; end if;
+  delete from brain.workshop_log where char_length(text) = char_length(btrim(t));
+end $$;
 do $$ begin
   perform brain.key_workshop_log((select hash from whash where who = 'ana'), '{"entries":[]}');
   raise exception 'empty list accepted';
