@@ -34,7 +34,14 @@
 
   var PERSONAL = ['journal', 'alcohol', 'stimultrack', 'ourden'];
   var HIVE = (function () {
-    try { return new URL(document.currentScript.src).origin; } catch { return 'https://hive.flyingdoublemranch.com'; }
+    // On the dev or sandbox Hive (docs/dev-hive.md) the frame's parent is that Hive's branch deploy,
+    // not production: talk to it. Anything else keeps the address this script came from.
+    var PREVIEW = /^https:\/\/(dev|sandbox)--fridge-board-7u23\.netlify\.app$/;
+    try {
+      var up = (location.ancestorOrigins && location.ancestorOrigins[0]) || new URL(document.referrer).origin;
+      if (PREVIEW.test(up)) return up;
+    } catch (e) { /* no parent info: fall through */ }
+    try { return new URL(document.currentScript.src).origin; } catch (e) { return 'https://hive.flyingdoublemranch.com'; }
   })();
   var CLICKABLE = 'a,button,summary,label,select,[role=button],[role=link],[role=tab],[role=menuitem],[role=switch],[role=checkbox],[role=option],input[type=submit],input[type=button],input[type=checkbox],input[type=radio],[data-track],[onclick]';
   var FIELD = 'input,textarea,select,[contenteditable=""],[contenteditable=true]';
@@ -258,6 +265,8 @@
   var observer = null;
   var api = {
     start: function (o) {
+      // Dev and sandbox copies (dev--site.netlify.app) record nothing: usage is for the real apps (docs/dev-hive.md).
+      if (/^(dev|sandbox)--[a-z0-9-]+\.netlify\.app$/.test(location.hostname)) return api;
       if (opts || !o || !/^[a-z0-9-]{1,32}$/.test(o.app || '')) return api;
       opts = o;
       ['pushState', 'replaceState'].forEach(function (k) {

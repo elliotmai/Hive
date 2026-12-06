@@ -5,7 +5,8 @@ import { LEGACY_APPS } from './carryOver.mjs';
 
 test('sign-in endpoints accept the shared domain and each app’s old netlify.app address', () => {
   for (const o of ['https://hive.flyingdoublemranch.com', 'https://flyingdoublemranch.com', 'https://wander.flyingdoublemranch.com',
-    'https://wander-tripplanner.netlify.app', 'https://main--wander-tripplanner.netlify.app', 'https://ourden.netlify.app', 'https://journaltogether.netlify.app', 'https://ticketbooth.netlify.app']) {
+    'https://wander-tripplanner.netlify.app', 'https://main--wander-tripplanner.netlify.app', 'https://ourden.netlify.app', 'https://journaltogether.netlify.app', 'https://ticketbooth.netlify.app',
+    'https://dev--galaxyfarm.netlify.app', 'https://dev--landlord-property-maintenance.netlify.app', 'https://sandbox--cattle-registrations.netlify.app']) {
     assert.ok(isAppOrigin(o), o);
   }
 });

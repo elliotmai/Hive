@@ -1,5 +1,6 @@
 import { callApi } from '@/data/api';
 import { hiveSession } from './account';
+import { isPreview } from '@/config/channel';
 
 /*
  * Usage tracking in Hive (netlify/functions/usage.mjs, public/hive-track.js).
@@ -9,6 +10,7 @@ import { hiveSession } from './account';
 
 /** Save an app's batch as the person signed in to Hive. Quietly drops it when nobody is. */
 export async function forwardBatch(batch) {
+  if (isPreview) return; // the dev Hive records no usage (docs/dev-hive.md)
   const session = await hiveSession().catch(() => null);
   if (!session) return;
   await callApi('/api/usage', { method: 'POST', body: batch });
@@ -17,6 +19,7 @@ export async function forwardBatch(batch) {
 /** Start tracking Hive itself, once hive-track.js has loaded. Returns a stop function. */
 export function trackHive() {
   let stopped = false;
+  if (isPreview) return () => {};
   const go = () => {
     if (stopped || !window.hiveTrack) return;
     // Hive names its own screens: its address and history moves (opening and closing an

@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "node --test src/hive/*.test.js src/lib/*.test.js netlify/lib/*.test.mjs",
+    "test": "node --test src/config/*.test.js src/hive/*.test.js src/lib/*.test.js netlify/lib/*.test.mjs",
     "predev": "node scripts/face-models.mjs",
     "prebuild": "node scripts/face-models.mjs"
   },
