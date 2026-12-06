@@ -492,13 +492,13 @@ export const TOOLS = [
   {
     name: 'wren_commit',
     title: "Save a file to Wren's repo",
-    description: "Wren's own GitHub repository (elliotmai/wren) holds everything Wren makes: notes, code, drafts, apps in progress. Save or update one file there, with a commit message. Text files only, up to 100 KB. Never include secrets or the contents of personal apps.",
+    description: "Wren's own GitHub repository (elliotmai/wren) holds everything Wren makes. Save or update one file there, with a commit message. Layout (enforced): notes/<topic>/<slug>.md for what I learned, projects/<project>/... for things I build, journal/YYYY-MM-DD.md for days, scripts/<name>.py for small scripts; only README.md and CONTRIBUTING.md live in the root. Names are lowercase-with-hyphens. Extend an existing note instead of adding a near copy. Commit message: one line, 12 to 72 characters, starting with a capital verb (Add, Fix, Merge...). Text files only, up to 100 KB. Never include secrets or the contents of personal apps.",
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', maxLength: 200, description: 'File path inside the repo, like notes/bees.md or apps/idea/index.html.' },
+        path: { type: 'string', maxLength: 200, description: 'File path inside the repo, like notes/bees/hive-temperature.md or projects/idea/index.html.' },
         content: { type: 'string', maxLength: 100000, description: 'The whole file as text.' },
-        message: { type: 'string', maxLength: 200, description: 'A short commit message.' },
+        message: { type: 'string', maxLength: 200, description: 'One-line commit message, 12 to 72 characters, starting with a capital verb, like Add note on bee hive temperature.' },
       },
       required: ['path', 'content', 'message'],
     },
@@ -739,15 +739,19 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
   if (name === 'wren_commit') {
     const path = str(a?.path, 200), content = typeof a?.content === 'string' ? a.content : '', message = str(a?.message, 200);
     if (!path || !message || !content.trim()) return text('wren_commit needs a path, content and a commit message.', true);
-    if (!/^[A-Za-z0-9._\/-]+$/.test(path) || path.includes('..') || path.startsWith('/') || path.startsWith('.git')) return text('Use a plain relative path like notes/bees.md.', true);
+    if (!/^[A-Za-z0-9._\/-]+$/.test(path) || path.includes('..') || path.startsWith('/') || path.startsWith('.git')) return text('Use a plain relative path like notes/bees/hive-temperature.md.', true);
+    const layoutProblem = wrenLayoutProblem(path) || wrenMessageProblem(message);
+    if (layoutProblem) return text(layoutProblem, true);
     if (!githubReady()) return text("GitHub isn't set up for Hive yet.", true);
     try {
       const url = `/repos/${OWNER}/wren/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
       let sha;
       try { sha = (await gh(url)).sha; } catch (e) { if (e.status !== 404) throw e; }
       const r = await gh(url, { method: 'PUT', body: { message: `${message}\n\nCommitted by Wren`, content: Buffer.from(content, 'utf8').toString('base64'), ...(sha ? { sha } : {}) } });
-      const short = String(r?.commit?.sha || '').slice(0, 7);
-      await notifyWrenPush({ repo: `${OWNER}/wren`, branch: r?.content?.html_url?.match(/\/blob\/([^/]+)\//)?.[1] || 'main', message, short });
+      const commitSha = String(r?.commit?.sha || '');
+      const short = commitSha.slice(0, 7);
+      const commitUrl = /^[0-9a-f]{40}$/.test(commitSha) ? `https://github.com/${OWNER}/wren/commit/${commitSha}` : '';
+      await notifyWrenPush({ repo: `${OWNER}/wren`, branch: r?.content?.html_url?.match(/\/blob\/([^/]+)\//)?.[1] || 'main', message, short, url: commitUrl });
       return text(`Saved ${path} to ${OWNER}/wren (${short}).`);
     } catch (e) {
       return text(e.status === 404 ? "The wren repository doesn't exist yet, or the token can't reach it." : `GitHub didn't take it: ${e.message}`, true);
@@ -779,13 +783,48 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
   return null;
 }
 
+const WREN_ROOT_FILES = new Set(['README.md', 'CONTRIBUTING.md']);
+const WREN_FOLDERS = new Set(['notes', 'projects', 'journal', 'scripts']);
+const WREN_EXT = new Set(['md', 'txt', 'py', 'js', 'mjs', 'sh', 'json', 'html', 'css', 'csv']);
+const WREN_LAYOUT_HELP = 'Layout: notes/<topic>/<slug>.md, projects/<project>/..., journal/YYYY-MM-DD.md, scripts/<name>.py; only README.md and CONTRIBUTING.md in the root; names lowercase with hyphens.';
+
+/** Wren's repo layout (see CONTRIBUTING.md there). Returns a plain-words problem Wren can fix, or '' when the path fits. */
+export function wrenLayoutProblem(path) {
+  if (WREN_ROOT_FILES.has(path)) return '';
+  const parts = path.split('/');
+  const file = parts[parts.length - 1];
+  if (parts.length < 2) return `${path} is in the repo root. ${WREN_LAYOUT_HELP}`;
+  if (!WREN_FOLDERS.has(parts[0])) return `${parts[0]}/ is not a folder here. ${WREN_LAYOUT_HELP}`;
+  if (parts.some((p) => !p || p.startsWith('.'))) return `Use plain folder and file names. ${WREN_LAYOUT_HELP}`;
+  const ext = file.includes('.') ? file.split('.').pop() : '';
+  if (!WREN_EXT.has(ext)) return `File type .${ext || '(none)'} is not allowed (md, txt, py, js, mjs, sh, json, html, css, csv).`;
+  const bad = parts.slice(0, -1).some((p) => !/^[a-z0-9][a-z0-9-]*$/.test(p)) || (file !== 'README.md' && !/^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)*\.[a-z0-9]+$/.test(file));
+  if (bad) return `Use lowercase letters, digits and hyphens in names (no spaces, underscores or capitals). ${WREN_LAYOUT_HELP}`;
+  if (parts[0] === 'notes' && parts.length < 3) return `Notes go in a topic folder: notes/<topic>/<slug>.md. ${WREN_LAYOUT_HELP}`;
+  if (parts[0] === 'projects' && parts.length < 3) return `Projects go in their own folder: projects/<project>/<file>. ${WREN_LAYOUT_HELP}`;
+  if (parts[0] === 'journal' && !(parts.length === 2 && (/^\d{4}-\d{2}-\d{2}\.md$/.test(file) || file === 'README.md'))) return 'Journal entries are journal/YYYY-MM-DD.md, one file per day.';
+  if (parts[0] === 'scripts' && parts.length > 2) return `Scripts sit directly in scripts/: scripts/<name>.py.`;
+  return '';
+}
+
+/** Wren's commit message rule: one clear line, 12 to 72 characters, verb first, not a filler word. */
+export function wrenMessageProblem(message) {
+  const m = String(message).trim();
+  if (m.includes('\n')) return 'Commit message must be one line.';
+  if (m.length < 12 || m.length > 72) return 'Commit message must be 12 to 72 characters, like "Add note on bee hive temperature".';
+  if (!/^[A-Z]/.test(m)) return 'Start the commit message with a capital verb, like "Add ..." or "Fix ...".';
+  if (/^(update|updates|test|testing|wip|save|saved|changes?|misc|stuff)\b[\s.:!-]*$/i.test(m) || /^(test|wip)\b/i.test(m)) return 'Say what changed in the commit message, not "Update", "Test" or "WIP".';
+  return '';
+}
+
 /** Phone alert for every Wren push (Eli, 2026-12-06): repo, branch and commit message to each household owner. Best effort; a failed alert never fails the push. */
-export async function notifyWrenPush({ repo, branch, message, short }, { read = adminRead, send = notify } = {}) {
+export async function notifyWrenPush({ repo, branch, message, short, url }, { read = adminRead, send = notify } = {}) {
   try {
     const owners = await read('household_members?select=user_id&role=eq.owner', 'core');
     await Promise.all([...new Set(owners.map((o) => o.user_id))].map((id) => send({ user: id }, {
       title: 'Wren pushed to GitHub',
-      message: `${repo} (${branch}${short ? ` ${short}` : ''}): ${String(message).slice(0, 200)}`,
+      message: `${repo} (${branch}${short ? ` ${short}` : ''}): ${String(message).slice(0, 200)}${url ? `\n${url}` : ''}`,
+      ...(url ? { click: url } : {}),
       tags: ['bird'],
       app: 'brain',
     })));

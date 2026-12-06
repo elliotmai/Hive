@@ -312,5 +312,20 @@ test('notifyWrenPush alerts each owner with repo, branch and message, and never 
   assert.equal(ok, true);
   assert.equal(sent.length, 1);
   assert.match(sent[0][1].message, /elliotmai\/wren \(main abc1234\): Add bees/);
+  assert.equal(sent[0][1].click, undefined);
+  sent.length = 0;
+  const url = 'https://github.com/elliotmai/wren/commit/' + 'a'.repeat(40);
+  await notifyWrenPush({ repo: 'elliotmai/wren', branch: 'main', message: 'Add bees', short: 'aaaaaaa', url },
+    { read: async () => [{ user_id: 'u1' }], send: async (to, n) => { sent.push([to, n]); } });
+  assert.equal(sent[0][1].click, url);
+  assert.ok(sent[0][1].message.endsWith('\n' + url));
   assert.equal(await notifyWrenPush({ repo: 'r', branch: 'b', message: 'm' }, { read: async () => { throw new Error('x'); } }), false);
+});
+
+test('wren layout: paths and commit messages follow the repo rules', async () => {
+  const { wrenLayoutProblem: p, wrenMessageProblem: m } = await import('./brainMcp.mjs');
+  for (const ok of ['README.md', 'CONTRIBUTING.md', 'notes/cicadas/prime-cycles-field-data.md', 'projects/bee-cam/README.md', 'projects/bee-cam/src/main.py', 'journal/2026-12-06.md', 'scripts/count-lcm.py']) assert.equal(p(ok), '', ok);
+  for (const bad of ['notes.md', 'stuff/a.md', 'notes/first-save.md', 'notes/Cicadas/a.md', 'notes/a/b_c.md', 'notes/a/b.exe', 'journal/today.md', 'scripts/x/y.py', 'projects/a.md', 'notes/a/.hidden.md', 'OTHER.md']) assert.notEqual(p(bad), '', bad);
+  assert.equal(m('Add note on cicada prime cycles'), '');
+  for (const bad of ['Update', 'Test the push alert', 'add lowercase note here', 'Add a note\nwith body', 'Add', 'A'.repeat(73), 'WIP']) assert.notEqual(m(bad), '', bad);
 });
