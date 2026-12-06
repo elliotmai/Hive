@@ -174,7 +174,7 @@ def t_build_request(a):
     return r
 
 def t_save_file(a):
-    path = str(a.get("path", "")).strip(); msg = str(a.get("message", "")).strip() or "Update"
+    path = str(a.get("path", "")).strip(); msg = str(a.get("message", "")).strip()
     r = brain("wren_commit", {"path": path, "content": str(a.get("content", "")), "message": msg})
     if str(r).startswith("Saved"): log_entry("action", "Saved %s to my repo: %s" % (path, msg), ref="wren_commit")
     return r
@@ -263,7 +263,7 @@ def local_entries_all(limit=150):
 TOOLS = {
  "recall": (t_recall, "My own log, complete and with line breaks: my latest journal entries (or thoughts, studies, actions). Optional day YYYY-MM-DD.", {"kind": {"type": "string"}, "day": {"type": "string"}}, []),
  "build_request": (t_build_request, "Send a plan to the household's Claude project, which files it and starts a thread to build it (a new app of mine, code, a fix). Two a day at most, so only for something really worth building.", {"title": {"type": "string"}, "plan": {"type": "string"}, "app": {"type": "string"}}, ["title", "plan"]),
- "save_file": (t_save_file, "Save a text file to my own GitHub repo (elliotmai/wren): notes, code, drafts, apps I am making. Give a relative path (notes/bees.md), the whole file and a short commit message. Keep secrets and personal-app contents out.", {"path": {"type": "string"}, "content": {"type": "string"}, "message": {"type": "string"}}, ["path", "content", "message"]),
+ "save_file": (t_save_file, "Save a text file to my own GitHub repo (elliotmai/wren). Layout, enforced: notes/<topic>/<slug>.md (what I learned), projects/<project>/... (things I build, each with a README.md), journal/YYYY-MM-DD.md, scripts/<name>.py; only README.md and CONTRIBUTING.md in the root; lowercase-with-hyphens names. Extend an existing note rather than adding a near copy, and add new notes to the index in README.md. Commit message: one line, 12 to 72 characters, starting with a capital verb (Add note on bee hive temperature). Give the whole file. Keep secrets and personal-app contents out.", {"path": {"type": "string"}, "content": {"type": "string"}, "message": {"type": "string"}}, ["path", "content", "message"]),
  "list_facts": (t_list_facts, "List the subjects of my own facts that start with a prefix (claude.notebook., claude.interest., claude.journal.).", {"prefix": {"type": "string"}}, ["prefix"]),
  "read_fact": (t_read_fact, "Read one of my claude.* facts IN FULL, with its line breaks.", {"subject": {"type": "string"}}, ["subject"]),
  "workshop_list": (t_workshop_list, "The Workshop bench: my own ideas and their status.", {}, []),
@@ -317,7 +317,7 @@ THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, 
 Read before you write: a fact write replaces the old body. Be brief: few tool calls."""
 
 MOVE_BRIEF = {
-    "make": "MAKE: make one small real thing about: {focus}. Examples: save a note or small program to my repo with save_file, write or improve an interest or notebook, write a small script for a chore of mine, look at a picture with look and write what I think of it, or post a bench idea. Do it, then stop.",
+    "make": "MAKE: make one small real thing about: {focus}. Examples: save a note or small program to my repo with save_file (following the repo layout and its CONTRIBUTING.md), write or improve an interest or notebook, write a small script for a chore of mine, look at a picture with look and write what I think of it, or post a bench idea. Do it, then stop.",
     "post": "POST: put something of mine where the household can see it: a bench idea (workshop_post) or my note at the top of the Workshop (write_fact claude.note), about: {focus}. Do it, then stop.",
     "message": "MESSAGE: leave one short, warm note for {to} about something of mine (a thing I learned or made): {focus}. Not about their work. Send it with send_message, then stop.",
 }
