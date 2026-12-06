@@ -198,6 +198,10 @@
 .wk-cat:focus-visible { outline: 3px solid #9fb4ff; outline-offset: 2px; border-radius: 8px; }
 @media (prefers-reduced-motion: no-preference) { .wk-cat-caret { transition: transform .18s cubic-bezier(.22, 1, .36, 1); } }
 .wk-cat span { font-size: var(--t-sm); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wk-sub { margin: var(--s3) 0 var(--s2); }
+.wk-sub-title { display: flex; align-items: center; gap: var(--s1); margin: 0 0 var(--s2); font-size: var(--t-sm); font-weight: 700; color: var(--wk); }
+.wk-sub-title svg { width: 12px; height: 12px; flex: none; }
+.wk-sub-title span { margin-left: var(--s1); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .wk-cat-tag { margin: calc(var(--s2) * -1) 0 var(--s3); font-size: var(--t-sm); font-weight: 600; color: var(--wk); }
 .wk-explain { margin: 0 0 var(--s4); max-width: 40rem; font-size: var(--t-sm); color: var(--muted); line-height: 1.5; }
 .wk-entry-time { display: block; margin: 0 0 var(--s1); font-size: var(--t-sm); font-weight: 700; color: var(--wk); font-variant-numeric: tabular-nums; }

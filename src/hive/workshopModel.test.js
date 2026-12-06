@@ -114,7 +114,7 @@ test('activityDays groups the log by day, newest first, and filters by kind', ()
   assert.deepEqual(activityDays([], 'all'), []);
 });
 
-import { splitJournalDay, journalEntries, interestCategory, groupInterests } from './workshopModel.js';
+import { splitJournalDay, journalEntries, interestCategory, interestPath, groupInterests } from './workshopModel.js';
 test('a journal day splits into timed entries, newest first across days', () => {
   assert.deepEqual(splitJournalDay('00:05 First.\n\n[01:10] Second\nmore.\n\n01:20 Third.').map((e) => [e.time, e.text]),
     [['00:05', 'First.'], ['01:10', 'Second\nmore.'], ['01:20', 'Third.']]);
@@ -130,7 +130,8 @@ test('interests get a category: explicit first, then keywords, else Other', () =
   assert.equal(interestCategory('', 'Zzz'), 'Other');
   const k = (subject, title, body) => ({ id: subject, subject, title, body, status: 'current', created_at: '2026-12-03T10:00:00Z' });
   const st = claudeInterests([k('claude.interest.sourdough', 'Sourdough', 'level: 20\ncategory: Craft'), k('claude.interest.prime-gaps', 'Prime gaps', 'level: 10')]);
-  assert.deepEqual(groupInterests(st).map((g) => g.category), ['Math', 'Craft']);
+  assert.deepEqual(groupInterests(st).map((g) => g.category), ['Science', 'Craft']);
+  assert.deepEqual(groupInterests(st)[0].subs.map((x) => x.name), ['Math']);
 });
 test('the interest name decides its group before the longer text does', () => {
   assert.equal(interestCategory('', 'Octopus arm autonomy', 'x', 'arms think', 'Arms hold most neurons.'), 'Nature');
@@ -157,4 +158,19 @@ test('Wren’s mind and sleep facts are read as JSON and cleaned', () => {
   assert.equal(sleepInfo('{"summary":"A calm day.","date":"2026-12-06","kept":2,"let_go":["a"]}').kept, 2); assert.equal(sleepInfo('{}'), null);
   const n = claudeNotes([{ id: 1, subject: 'claude.mind', body: '{"mood":{"word":"even"},"needs":{}}', status: 'current', created_at: '2026-12-06T00:00:00Z' }]);
   assert.equal(n.mind.mood.word, 'even'); assert.equal(n.sleep, null);
+});
+
+test('interests sit in a folder-style tree: Science / Nature / Cicadas', () => {
+  assert.deepEqual(interestPath('Science/Nature', 'x'), ['Science', 'Nature']);
+  assert.deepEqual(interestPath('science > insects', 'x'), ['Science', 'Insects']);
+  assert.deepEqual(interestPath('Nature', 'x'), ['Science', 'Nature']);   // an old flat name still lands in the tree
+  assert.deepEqual(interestPath('Farm', 'x'), ['Farm', '']);
+  assert.deepEqual(interestPath('', 'Periodical cicadas'), ['Science', 'Nature']);
+  const k = (subject, title, body) => ({ id: subject, subject, title, body, status: 'current', created_at: '2026-12-03T10:00:00Z' });
+  const st = claudeInterests([k('claude.interest.cicadas', 'Periodical cicadas', 'level: 12\ncategory: Science/Nature'), k('claude.interest.hilbert', 'Hilbert', 'level: 5\ncategory: Science/Math'),
+    k('claude.interest.agents', 'Agents', 'level: 5\ncategory: Tech')]);
+  const g = groupInterests(st);
+  assert.deepEqual(g.map((x) => x.category), ['Science', 'Tech']);
+  assert.deepEqual(g[0].subs.map((x) => [x.name, x.items.map((i) => i.slug)]), [['Nature', ['cicadas']], ['Math', ['hilbert']]]);
+  assert.equal(g[1].direct.length, 1);
 });
