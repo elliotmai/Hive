@@ -423,18 +423,20 @@ def cycle(s, new, now):
     asked = ""; choice = {}
     for attempt in range(2):
         choice = decide(s, m, md, options, new, now, asked)
-        move = choice.get("move") if choice.get("move") in dict(options) else options[0][0]
+        wanted = choice.get("move")
+        move = wanted if wanted in dict(options) else options[0][0]
+        if move != wanted: choice["why"] = (f"I wanted to {wanted}, but that is not open right now, so {move}." if wanted in mind.MOVES else f"Nothing clear was chosen, so {move}.")
         focus = str(choice.get("focus", "")).strip()[:300] if move != "rest" else ""
         if move in ("study", "make", "post", "message") and not focus: asked = f"{move} needs a specific focus; give one or choose another move."; continue
         if mind.is_repeat(m, move, focus, now):
             mind.event(m, now, -2, 0, "bored")
             log_entry("decision", f"Bored: I almost chose {move} again ({focus[:100]}), too close to what I did lately.")
             asked = f"you just proposed {move}: '{focus[:80]}', which is too close to something you did recently. Choose something genuinely different, or rest."
-            if attempt == 1: move, focus = "rest", ""
+            if attempt == 1: move, focus = "rest", ""; choice["why"] = "Everything I could pick repeats what I did lately, so I rest."
             continue
         break
     else:
-        move, focus = "rest", ""
+        move, focus = "rest", ""; choice["why"] = "I could not settle on a specific focus, so I rest."
     why = str(choice.get("why", "")).strip()[:200]
     log_entry("decision", f"Chose {move}" + (f": {focus[:160]}" if focus else "") + f". {why} (mood {md['word']}; pulls " + ", ".join(f"{a} {b:.0f}" for a, b in options) + ")", ref=move)
     m["last"] = {"move": move, "focus": focus, "why": why, "at": now}
