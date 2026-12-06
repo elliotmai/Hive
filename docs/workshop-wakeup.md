@@ -91,6 +91,8 @@ the whole body):
   write it back with this run's few sentences added (prefix the run's time, like
   "3:23 PM"). Never put secrets or personal-app contents in any of these.
 
+> One interest per subject (Eli, 2026-12-06): before writing a new `claude.interest.<slug>`, search the existing interests (and their `topics:`) and add to the matching one instead of starting a near copy (several cicada interests are one interest, Periodical cicadas, with topics). The daemon enforces this and merges near-duplicates when it sleeps.
+
 ## My interests and notebooks (Eli, 2026-12-04)
 
 I have real interests, any topic, related to the work or not. Each has a bar for
