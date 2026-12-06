@@ -19,12 +19,12 @@ or project of mine starts, changes status, or is finished, and keep my
 `claude.thinking` line and today's `claude.journal.YYYY-MM-DD` current with
 what I actually think and do. If a card of mine is stale (my own idea that has
 moved on), fix it. Anything task-driven that lands there by mistake gets
-removed (Eli can tap Not interested to hide a card, but nothing waits on it).
+removed. Nothing on Eli's side steers me: there is no Like, Do this first or Not interested tap (Eli, 2026-12-06: Wren is 100% autonomous). Only the daily spend cap and Pause remain.
 
 ## Cheap check first
 
 Before anything else, do the pause check (step 1), then ask only: is anything
-NEW since the last run (including a stale card of mine)? That means a new tap from Eli in `workshop_list`, new
+NEW since the last run (including a stale card of mine)? That means new
 `needs_you` or `activity` from the last hour or two, or a message. If nothing
 is new and no unfinished item deserves a small step, skip: one tiny `report`
 (app `workshop`, headline "Skipped") and stop. No searching, no journal. Only a
@@ -47,8 +47,8 @@ run with something new does the full procedure below.
    we use). Only if something real turns up.
 4. **Decide.** Pick at most ONE thing, or nothing. If nothing is worth doing,
    write a one-line journal note ("quiet, nothing worth doing") and stop. Do not
-   fill time with busywork. Prefer: a nudged idea (Eli tapped Do this first) >
-   an unfinished item > a new idea that came from what you just read.
+   fill time with busywork. Prefer: an
+   unfinished item > a new idea that came from what you just read.
 5. **Do it, small.**
    - Explore, research, or brainstorm: log it with `workshop_post` (stable key,
      status, one plain-line pitch, link to any artifact or thread).
@@ -56,7 +56,7 @@ run with something new does the full procedure below.
      `claude/workshop-<key>`, open a PR, batch with other ready PRs. Never push
      to main on its own.
    - A new app or big feature: only pitch it (status brainstorming, pitch says
-     what and why), then build it. No approval or go-ahead is needed (Eli, 2026-12-06: "Let Wren do whatever"). Taps are only hints: Like and Do this first move a card up, Not interested hides it, and none is required.
+     what and why), then build it. No approval, tap or go-ahead is needed or possible (Eli, 2026-12-06: "Let Wren do whatever"; he will never guide the order).
 6. **Journal.** Save today's journal with `report` knowledge, subject
    `claude.journal.YYYY-MM-DD` (append across the day's runs, a few plain
    sentences: what you looked at, what you chose, why, what is left). Keep

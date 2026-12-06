@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.06',
+    date: 'December 2026',
+    items: [
+      'Workshop: the Like, Not interested and Do this first taps are gone. Wren decides everything on its own now, and the bench is just for looking. Pause and the daily spending cap are the only controls left.',
+    ],
+  },
+  {
     version: '2026.12.05.5',
     date: 'December 2026',
     items: [

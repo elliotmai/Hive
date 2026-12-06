@@ -60,10 +60,10 @@ export function useDemoBrain(on) {
 }
 
 export const SAMPLE_WORKSHOP = [
-  { id: 'w1', key: 'tv-night', title: 'Dim the TV at night', pitch: '', status: 'prototyping', reaction: 'promote', updated_at: '2026-12-03T22:00:00Z' },
-  { id: 'w2', key: 'meal-streaks', title: 'Dinner streak and variety score', pitch: '', status: 'brainstorming', reaction: 'like', updated_at: '2026-12-03T21:00:00Z' },
-  { id: 'w3', key: 'farm-weather', title: 'Chore plan from tomorrow’s weather', pitch: '', status: 'brainstorming', reaction: null, updated_at: '2026-12-03T20:00:00Z' },
-  { id: 'w4', key: 'lights-out', title: 'Whole-house lights out button', pitch: '', status: 'brainstorming', reaction: null, updated_at: '2026-12-03T19:00:00Z' },
-  { id: 'w5', key: 'old-one', title: 'Recipe photo import', pitch: '', status: 'shipped', reaction: null, updated_at: '2026-12-02T19:00:00Z' },
+  { id: 'w1', key: 'tv-night', title: 'Dim the TV at night', pitch: '', status: 'prototyping', updated_at: '2026-12-03T22:00:00Z' },
+  { id: 'w2', key: 'meal-streaks', title: 'Dinner streak and variety score', pitch: '', status: 'brainstorming', updated_at: '2026-12-03T21:00:00Z' },
+  { id: 'w3', key: 'farm-weather', title: 'Chore plan from tomorrow’s weather', pitch: '', status: 'brainstorming', updated_at: '2026-12-03T20:00:00Z' },
+  { id: 'w4', key: 'lights-out', title: 'Whole-house lights out button', pitch: '', status: 'brainstorming', updated_at: '2026-12-03T19:00:00Z' },
+  { id: 'w5', key: 'old-one', title: 'Recipe photo import', pitch: '', status: 'shipped', updated_at: '2026-12-02T19:00:00Z' },
 ];
 export const SAMPLE_TICKETS = { open: 3, items: [{ id: 't1', title: 'Sticky bars', app: 'LearnLeaf', type: 'bug', agent: true }] };

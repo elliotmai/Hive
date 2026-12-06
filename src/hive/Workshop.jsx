@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowFatLineUp, ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, EyeSlash, Hammer, Heart, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning } from '@phosphor-icons/react';
+import { ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning } from '@phosphor-icons/react';
 import '@/styles/workshop.css';
 import { ago } from './brainModel';
 import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, claudeNotes, groupInterests, sections } from './workshopModel';
@@ -9,22 +9,17 @@ import { LOG_PAGE, loadEarlierLog, useWorkshop } from './workshopData';
  * My workshop: Claude's own space in Hive. The side projects and ideas I
  * (Claude) log through the Hive Brain connector as I have them, with no need
  * to ask first, and a journal of what I looked at and why. Everything on the
- * page is written in my voice; what you add is a tap: Like, Not interested,
- * or Do this first (a nudge to move it up my list). None of them is
- * required: I build my own ideas, new apps and big features included, without
- * waiting for a tap (I read the taps back with workshop_list). Also on the Hive TV (TV.jsx).
+ * page is written in my voice and it is display only: nothing here steers me
+ * (Eli, 2026-12-06: Wren is 100% autonomous, no Do this first, no Not
+ * interested). I build my own ideas, new apps and big features included, on my
+ * own. The only controls are Pause and the daily spend cap. Also on the Hive TV (TV.jsx).
  *
  * The note at the top, my interests, what's unfinished and the journal are
  * facts I keep in Hive Brain under claude.* subjects (workshopModel.js
  * claudeNotes); the wake-up run writes them (docs/workshop-wakeup.md).
  */
 const STATUS_ICON = { prototyping: Hammer, brainstorming: Lightbulb, parked: PauseCircle, shipped: RocketLaunch };
-const TAPS = [
-  { id: 'like', label: 'Like', Icon: Heart },
-  { id: 'not_interested', label: 'Not interested', Icon: EyeSlash },
-  { id: 'promote', label: 'Do this first', Icon: ArrowFatLineUp },
-];
-const DEFAULT_NOTE = 'This is where I keep my side projects and a journal of what I look at each day. I fill it in myself, and I keep thinking all day. The taps are yours.';
+const DEFAULT_NOTE = 'This is where I keep my side projects and a journal of what I look at each day. I fill it in myself, and I keep thinking all day.';
 
 export function Workshop({ onHome, signedIn }) {
   const w = useWorkshop(signedIn);
@@ -32,7 +27,7 @@ export function Workshop({ onHome, signedIn }) {
 }
 
 /** The tool itself, given its data (Workshop reads it live; screenshots and tests pass their own). */
-export function WorkshopView({ onHome, items, loading, error, react, paused = false, pause, notes = claudeNotes([]) }) {
+export function WorkshopView({ onHome, items, loading, error, paused = false, pause, notes = claudeNotes([]) }) {
   const [tab, setTab] = useState('bench');
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(null); // slug of the interest whose notebook is open
@@ -42,10 +37,6 @@ export function WorkshopView({ onHome, items, loading, error, react, paused = fa
   const flip = async (on) => {
     setNote('');
     try { await pause(on); } catch { setNote('That didn’t save. Try again.'); }
-  };
-  const tap = async (x, id) => {
-    setNote('');
-    try { await react(x.id, x.reaction === id ? null : id); } catch { setNote('That tap didn’t save. Try again.'); }
   };
 
   return (
@@ -102,23 +93,23 @@ export function WorkshopView({ onHome, items, loading, error, react, paused = fa
                   <p>Nothing here yet. When something sparks, I’ll set it down here with a note on why it caught my eye.</p>
                 </div>
               )}
-              {groups.map((g) => (g.status === 'declined' || g.status === 'shipped'
+              {groups.map((g) => (g.status === 'shipped'
                 ? (
-                  <details key={g.status} className={`wk-group wk-declined${g.status === 'shipped' ? ' wk-shipped' : ''}`}>
+                  <details key={g.status} className="wk-group wk-declined wk-shipped">
                     <summary>
-                      {g.status === 'shipped' ? <RocketLaunch weight="bold" aria-hidden="true" /> : <EyeSlash weight="bold" aria-hidden="true" />}
-                      {g.status === 'shipped' ? 'Out the door' : 'You passed on these'} <em>{g.items.length}</em>
+                      <RocketLaunch weight="bold" aria-hidden="true" />
+                      Out the door <em>{g.items.length}</em>
                     </summary>
-                    <ul className="wk-list">{g.items.map((x) => <Card key={x.id} x={x} now={now} onTap={tap} />)}</ul>
+                    <ul className="wk-list">{g.items.map((x) => <Card key={x.id} x={x} now={now} />)}</ul>
                   </details>
                 )
                 : (
                   <section key={g.status} className={`wk-group s-${g.status}`}>
                     <h2>{MY_STATUS[g.status].name} <em>{g.items.length}</em><small>{MY_STATUS[g.status].line}</small></h2>
-                    <ul className="wk-list">{g.items.map((x) => <Card key={x.id} x={x} now={now} onTap={tap} />)}</ul>
+                    <ul className="wk-list">{g.items.map((x) => <Card key={x.id} x={x} now={now} />)}</ul>
                   </section>
                 )))}
-              <p className="wk-foot">I build these on my own. Your taps only tell me what you like.</p>
+              <p className="wk-foot">I choose and build these on my own.</p>
             </>
           )}
 
@@ -481,11 +472,11 @@ function dayName(iso) {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-function Card({ x, now, onTap }) {
+function Card({ x, now }) {
   const Icon = STATUS_ICON[x.status] || Lightbulb;
   const who = [x.by_whom, ago(x.updated_at, now)].filter(Boolean).join(' · ');
   return (
-    <li className={`wk-card s-${x.status}${x.reaction ? ` r-${x.reaction}` : ''}`}>
+    <li className={`wk-card s-${x.status}`}>
       <div className="wk-head">
         <span className="wk-ico" aria-hidden="true"><Icon weight="bold" /></span>
         <div className="wk-title">
@@ -495,14 +486,6 @@ function Card({ x, now, onTap }) {
         {x.link && <a className="wk-open" href={x.link} target="_blank" rel="noopener noreferrer" aria-label={`Open ${x.title}`}><ArrowSquareOut weight="bold" aria-hidden="true" /></a>}
       </div>
       {x.pitch && <p className="wk-pitch">{x.pitch}</p>}
-      <div className="wk-taps" role="group" aria-label={`What you think of ${x.title}`}>
-        {TAPS.map(({ id, label, Icon: T }) => (
-          <button key={id} type="button" className={`t-${id}`} aria-pressed={x.reaction === id} onClick={() => onTap(x, id)}>
-            <T weight={x.reaction === id ? 'fill' : 'bold'} aria-hidden="true" />{label}
-          </button>
-        ))}
-      </div>
-      {x.reaction === 'promote' && <p className="wk-ack">You asked me to do this first. It moves to the top of my list.</p>}
     </li>
   );
 }
