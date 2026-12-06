@@ -29,6 +29,7 @@ import { ACTION_TOOLS, callAction, isActionTool } from './actions/index.mjs';
 import { loadNeeds } from './brainNeeds.mjs';
 import { rpc as adminRpc } from './notifyCenter.mjs';
 import { adminRead } from './household.mjs';
+import { notify } from './notify.mjs';
 import { gh, githubReady, OWNER } from './ticketsWork.mjs';
 
 export const MCP_PATH = '/api/brain/mcp';
@@ -451,7 +452,7 @@ export const TOOLS = [
   {
     name: 'workshop_list',
     title: "Claude's workshop",
-    description: "The household's Workshop: Claude's side projects and ideas, newest change first (it says PAUSED first when the household paused the daily wake-ups), each with its status (brainstorming, prototyping, parked, shipped), one-line pitch, link and the household's tap (like, not interested, promote = "do this first"). Read it before adding an idea; taps are hints, never required. Read-only.",
+    description: "The household's Workshop: Claude's side projects and ideas, newest change first (it says PAUSED first when the household paused the daily wake-ups), each with its status (brainstorming, prototyping, parked, shipped), one-line pitch, link and the household's tap (like, not interested, promote = do-this-first). Read it before adding an idea; taps are hints, never required. Read-only.",
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 100, default: 40 } } },
     annotations: { title: "Claude's workshop", readOnlyHint: true, openWorldHint: false },
   },
@@ -745,7 +746,9 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
       let sha;
       try { sha = (await gh(url)).sha; } catch (e) { if (e.status !== 404) throw e; }
       const r = await gh(url, { method: 'PUT', body: { message: `${message}\n\nCommitted by Wren`, content: Buffer.from(content, 'utf8').toString('base64'), ...(sha ? { sha } : {}) } });
-      return text(`Saved ${path} to ${OWNER}/wren (${String(r?.commit?.sha || '').slice(0, 7)}).`);
+      const short = String(r?.commit?.sha || '').slice(0, 7);
+      await notifyWrenPush({ repo: `${OWNER}/wren`, branch: r?.content?.html_url?.match(/\/blob\/([^/]+)\//)?.[1] || 'main', message, short });
+      return text(`Saved ${path} to ${OWNER}/wren (${short}).`);
     } catch (e) {
       return text(e.status === 404 ? "The wren repository doesn't exist yet, or the token can't reach it." : `GitHub didn't take it: ${e.message}`, true);
     }
@@ -774,6 +777,23 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
     }
   }
   return null;
+}
+
+/** Phone alert for every Wren push (Eli, 2026-12-06): repo, branch and commit message to each household owner. Best effort; a failed alert never fails the push. */
+export async function notifyWrenPush({ repo, branch, message, short }, { read = adminRead, send = notify } = {}) {
+  try {
+    const owners = await read('household_members?select=user_id&role=eq.owner', 'core');
+    await Promise.all([...new Set(owners.map((o) => o.user_id))].map((id) => send({ user: id }, {
+      title: 'Wren pushed to GitHub',
+      message: `${repo} (${branch}${short ? ` ${short}` : ''}): ${String(message).slice(0, 200)}`,
+      tags: ['bird'],
+      app: 'brain',
+    })));
+    return true;
+  } catch (e) {
+    console.warn('[brain] wren push alert failed:', e.message);
+    return false;
+  }
 }
 
 /** The idea a `workshop_post` call posts, for brain.key_workshop_post. Only what was given is sent, so the rest stays. */
@@ -818,7 +838,7 @@ export function logFrom(a) {
   return { entries };
 }
 
-const TAP = { like: 'the household liked it', not_interested: 'NOT INTERESTED', promote: 'DO THIS FIRST: Eli nudged it up (not a permission gate)' };
+const TAP = { like: 'the household liked it', not_interested: 'NOT INTERESTED', promote: 'PROMOTE: do this first (a nudge, not a permission gate)' };
 /** The workshop as lines Claude can read. */
 export function workshopText(rows, paused = false) {
   const head = paused ? "PAUSED: the household paused Claude's daily wake-ups. A scheduled wake-up must stop here and do nothing else.\n\n" : '';
