@@ -199,10 +199,11 @@ def t_write_fact(a):
     if not SUBJECT.match(subj): return "refused: subject must start with claude."
     body = str(a.get("body", ""))
     mt = re.match(r"claude\.(?:interest|notebook)\.([a-z0-9-]+)", subj)
-    if mt and not read_full(subj) and not (subj.startswith("claude.notebook.") and read_full("claude.interest." + mt.group(1))):
+    own_write = bool(a.get("internal"))  # my own bookkeeping (a notebook already vetted by the study job) is never re-judged as a "repeat" of itself
+    if mt and not own_write and not read_full(subj) and not (subj.startswith("claude.notebook.") and read_full("claude.interest." + mt.group(1))):
         hit = resolve_slug(mt.group(1), a.get("title", ""), body)   # a new interest or notebook: is it one I already have?
         if hit != mt.group(1): return f"refused: that is the same subject as my interest '{hit}'. Write to claude.interest.{hit} (or claude.notebook.{hit}.DATE) instead of starting a near copy."
-    if subj.startswith("claude.notebook.") and mt and is_repeat_note(mt.group(1), body):
+    if subj.startswith("claude.notebook.") and mt and not own_write and is_repeat_note(mt.group(1), body):
         return "refused: my notebook already says this. Write only what is new, or study something else."
     if a.get("append"):  # add to the end of what is stored, one entry per line block, nothing lost
         old = read_full(subj).rstrip()
@@ -1219,7 +1220,9 @@ def log_entry(kind, text, cost=None, ref=None):
     except Exception as ex: log("activity log send failed, will retry:", ex)
 
 def t_write(subj, title, body):
-    try: t_write_fact({"subject": subj, "title": title, "body": body})
+    try:
+        r = t_write_fact({"subject": subj, "title": title, "body": body, "internal": True})
+        if isinstance(r, str) and r.startswith("refused"): log("write refused:", subj, r[:120])
     except Exception as e: log("write failed:", subj, e)
 
 def write_spend(s, force=False):
