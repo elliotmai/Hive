@@ -26,7 +26,7 @@ export async function loadWorkshop() {
     b.from('workshop').select(COLS).order('updated_at', { ascending: false }).limit(200),
     b.from('workshop_state').select('paused').limit(1),
     // Claude's own notes and journal (facts with a claude. subject); the Workshop still works without them.
-    b.from('knowledge').select('id,subject,body,status,created_at').like('subject', 'claude.%').neq('status', 'superseded').order('created_at', { ascending: false }).limit(400),
+    b.from('knowledge').select('id,subject,body,status,created_at').like('subject', 'claude.%').neq('status', 'superseded').order('created_at', { ascending: false }).limit(2000),
     // The permanent activity log, newest first (the page loads earlier ones on request).
     b.from('workshop_log').select(LOG_COLS).order('at', { ascending: false }).limit(LOG_PAGE),
   ]);

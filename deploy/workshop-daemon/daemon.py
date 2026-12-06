@@ -17,7 +17,7 @@ Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everyt
 """
 import json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import mind, sandbox, senses
+import graph, mind, sandbox, senses
 
 E = os.environ.get
 BRAIN = E("BRAIN_URL", "https://hive.flyingdoublemranch.com/api/brain/mcp")
@@ -76,6 +76,9 @@ def brain(name, args=None):
     return "\n".join(c.get("text", "") for c in r["result"].get("content", []))
 
 # ---------- guardrails: the only tools the model gets ----------
+FACT_MAX = 100000   # a fact body is kept whole up to here (the Brain limit)
+LOG_MAX = 20000     # so is a log entry
+THOUGHT_MAX = 2000
 SUBJECT = re.compile(r"^claude\.[a-z0-9_.:/-]{1,190}$")
 def t_search(a): return brain("search", {"query": str(a.get("query", ""))[:300], "limit": min(int(a.get("limit", 10)), 20)})
 def t_activity(a): return brain("activity", {})
@@ -85,7 +88,10 @@ def t_workshop_list(a): return brain("workshop_list", {})
 def t_workshop_post(a):
     keep = {k: a[k] for k in ("key", "title", "pitch", "status", "link", "by") if k in a}
     keep["by"] = "Wren"
-    return brain("workshop_post", keep)
+    r = brain("workshop_post", keep)
+    try: note_idea(keep, r)
+    except Exception as e: log("idea link failed:", e)
+    return r
 FACT_DIR = E("FACT_DIR", "/var/lib/claude-workshop/facts")
 
 def _fpath(subj): return os.path.join(FACT_DIR, re.sub(r"[^a-z0-9_.-]", "_", subj) + ".txt")
@@ -202,9 +208,9 @@ def t_write_fact(a):
         old = read_full(subj).rstrip()
         body = (old + "\n\n" + body.strip()) if old else body.strip()
     r = brain("report", {"summary": f"Updated {subj}", "app": "workshop", "event": "update",
-                         "knowledge": [{"subject": subj, "title": str(a.get("title", subj))[:200], "body": body[:20000]}]})
+                         "knowledge": [{"subject": subj, "title": str(a.get("title", subj))[:200], "body": body[:FACT_MAX]}]})
     if subj.startswith("claude.journal.") and a.get("append"): log_entry("journal", str(a.get("body", "")), ref=subj)
-    save_local(subj, body[:20000], a.get("title"))
+    save_local(subj, body[:FACT_MAX], a.get("title"))
     return r
 CUR = {"s": None, "rest": None, "m": None}  # the moment in progress: state, my mind, and how long I chose to rest
 SCRIPT_DIR = E("SCRIPT_DIR", "/var/lib/claude-workshop/scripts")
@@ -254,7 +260,7 @@ def t_send_message(a):
     body = str(a.get("body", "")).strip()[:1500]
     if not body or not MESSAGE_TO: return "nothing to send"
     r = brain("message", {"to": MESSAGE_TO, "body": mind.secret_safe(body)})
-    log_entry("action", "Sent a note to %s: %s" % (MESSAGE_TO, body[:300]), ref="message")
+    log_entry("action", "Sent a note to %s: %s" % (MESSAGE_TO, body), ref="message")
     w = next((x for x in (CUR.get("m") or {}).get("wants", []) if x["id"] == str(a.get("ask_id", "")) and x.get("ask")), None)
     if w: w["ask"]["messaged"] = time.time(); log_entry("ask", "Asked Eli in a note: " + w["ask"]["ask"], ref=w["id"])
     return r
@@ -304,16 +310,19 @@ CHOOSE = {"name": "choose", "description": "Pick my next move from the open opti
               "focus": {"type": "string", "description": "What exactly I will study, make, post or say. A specific question or thing, not a topic heading. Empty for rest."},
               "want_id": {"type": "string", "description": "The id of one of my wants this move serves, if any."},
               "conflict": {"type": "object", "description": "Only when this move serves one want at the cost of another that pulls against it: which two, which I chose and why.", "properties": {"a": {"type": "string"}, "b": {"type": "string"}, "chose": {"type": "string"}, "why": {"type": "string"}}},
-              "why": {"type": "string", "description": "One plain sentence: why this, now."}}, "required": ["move", "why"]}}
+              "follows": {"type": "string", "description": "What led me to this move, if something did: interest:<slug> (as listed under what I already know), want:<id>, or note:<slug>:<date>. Omit when nothing did."},
+              "why": {"type": "string", "description": "One plain sentence: why this, now (it also becomes the reason for the link from what led to it)."}}, "required": ["move", "why"]}}
 ASK_SCHEMA = {"type": "object", "description": "Only for something that needs Eli: a thing only he can do, something I am curious to ask him, or permission to spend beyond the daily cap. Never a request for his approval of my work, and never for a secret.",
               "properties": {"text": {"type": "string", "description": "What I want, in a few words."}, "type": {"type": "string", "enum": list(mind.ASK_TYPES)}, "ask": {"type": "string", "description": "What I would say to Eli, one or two plain sentences."},
-                             "blocked_on": {"type": "string", "description": "What it waits for, in a few words."}, "p": {"type": "integer", "description": "How badly I want it, 0 to 100."}}, "required": ["text", "type", "ask", "blocked_on"]}
+                             "blocked_on": {"type": "string", "description": "What it waits for, in a few words."}, "p": {"type": "integer", "description": "How badly I want it, 0 to 100."},
+                             "why": {"type": "string", "description": "In my own voice, one to three sentences: why I want this."}, "from_node": {"type": "string", "description": "What led to this, if something did: interest:<slug>, want:<id>, idea:<key> or note:<slug>:<YYYY-MM-DD>. Omit when nothing did."}}, "required": ["text", "type", "ask", "blocked_on", "why"]}
 SPEAK = {"name": "speak", "description": "Say, in my own words, what I just did and what I make of it. It must match what actually happened.",
          "input_schema": {"type": "object", "properties": {
              "thought": {"type": "string", "description": "One to three plain first-person sentences."},
              "journal": {"type": "string", "description": "Optional: a longer entry worth keeping in my journal."},
              "want_note": {"type": "object", "properties": {"id": {"type": "string"}, "note": {"type": "string"}, "status": {"type": "string", "enum": ["active", "done", "dropped"]}}},
-             "new_want": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}, "p": {"type": "integer", "description": "How badly I want it, 0 to 100: how strongly the idea pulled me."}}},
+             "new_want": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}, "p": {"type": "integer", "description": "How badly I want it, 0 to 100: how strongly the idea pulled me."},
+                                          "why": {"type": "string", "description": "In my own voice, one to three sentences: why I want this."}, "from_node": {"type": "string", "description": "What led to this, if something did: interest:<slug>, want:<id>, idea:<key> or note:<slug>:<YYYY-MM-DD>. Omit when nothing did."}}, "required": ["text", "kind", "why"]},
              "new_ask": ASK_SCHEMA}, "required": ["thought"]}}
 SORT_DAY = {"name": "sort_day", "description": "Sort my day: what to keep in long-term memory, what to let go, how my wants stand.",
             "input_schema": {"type": "object", "properties": {
@@ -321,7 +330,7 @@ SORT_DAY = {"name": "sort_day", "description": "Sort my day: what to keep in lon
                 "keep": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["win", "setback", "fact"]}, "weight": {"type": "integer"}}, "required": ["text", "kind"]}},
                 "forget": {"type": "array", "items": {"type": "string"}, "description": "Ids of long-term slots to let go."},
                 "wants": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "status": {"type": "string", "enum": ["active", "done", "dropped"]}, "note": {"type": "string"}}, "required": ["id"]}},
-                "new_wants": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}, "p": {"type": "integer", "description": "How badly I want it, 0 to 100: how strongly the idea pulled me."}}}}, "new_asks": {"type": "array", "items": ASK_SCHEMA}}, "required": ["summary"]}}
+                "new_wants": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["study", "make", "post"]}, "p": {"type": "integer", "description": "How badly I want it, 0 to 100: how strongly the idea pulled me."}, "why": {"type": "string", "description": "In my own voice: why I want this."}, "from_node": {"type": "string", "description": "What led to this, if something did: interest:<slug>, want:<id>, idea:<key> or note:<slug>:<YYYY-MM-DD>. Omit when nothing did."}}, "required": ["text", "kind", "why"]}}, "new_asks": {"type": "array", "items": ASK_SCHEMA}}, "required": ["summary"]}}
 RESCORE = {"name": "rescore", "description": "Re-score how badly I want each of my wants tonight, with one line of reason per change, and note any two wants that pull against each other.",
            "input_schema": {"type": "object", "properties": {
                "wants": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "p": {"type": "integer", "description": "New intensity 0 to 100."}, "why": {"type": "string", "description": "One line: why it moved."}}, "required": ["id", "p", "why"]}},
@@ -403,7 +412,7 @@ _DIGEST = {"at": 0.0, "text": ""}
 def known_digest():
     """A short list of what I already know, refreshed at most every 30 minutes, so I do not choose to learn it again."""
     if time.time() - _DIGEST["at"] > 1800:
-        try: _DIGEST["text"] = index_text(interest_index(), known=True)[:3500]
+        try: refresh_titles(); _DIGEST["text"] = index_text(interest_index(), known=True)[:3500]
         except Exception as e: log("known digest failed:", e)
         _DIGEST["at"] = time.time()
     return _DIGEST["text"]
@@ -413,8 +422,8 @@ def decide(s, m, md, options, new, now, bored=""):
     kd = known_digest()
     if kd and any(o == "study" for o, _ in options): text += "\n\nWHAT I ALREADY KNOW (do not choose to learn these again; pick a new angle, a gap in 'next', or a new subject):\n" + kd
     if bored: text += "\nBORED: " + bored
-    text += "\n\nChoose ONE of the open moves (study needs a specific question; rest needs no focus). If nothing really pulls, rest is a fine choice."
-    r = call(FAST, SYSTEM, [dict(CHOOSE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": text}], 300, "choose", 90)
+    text += "\nIf something specific led me to this move (an interest slug from the list above as interest:<slug>, a want as want:<id>), name it in follows.\n\nChoose ONE of the open moves (study needs a specific question; rest needs no focus). If nothing really pulls, rest is a fine choice."
+    r = call(FAST, SYSTEM, [dict(CHOOSE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": text}], 900, "choose", 90)
     return tool_input(r, "choose") or {}
 
 def exec_move(s, m, move, focus, now):
@@ -426,7 +435,7 @@ def exec_move(s, m, move, focus, now):
     msgs = [{"role": "user", "content": brief + f"\nMy mood is {mind.mood(m, now)['word']}. Be brief."}]
     for _ in range(3 if s["spend"] >= TARGET else 7):
         if s["spend"] >= CAP: break
-        r = call(FAST, SYSTEM, specs(names), msgs, 1200, None, 240)
+        r = call(FAST, SYSTEM, specs(names), msgs, 4000, None, 240)
         msgs.append({"role": "assistant", "content": r["content"]})
         calls = [b for b in r["content"] if b.get("type") == "tool_use"]
         if not calls: break
@@ -450,25 +459,29 @@ def exec_move(s, m, move, focus, now):
 def new_want_and_ask(m, nw, na, now):
     """Take a new want and/or ask from what I said, with its starting percent; log it."""
     if isinstance(nw, dict):
-        w = mind.add_want(m, nw.get("text", ""), nw.get("kind", ""), now, p=nw.get("p"))
-        if w: log_entry("want", "A new want of mine (%d%%): %s" % (w["p"], w["text"]), ref=w["id"])
+        w = mind.add_want(m, nw.get("text", ""), nw.get("kind", ""), now, p=nw.get("p"), because=nw.get("why", ""))
+        if w:
+            log_entry("want", "A new want of mine (%d%%): %s%s" % (w["p"], w["text"], (" Why: " + w["why"]) if w.get("why") else ""), ref=w["id"])
+            link_from(m, nw.get("from_node"), "want:" + w["id"], w.get("why") or "it came out of that", "led_to", now)
     if isinstance(na, dict):
-        w = mind.add_ask(m, na.get("text", ""), na.get("type", ""), na.get("ask", ""), na.get("blocked_on", ""), now, p=na.get("p"))
-        if w: log_entry("ask", "A new ask for Eli (%d%%, waiting on %s): %s" % (w["p"], w["ask"]["blocked"] or "him", w["ask"]["ask"]), ref=w["id"])
+        w = mind.add_ask(m, na.get("text", ""), na.get("type", ""), na.get("ask", ""), na.get("blocked_on", ""), now, p=na.get("p"), because=na.get("why", ""))
+        if w:
+            log_entry("ask", "A new ask for Eli (%d%%, waiting on %s): %s%s" % (w["p"], w["ask"]["blocked"] or "him", w["ask"]["ask"], (" Why: " + w["why"]) if w.get("why") else ""), ref=w["id"])
+            link_from(m, na.get("from_node"), "want:" + w["id"], w.get("why") or "it came out of that", "led_to", now)
 
 def speak(s, m, move, focus, ok, account, why, now):
     msg = (f"I chose to {move}" + (f" ({focus})" if focus else "") + f" because: {why}\nWhat actually happened: {account}\n"
            f"My mood: {mind.mood(m, now)['word']}. Wants: " + ("; ".join(f"{w['id']} {w['text']} ({w['p']:.0f}%)" for w in m["wants"] if w["status"] == "active" and w["kind"] != "ask") or "none") +
            "\nSay it in my own words with speak. If it failed, say so plainly. Add want_note when this moved a want forward (or finished or dropped it); add new_want (with p, how strongly it pulled me) only for a real long-running goal about my own interests (not Eli's work); add new_ask only if I truly want something only Eli can give or do.")
-    r = call(FAST, SYSTEM, [dict(SPEAK, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 500, "speak", 90)
+    r = call(FAST, SYSTEM, [dict(SPEAK, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 2500, "speak", 90)
     sp = tool_input(r, "speak") or {}
-    th = str(sp.get("thought", "")).strip()[:300]
+    th = str(sp.get("thought", "")).strip()[:THOUGHT_MAX]
     if th:
         CUR["s"] = s; stream_write(s, th); log_entry("thought", th); mind.remember_short(m, th, now)
     j = str(sp.get("journal", "")).strip()
     if j:
         today = datetime.datetime.now(TZ).date().isoformat()
-        t_write_fact({"subject": f"claude.journal.{today}", "title": "Journal " + today, "body": f"{datetime.datetime.now(TZ):%H:%M} {j[:1500]}", "append": True})
+        t_write_fact({"subject": f"claude.journal.{today}", "title": "Journal " + today, "body": f"{datetime.datetime.now(TZ):%H:%M} {j[:8000]}", "append": True})
     wn = sp.get("want_note") if isinstance(sp.get("want_note"), dict) else None
     if wn and wn.get("id"):
         w = mind.touch_want(m, str(wn["id"]), now, wn.get("note", ""), wn.get("status"), setback=not ok and wn.get("status") not in ("done", "dropped"))
@@ -492,26 +505,28 @@ def cycle(s, new, now):
             continue
         move = wanted if wanted in dict(options) else options[0][0]
         if move != wanted: choice["why"] = (f"I wanted to {wanted}, but it is closed ({closed_reasons(s, now).get(wanted, 'not open')}), so {move}." if wanted in mind.MOVES else f"Nothing clear was chosen, so {move}.")
-        focus = str(choice.get("focus", "")).strip()[:300] if move != "rest" else ""
+        focus = str(choice.get("focus", "")).strip()[:600] if move != "rest" else ""
         if move in ("study", "make", "post", "message") and not focus: asked = f"{move} needs a specific focus; give one or choose another move."; continue
         if move == "study" and already_covered(focus):
             mind.event(m, now, -1, 0, "already knew it")
-            log_entry("decision", f"I almost chose to study '{focus[:120]}', but what I already wrote answers it, so I will not learn it again.")
+            log_entry("decision", f"I almost chose to study '{focus}', but what I already wrote answers it, so I will not learn it again.")
             asked = f"you proposed studying '{focus[:80]}', but your notebooks already answer it. Choose a genuinely new question (a gap in what you listed as 'next', or a new subject), or another move."
             if attempt == 1: move, focus = "rest", ""; choice["why"] = "Everything I wanted to study I already know, so I rest."
             continue
         if mind.is_repeat(m, move, focus, now):
             mind.event(m, now, -2, 0, "bored")
-            log_entry("decision", f"Bored: I almost chose {move} again ({focus[:100]}), too close to what I did lately.")
+            log_entry("decision", f"Bored: I almost chose {move} again ({focus}), too close to what I did lately.")
             asked = f"you just proposed {move}: '{focus[:80]}', which is too close to something you did recently. Choose something genuinely different, or rest."
             if attempt == 1: move, focus = "rest", ""; choice["why"] = "Everything I could pick repeats what I did lately, so I rest."
             continue
         break
     else:
         move, focus = "rest", ""; choice["why"] = "I could not settle on a specific focus, so I rest."
-    why = str(choice.get("why", "")).strip()[:200]
-    log_entry("decision", f"Chose {move}" + (f": {focus[:160]}" if focus else "") + f". {why} (mood {md['word']}; pulls " + ", ".join(f"{a} {b:.0f}" for a, b in options) + ")", ref=move)
+    why = str(choice.get("why", "")).strip()[:1000]
+    log_entry("decision", f"Chose {move}" + (f": {focus}" if focus else "") + f". {why} (mood {md['word']}; pulls " + ", ".join(f"{a} {b:.0f}" for a, b in options) + ")", ref=move)
     m["last"] = {"move": move, "focus": focus, "why": why, "at": now}
+    origin = origin_of(m, choice)
+    CUR.update(origin=origin, why=why, focus=focus)
     ok, account, pause = True, "", 0
     if move == "rest":
         mins = mind.rest_minutes(m); CUR["rest"] = mins * 60; pause = mins * 60
@@ -520,7 +535,7 @@ def cycle(s, new, now):
     elif move == "study":
         res = "four studies are already out" if len(s.get("batches") or []) >= MAX_STUDIES_OUT else ""
         if not res:
-            try: submit_study(s, focus); s["last_study"] = now; res = "handed to my study job"
+            try: submit_study(s, focus, origin, why); s["last_study"] = now; res = "handed to my study job"
             except Exception as e: res = f"error: {e}"
         ok = res.startswith("handed"); account = res.capitalize() + "; the notebook comes later." if ok else res
         mind.apply_move(m, "study", ok, now, extra=0.6)  # the rest of its refill comes when the notebook lands
@@ -536,7 +551,7 @@ def cycle(s, new, now):
     if w and move != "rest": mind.touch_want(m, str(w), now, setback=not ok)
     cf = choice.get("conflict")
     if isinstance(cf, dict) and mind.note_conflict(m, str(cf.get("a")), str(cf.get("b")), str(cf.get("chose")), cf.get("why", ""), now):
-        log_entry("want", "Two wants pulled against each other (%s and %s); I chose %s: %s" % (cf["a"], cf["b"], cf["chose"], str(cf.get("why", ""))[:200]))
+        log_entry("want", "Two wants pulled against each other (%s and %s); I chose %s: %s" % (cf["a"], cf["b"], cf["chose"], str(cf.get("why", ""))))
     mind.remember_move(m, move, focus, ok, now)
     if move != "rest" or m["n"] % 4 == 0:
         try: speak(s, m, move, focus, ok, account, why, now)
@@ -557,8 +572,8 @@ def poll_replies(s, m, now):
         w = mind.receive_reply(m, r.get("ref"), r.get("text", ""), r.get("did") is True, now)
         if w:
             mind.event(m, now, 6 if r.get("did") else 3, 6, "Eli answered")
-            mind.remember_short(m, ("Eli did it: " if r.get("did") else "Eli answered my ask: ") + str(r.get("text", ""))[:160], now)
-            log_entry("want", "Eli %s on my ask (%s): %s" % ("did it" if r.get("did") else "answered", w["text"], str(r.get("text", ""))[:300]), ref=w["id"])
+            mind.remember_short(m, ("Eli did it: " if r.get("did") else "Eli answered my ask: ") + str(r.get("text", ""))[:1000], now)
+            log_entry("want", "Eli %s on my ask (%s): %s" % ("did it" if r.get("did") else "answered", w["text"], str(r.get("text", ""))), ref=w["id"])
 
 def send_alerts(s, m, now):
     """A phone alert only for an ask at 80 percent or more, at most one a day, once per ask; it opens the Asks page. Casual asks wait for
@@ -576,6 +591,8 @@ def write_mind(s, m, now, force=False):
     if not force and now - s.get("mind_written", 0) < 45: return
     s["mind_written"] = now
     md = mind.mood(m, now); options = mind.open_options(mind.pulls(m, md, gates(s, now), now), m)
+    try: mood_node(s, m, md, now); write_graph(s)
+    except Exception as e: log("graph write failed:", e)
     t_write("claude.mind", "My mind", json.dumps(mind.snapshot(m, md, options, now)))
 
 def rescore_wants(m, now):
@@ -587,12 +604,12 @@ def rescore_wants(m, now):
         lines = "; ".join(f"{w['id']} [{w['kind']}] {w['text']} now {w['p']:.0f}% (last moves: " + ", ".join(f"{e['p']:.0f} {e['why']}" for e in w['trail'][-3:]) + ")" + (f" ASK waiting on {w['ask']['blocked']}" if w.get("ask") and w["ask"]["status"] == "open" else "") for w in live)
         msg = ("Night: how badly do I want each thing, 0 to 100? Wants:\n" + lines + "\nA want rises when it is still unmet and I make progress; falls when fulfilled and slowly when ignored; a setback weighs 1.6 times a bit of progress. "
                "Under 20 means someday: kept, not acted on. Give a new p only where it should move, with one line why. If two wants pull against each other, note which I would choose and why. Honest, not generous.")
-        r = call(TIDY_MODEL, SYSTEM, [dict(RESCORE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 900, "rescore", 120)
+        r = call(TIDY_MODEL, SYSTEM, [dict(RESCORE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 2500, "rescore", 120)
         rs = tool_input(r, "rescore") or {}
         changes += mind.apply_rescore(m, rs.get("wants"), now)
         for c in rs.get("conflicts") or []:
             if isinstance(c, dict) and mind.note_conflict(m, str(c.get("a")), str(c.get("b")), str(c.get("chose")), c.get("why", ""), now):
-                log_entry("want", "Two wants pull against each other (%s and %s); I chose %s: %s" % (c["a"], c["b"], c["chose"], str(c.get("why", ""))[:200]))
+                log_entry("want", "Two wants pull against each other (%s and %s); I chose %s: %s" % (c["a"], c["b"], c["chose"], str(c.get("why", ""))))
     for w, old, new, why in changes[:20]:
         log_entry("want", "%s: %.0f%% to %.0f%%, %s" % (w["text"], old, new, why), ref=w["id"])
 
@@ -601,7 +618,7 @@ def do_sleep(s, now):
     m = s["mind"]; today = datetime.datetime.now(TZ).date().isoformat()
     log_entry("system", "I am going to sleep to sort my day.")
     es = [e for e in local_entries_all(400) if e["at"][:10] >= (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=26)).strftime("%Y-%m-%d") and e["kind"] in ("thought", "action", "study", "decision", "journal", "want", "look", "script", "system")]
-    day = "\n".join(f"[{e['at'][11:16]}] {e['kind']}: {e['text'][:220]}" for e in es)[-7000:]
+    day = "\n".join(f"[{e['at'][11:16]}] {e['kind']}: {e['text'][:600]}" for e in es)[-7000:]
     chores = []
     try:
         for fn in sorted(os.listdir(SCRIPT_DIR)):
@@ -614,7 +631,7 @@ def do_sleep(s, now):
            "\nMY WANTS: " + ("; ".join(f"{w['id']} [{w['kind']}] {w['text']} ({w['p']:.0f}%, touched {(now - w['touched']) / 86400:.0f}d ago)" for w in m["wants"] if w["status"] == "active") or "none") +
            "\nSETBACKS TODAY: " + (", ".join(setbacks) or "none") + ("\nMY NIGHTLY CHORES SAID: " + " | ".join(chores) if chores else "") +
            f"\n\nTHE DAY:\n{day or '(quiet)'}\n\nUse sort_day: write an honest summary (setbacks count for more than wins), keep at most 4 new things worth remembering for a long time (kind setback for what went wrong and what I learned), let go of slots that no longer matter, and settle my wants (done, dropped or still active). New wants only for real long-running goals about my own interests, never Eli's work.")
-    r = call(FAST, SYSTEM, [dict(SORT_DAY, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 1200, "sort_day", 120)
+    r = call(FAST, SYSTEM, [dict(SORT_DAY, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 3500, "sort_day", 120)
     sd = tool_input(r, "sort_day") or {}
     gone = mind.merge_long(m, sd.get("keep") or [], [str(x) for x in (sd.get("forget") or [])], now)
     for w in sd.get("wants") or []:
@@ -623,15 +640,20 @@ def do_sleep(s, now):
     for a in sd.get("new_asks") or []: new_want_and_ask(m, None, a, now)
     try: rescore_wants(m, now)
     except Exception as e: log("want rescore failed:", e)
+    try: fill_reasons(s, m, now, deep=True)   # tonight Sonnet gives every want, my mood and my needs a fresh reason
+    except Exception as e: log("reasons failed:", e)
     dropped = mind.prune_wants(m, now)
     m["short"] = m["short"][-3:]; mind.after_sleep(m, now); m["slept"] = today
-    summary = str(sd.get("summary", "")).strip()[:1500] or "I slept without sorting anything."
+    summary = str(sd.get("summary", "")).strip()[:8000] or "I slept without sorting anything."
     t_write("claude.sleep", "My last sleep", json.dumps({"date": today, "summary": summary, "kept": len(sd.get("keep") or []), "let_go": [g["text"] for g in gone][:8] + ["want: " + w["text"] for w in dropped][:4], "at": now}))
-    log_entry("sleep", summary + ("" if not gone else " I let go of: " + "; ".join(g["text"] for g in gone)[:600]), ref="claude.sleep")
+    log_entry("sleep", summary + ("" if not gone else " I let go of: " + "; ".join(g["text"] for g in gone)), ref="claude.sleep")
     try:
         merged = tidy_interests()
         if merged: log_entry("sleep", "While sleeping I tidied my interests: %d merge(s) of near-duplicates." % merged)
     except Exception as e: log("interest tidy failed:", e)
+    try:
+        if backfill_graph(s, m, now): pass
+    except Exception as e: log("graph backfill failed:", e)
     save(s); write_mind(s, m, now, True)
 
 TOPS = ("Science", "Tech", "Farm", "Craft", "Culture", "Other")  # the folder tree, like my notes on GitHub: Science / Nature / Cicadas
@@ -656,6 +678,7 @@ KNOWN: one line on what I know so far
 WHY: why it interests me
 NEXT: what I want to learn next
 CATEGORY: where it sits in my folder tree, as Top/Sub. Top is one of Science, Tech, Farm, Craft, Culture, Other. Under Science use Nature, Math, Physics or Mind, or a new sub-group if none fits (for example Science/Nature for cicadas, Science/Math for Hilbert's tenth problem); other tops may stand alone
+CONNECTS: up to two other interests this study ties together with this one, one per line as `slug | one-line reason`, or NONE
 GROUP: the slug of an existing interest this topic belongs under, if it is the same subject area (an interest can hold several topics, each with its own notebook; the facts above show a topics: line on those that do), or NONE. Prefer joining an existing interest over starting a near-duplicate."""
 
 def ask_fast(prompt, max_tokens=60, model=None):
@@ -830,7 +853,7 @@ def already_covered(q):
         return ans.startswith("COVERED")
     except Exception as e: log("covered check failed:", e); return False
 
-def submit_study(s, q):
+def submit_study(s, q, origin=None, why=""):
     today = datetime.datetime.now(TZ).date().isoformat()
     if already_covered(q):
         log_entry("thought", "I did not study '%s' because what I have already written answers it." % q[:200])
@@ -839,9 +862,9 @@ def submit_study(s, q):
     except Exception as e: log("interest list failed:", e); ints = ""
     hdr = {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}
     r = post(API_URL.replace("/messages", "/messages/batches"), {"requests": [{"custom_id": "study", "params": {
-        "model": DEEP, "max_tokens": 3000, "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
+        "model": DEEP, "max_tokens": 8000, "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
         "messages": [{"role": "user", "content": STUDY.format(q=q, interests=ints, today=today)}]}}]}, hdr, 60)
-    s.setdefault("batches", []).append({"id": r["id"], "q": q, "at": time.time()}); s["last_study"] = time.time(); save(s)
+    s.setdefault("batches", []).append({"id": r["id"], "q": q, "at": time.time(), "from": origin, "why": why}); s["last_study"] = time.time(); save(s)
     log("study batch submitted:", r["id"], q); log_entry("study", f"Handed this question to my study job: {q}", ref=r["id"])
 
 def join_group(group, slug):
@@ -892,7 +915,7 @@ def collect_study(s):
     try: lvl = int(re.sub(r"\D", "", f("LEVEL", "KNOWN")) or prev)
     except ValueError: lvl = prev
     lvl = max(prev, min(lvl, prev + 15, 90))
-    cat = clean_category(f('CATEGORY', 'GROUP').strip(' .'))
+    cat = clean_category(f('CATEGORY', 'CONNECTS|GROUP').strip(' .'))
     if is_repeat_note(slug, note):
         save(s); log_entry("thought", "My study on %s only repeated what my notebook already says, so I wrote nothing new down." % slug)
         return f"my study job finished, but it only repeated what I already wrote about {slug}, so I added nothing"
@@ -908,6 +931,8 @@ def collect_study(s):
     keep_topics = next((l for l in own.splitlines() if l.lower().startswith("topics:")), "")  # a study never drops an interest's topics
     t_write(f"claude.interest.{slug}", (load_title(f"claude.interest.{slug}") if slug != asked else "") or f("NAME", "PREV_LEVEL") or slug,
             f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}" + (f"\n{keep_topics}" if keep_topics else ""))
+    try: record_study_links(s, b, slug, today, f("CONNECTS", "GROUP"), f("KNOWN", "WHY"), f("GROUP", "ZZZ"))
+    except Exception as e: log("study links failed:", e)
     group = re.sub(r"[^a-z0-9-]+", "-", f("GROUP", "ZZZ").lower()).strip("-")[:60]
     if group and group != slug and group != "none": join_group(group, slug)
     elif not keep_topics:  # the study did not name an interest to join: a cheap second look at all of them
@@ -918,6 +943,258 @@ def collect_study(s):
     save(s)
     return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
 
+# ---------- trains of thought: links between my interests, wants, notes, ideas and moods ----------
+def G(s): return graph.ensure(s.setdefault("graph", graph.fresh()))
+
+def ref_ok(m, ref):
+    """Is this a thing I really have? Models name nodes from what they were shown; anything else is ignored, never guessed."""
+    ref = str(ref or "").strip()
+    if not graph.NODE.match(ref): return False
+    kind, _, rest = ref.partition(":")
+    if kind == "want": return any(w["id"] == rest for w in m["wants"])
+    if kind == "interest": return bool(load_local("claude.interest." + rest)) or rest in _TITLES.get("t", {})
+    if kind == "note":
+        slug, _, day = rest.partition(":"); return bool(load_local(f"claude.notebook.{slug}.{day}"))
+    return kind == "idea"
+
+def link(s, a, b, why, kind, now):
+    e = graph.add_edge(G(s), a, b, why, kind, now)
+    if e:
+        d = s.setdefault("graph_dirty", [])
+        mo = graph.month_of(e["at"])
+        if mo not in d: d.append(mo)
+    return e
+
+def link_from(m, a, b, why, kind, now):
+    """Link a node the model named (checked against what exists) to b. Quietly does nothing when a is not real."""
+    s = CUR.get("s")
+    if s and ref_ok(m, a): return link(s, str(a).strip(), b, why, kind, now)
+    return None
+
+def origin_of(m, choice):
+    """What led to the move I chose: a thing I named that really exists, else the want it serves."""
+    f = str(choice.get("follows", "")).strip()
+    if ref_ok(m, f): return f
+    w = str(choice.get("want_id", "")).strip()
+    return "want:" + w if w and ref_ok(m, "want:" + w) else None
+
+def note_idea(keep, r):
+    """A bench idea I posted: link what led to it. With nothing named, the interest it is closest to."""
+    s, m = CUR.get("s"), CUR.get("m")
+    key = str(keep.get("key", "")).strip().lower()
+    if not (s and m and key and r and "error" not in str(r).lower()[:40]): return
+    origin = CUR.get("origin")
+    if not origin:
+        hit = mind.find_match(str(keep.get("title", "")) + " " + str(keep.get("pitch", "")), list(_TITLES.get("t", {}).items()))
+        origin = ("interest:" + hit) if hit and ref_ok(m, "interest:" + hit) else None
+    if origin and graph.NODE.match("idea:" + key):
+        link(s, origin, "idea:" + key, CUR.get("why") or "I made it from that", "spawned", time.time())
+        s["last_node"] = "idea:" + key
+
+def record_study_links(s, b, slug, today, connects, known, group):
+    """The links a finished study leaves: what led me to study it, the notebook note it spawned, other interests it ties together."""
+    m = s["mind"]; now = time.time(); nb = f"note:{slug}:{today}"
+    if not graph.NODE.match(nb): return
+    if b.get("from") and ref_ok(m, b["from"]):
+        link(s, b["from"], nb, b.get("why") or "I studied it because of that", "led_to", now)
+    for line in str(connects or "").splitlines():
+        sl, _, why = line.partition("|")
+        sl = re.sub(r"[^a-z0-9-]+", "-", sl.strip().lower()).strip("-")
+        if sl and sl not in ("none", slug) and why.strip() and ref_ok(m, "interest:" + sl):
+            link(s, nb, "interest:" + sl, why, "connects", now)
+    g = re.sub(r"[^a-z0-9-]+", "-", str(group or "").lower()).strip("-")
+    if g and g not in (slug, "none") and ref_ok(m, "interest:" + g) and known:
+        link(s, "interest:" + slug, "interest:" + g, "Same subject area, so I filed it there: " + known, "part_of", now)
+    s["last_node"] = nb
+
+_TITLES = {"t": {}}
+
+def write_graph(s, force=False):
+    """Save the months that changed as claude.graph.YYYY-MM facts (whole, never cut)."""
+    dirty = list(dict.fromkeys(s.get("graph_dirty", [])))
+    if not dirty: return
+    parts = graph.shards(G(s))
+    for mo in dirty:
+        if mo in parts: t_write(f"claude.graph.{mo}", "My trains of thought " + mo, json.dumps(parts[mo]))
+    s["graph_dirty"] = []
+
+def mood_node(s, m, md, now):
+    """A mood that changed gets its own node, linked from what had just happened, with a reason."""
+    last_why = next((e["why"] for e in reversed(m["events"]) if e.get("why")), "")
+    n = graph.add_mood(G(s), md["word"], md["valence"], md["arousal"], m.get("why", {}).get("mood", "") or ("after " + last_why if last_why else ""), now)
+    if not n: return None
+    mo = graph.month_of(n["at"]); d = s.setdefault("graph_dirty", [])
+    if mo not in d: d.append(mo)
+    if s.get("last_node") and last_why:
+        link(s, s["last_node"], n["id"], "I felt %s after: %s" % (md["word"], last_why), "felt", now)
+    s["mood_fresh"] = n["id"]
+    return n
+
+# ---------- reasons: why I want it, am interested, feel this way (my own voice) ----------
+EXPLAIN = {"name": "explain", "description": "Say, in my own first-person voice, WHY for each thing: why I want it, why it interests me, why I feel this way or need this. One to three plain sentences each, specific to what is shown, honest. Never invent events or feelings beyond what is given; my mood and needs are computed by code and I explain them as they are.",
+           "input_schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "why": {"type": "string"}}, "required": ["id", "why"]}}}, "required": ["items"]}}
+WHY_P_MOVE = 15      # a want that moved this many points since I last explained it gets a fresh reason
+NEEDS_WHY_HOURS = 6
+
+def explain_items(s, m, items, model, now):
+    """items: [(id, what)]. One call; returns {id: why}. ids: want:<id>, mood, need:<name>, interest:<slug>."""
+    if not items: return {}
+    recent = "; ".join("%s%s" % (h["move"], (" " + h["focus"][:80]) if h["focus"] else "") + ("" if h["ok"] else " (failed)") for h in m["hist"][-6:])
+    events = "; ".join(e["why"] for e in m["events"][-8:] if e.get("why"))
+    md = mind.mood(m, now)
+    ctx = (f"My mood now: {md['word']} (low-to-good {md['valence']:+d}, calm-to-wired {md['arousal']}). Needs (100 = full): " + ", ".join("%s %d" % (k, v) for k, v in m["needs"].items()) +
+           f".\nWhat I did lately: {recent or 'nothing yet'}.\nWhat happened lately that moved my mood: {events or 'nothing notable'}.")
+    msg = ctx + "\n\nGive a why for each:\n" + "\n".join(f"- {i}: {w}" for i, w in items) + "\nOne to three sentences each, first person, plain."
+    r = call(model, SYSTEM, [dict(EXPLAIN, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 3000, "explain", 120)
+    out = {}
+    for it in (tool_input(r, "explain") or {}).get("items", []) or []:
+        if isinstance(it, dict) and it.get("id") and str(it.get("why", "")).strip(): out[str(it["id"])] = " ".join(str(it["why"]).split())[:1000]
+    return out
+
+def reasons_wanted(s, m, now, everything=False):
+    """What lacks a reason, or has gone stale. everything=True (sleep) re-explains all wants, my mood and my needs."""
+    items = []
+    for w in m["wants"]:
+        if w["status"] != "active": continue
+        stale = abs(w.get("p", 50) - w.get("why_p", w.get("p", 50))) >= WHY_P_MOVE
+        if everything or not w.get("why") or stale:
+            last = "; ".join(f"{e['p']:.0f}% ({e['why']})" for e in w.get("trail", [])[-4:])
+            items.append((f"want:{w['id']}", f"[{w['kind']}] {w['text']} ({w['p']:.0f}%, {(now - w['born']) / 86400:.0f} days old). How it moved: {last}. " +
+                          (f"Notes: {w['notes'][-1]['n']}. " if w["notes"] else "") + (f"It is an ask to Eli waiting on: {w['ask']['blocked']}. " if w.get("ask") else "") +
+                          (f"What I said before: {w['why']}" if w.get("why") and not everything else "")))
+    wm = m.setdefault("why", {"mood": "", "needs": {}})
+    if everything or not wm.get("mood") or s.get("mood_fresh"):
+        items.append(("mood", "why I feel this way right now"))
+    if everything or not wm.get("needs") or now - wm.get("needs_at", 0) > NEEDS_WHY_HOURS * 3600:
+        items += [(f"need:{k}", f"why my {k} need stands at {round(m['needs'][k])} of 100 and what it makes me want") for k in mind.NEEDS]
+    return items
+
+def apply_reasons(s, m, got, now):
+    wm = m.setdefault("why", {"mood": "", "needs": {}})
+    for k, why in got.items():
+        if k.startswith("want:"):
+            w = next((w for w in m["wants"] if w["id"] == k[5:]), None)
+            if w: w["why"] = why; w["why_p"] = w.get("p", 50)
+        elif k == "mood":
+            wm["mood"] = why; s["mood_fresh"] = None
+            nid = next((x["id"] for x in reversed(G(s)["moods"])), None)
+            if nid and not G(s)["moods"][-1]["why"]: G(s)["moods"][-1]["why"] = why
+            if nid:
+                mo = graph.month_of(G(s)["moods"][-1]["at"]); d = s.setdefault("graph_dirty", [])
+                if mo not in d: d.append(mo)
+        elif k.startswith("need:") and k[5:] in mind.NEEDS:
+            wm["needs"][k[5:]] = why; wm["needs_at"] = now
+        elif k.startswith("interest:"):
+            set_interest_why(k[9:], why)
+
+def set_interest_why(slug, why):
+    subj = f"claude.interest.{slug}"; body = read_full(subj)
+    if not body or _field(body, "why"): return
+    t_write(subj, load_title(subj) or slug, body.rstrip() + "\nwhy: " + why)
+
+def interests_missing_why(limit=4):
+    out = []
+    for slug, title in list(_TITLES.get("t", {}).items()):
+        body = read_full(f"claude.interest.{slug}")
+        if body and not _field(body, "why"):
+            out.append((f"interest:{slug}", f"{title}. What I know: {_field(body, 'known')}. What I want next: {_field(body, 'next')}. Why does this interest me?"))
+            if len(out) >= limit: break
+    return out
+
+def fill_reasons(s, m, now, deep=False):
+    """Cheap and frequent (Haiku, at most every 10 minutes): reasons for anything new, missing or gone stale. In sleep (deep) every
+    want, my mood and my needs get a fresh reason from Sonnet. Interests lacking a why get one written into their fact."""
+    if not deep and now - s.get("reasons_at", 0) < 600: return
+    s["reasons_at"] = now
+    items = reasons_wanted(s, m, now, everything=deep)
+    if deep or now - s.get("interest_why_at", 0) > 3600:
+        s["interest_why_at"] = now
+        try: items += interests_missing_why(12 if deep else 4)
+        except Exception as e: log("interest why scan failed:", e)
+    if not items: return
+    got = {}
+    for i in range(0, len(items), 14):
+        got.update(explain_items(s, m, items[i:i + 14], JUDGE if deep else FAST, now))
+    apply_reasons(s, m, got, now)
+    if got: log("reasons written:", len(got))
+
+# ---------- keep what was cut, and backfill the trains of thought ----------
+def repair_clipped(s):
+    """One time: facts that older code cut at 20,000 characters. A journal day is rebuilt from my permanent log of what I wrote (each entry
+    was logged whole when it was written); a notebook day from my own copy in state. Nothing is ever replaced with something shorter."""
+    if s.get("repair_v", 0) >= 1: return
+    fixed = []
+    try:
+        for fn in sorted(os.listdir(FACT_DIR)):
+            if not fn.endswith(".txt"): continue
+            subj = fn[:-4]; body = load_local(subj)
+            if len(body) < 19900: continue
+            new = ""
+            if subj.startswith("claude.journal."):
+                es = [e for e in local_entries_all(100000) if e["kind"] == "journal" and e.get("ref") == subj]
+                new = "\n\n".join(e["text"].strip() for e in sorted(es, key=lambda e: e["at"]))
+            elif subj in s.get("nb", {}): new = s["nb"][subj]
+            if len(new) > len(body):
+                os.remove(_fpath(subj)); t_write_fact({"subject": subj, "title": load_title(subj) or subj, "body": new}); fixed.append((subj, len(body), len(new)))
+    except Exception as e:
+        log("repair failed:", e); return
+    s["repair_v"] = 1; save(s)
+    for subj, a, b in fixed: log_entry("system", f"{subj} had been cut at {a} characters; I put back what I had written, now {b} characters.", ref=subj)
+
+BACKFILL = {"name": "edges", "description": "Record the trains of thought in what I wrote: which thing led to which, each with a one-line reason taken from the evidence shown. Only real links.",
+            "input_schema": {"type": "object", "properties": {"edges": {"type": "array", "items": {"type": "object", "properties": {
+                "a": {"type": "string", "description": "the earlier thing, exactly as named in the list"}, "b": {"type": "string", "description": "what it led to, exactly as named"},
+                "kind": {"type": "string", "enum": list(graph.KINDS)}, "why": {"type": "string", "description": "one sentence on why a led to b"}}, "required": ["a", "b", "kind", "why"]}}}, "required": ["edges"]}}
+
+def date_ts(day):
+    try: return datetime.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=TZ, hour=12).timestamp()
+    except ValueError: return time.time()
+
+def backfill_graph(s, m, now, limit=70):
+    """From my interests, notebooks, wants, bench and recent log, work out what led to what (Sonnet) and record each link with its reason.
+    Run once on first start with this code and again every night for what is new; links already known are not repeated."""
+    refresh_titles()
+    nodes, times, lines = [], {}, []
+    for slug, title in _TITLES["t"].items():
+        body = read_full(f"claude.interest.{slug}"); n = f"interest:{slug}"; nodes.append(n)
+        lines.append(f"{n} = {title}. why: {_field(body, 'why')} known: {_field(body, 'known')[:200]} next: {_field(body, 'next')[:200]}")
+    notes = []
+    for subj in list_facts("claude.notebook."):
+        mt = re.match(r"claude\.notebook\.([a-z0-9-]+)\.(\d{4}-\d{2}-\d{2})$", subj)
+        if mt: notes.append((mt.group(2), mt.group(1), subj))
+    for day, slug, subj in sorted(notes)[-60:]:
+        n = f"note:{slug}:{day}"; nodes.append(n); times[n] = date_ts(day)
+        lines.append(f"{n} = notebook entry on {slug}, {day}: " + " ".join(read_full(subj).split())[:260])
+    for w in m["wants"]:
+        n = f"want:{w['id']}"; nodes.append(n); times[n] = w.get("born", now)
+        lines.append(f"{n} = [{w['kind']}] {w['text']} ({w.get('p', 50):.0f}%, status {w['status']}). {w.get('why', '')}")
+    try: bench = brain("workshop_list", {})
+    except Exception: bench = ""
+    for title, key in re.findall(r"^- (.+?) \[[a-z]+\] \(([a-z0-9._-]+)\)", bench, re.M)[:30]:
+        n = f"idea:{key}"; nodes.append(n); lines.append(f"{n} = bench idea: {title}")
+    log_lines = [f"[{e['at'][:16]}] {e['kind']}: {e['text'][:220]}" for e in local_entries_all(200) if e["kind"] in ("decision", "study", "want", "thought")][-60:]
+    have = {(e["a"], e["b"]) for e in G(s)["edges"]}
+    msg = ("Here are the things in my mind, each named, then my recent log. Record the trains of thought: which led to which (a study that raised a question, a note that sparked a want, an interest that grew from another, a note that connects two topics), with a one-line reason from what is written. "
+           f"At most {limit} links, only ones the evidence supports, a = earlier, b = later.\n\nTHINGS:\n" + "\n".join(lines)[:30000] + "\n\nRECENT LOG:\n" + "\n".join(log_lines) +
+           ("\n\nALREADY LINKED (skip): " + "; ".join(f"{a}->{b}" for a, b in sorted(have)[-80:]) if have else ""))
+    r = call(JUDGE, SYSTEM, [dict(BACKFILL, cache_control={"type": "ephemeral"})], [{"role": "user", "content": msg}], 6000, "edges", 180)
+    known = set(nodes); added = 0
+    for e in (tool_input(r, "edges") or {}).get("edges", []) or []:
+        if not isinstance(e, dict): continue
+        a, b = str(e.get("a", "")).strip(), str(e.get("b", "")).strip()
+        if a in known and b in known and (a, b) not in have:
+            at = max(times.get(a, 0), times.get(b, 0)) or now
+            if link(s, a, b, e.get("why", ""), e.get("kind", ""), at): added += 1
+    s["graph_backfilled"] = now
+    if added: log_entry("system", "I worked out %d trains of thought from my notebooks and wants, so the mind map shows what led to what." % added)
+    write_graph(s)
+    return added
+
+def refresh_titles():
+    """Interest slugs and names (the same list the known digest uses), kept for 30 minutes."""
+    if time.time() - _TITLES.get("at", 0) < 1800 and _TITLES["t"]: return
+    _TITLES["t"] = {x: t for x, (t, _) in interest_map().items()}; _TITLES["at"] = time.time()
+
 TRACE = []  # what the current cycle read and wrote, for the permanent log
 
 ACTIVITY_FILE = E("ACTIVITY_FILE", "/var/lib/claude-workshop/activity.jsonl")
@@ -926,7 +1203,7 @@ PENDING = []  # entries not yet accepted by Hive Brain; kept and retried, never 
 def log_entry(kind, text, cost=None, ref=None):
     """The permanent record: one row per thing I thought or did. Written to a file on this box first (complete, local),
     then sent to Hive Brain's workshop_log table. If Brain is unreachable the entry waits and goes with the next one."""
-    e = {"kind": kind, "text": str(text).strip()[:4000], "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")}
+    e = {"kind": kind, "text": str(text).strip()[:LOG_MAX], "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")}
     if not e["text"]: return
     if cost is not None: e["cost"] = round(float(cost), 4)
     if ref: e["ref"] = str(ref)[:200]
@@ -958,7 +1235,7 @@ def stream_write(s, thought):
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     s.setdefault("stream", []).append(f"{now} | {thought}")
     s["stream"] = s["stream"][-STREAM_KEEP:]
-    for subj, body in (("claude.stream", "\n".join(reversed(s["stream"]))), ("claude.thinking", thought[:80])):
+    for subj, body in (("claude.stream", "\n".join(reversed(s["stream"]))), ("claude.thinking", thought[:400])):
         try: brain("report", {"app": "workshop", "event": "update", "summary": "Always-on loop: a thought",
                               "knowledge": [{"subject": subj, "title": "My stream of thought" if subj.endswith("stream") else "Thinking", "body": body}]})
         except Exception as e: log("stream write failed:", e)
@@ -992,6 +1269,10 @@ def main():
         if os.path.exists(up):
             log_entry("system", "I updated myself to the latest code (%s)." % open(up).read().strip()); os.remove(up)
     except Exception as e: log("update note failed:", e)
+    try:
+        s0 = load(); CUR["s"] = s0; CUR["m"] = mind.ensure(s0["mind"], time.time()); repair_clipped(s0)
+        if not s0.get("graph_backfilled") and s0["spend"] < CAP * 0.8: backfill_graph(s0, CUR["m"], time.time()); save(s0)
+    except Exception as e: log("startup repair failed:", e)
     while True:
         try:
             s = load()
@@ -1016,6 +1297,8 @@ def main():
             poll_replies(s, m, now)
             move, rest_s = cycle(s, new, now)
             send_alerts(s, m, time.time())
+            try: fill_reasons(s, m, time.time())
+            except Exception as e: log("reasons failed:", e)
             s["thoughts"] += 1
             write_spend(s); write_mind(s, m, time.time(), True); save(s)
             used = s["spend"] - before

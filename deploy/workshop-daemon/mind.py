@@ -37,12 +37,13 @@ clamp = lambda x, lo, hi: max(lo, min(hi, x))
 
 def fresh(now):
     return {"needs": {"curiosity": 70, "making": 70, "rest": 80, "company": 60, "quiet": 70}, "t": now,
-            "events": [], "hist": [], "wants": [], "conflicts": [], "short": [], "long": [], "slept": "", "last": {}, "posted": 0, "messaged": 0, "looked": 0, "n": 0}
+            "events": [], "hist": [], "why": {"mood": "", "needs": {}}, "wants": [], "conflicts": [], "short": [], "long": [], "slept": "", "last": {}, "posted": 0, "messaged": 0, "looked": 0, "n": 0}
 
 def ensure(m, now):
     base = fresh(now)
     for k, v in base.items(): m.setdefault(k, v)
     for n in NEEDS: m["needs"].setdefault(n, 60)
+    m["why"].setdefault("needs", {}); m["why"].setdefault("mood", "")
     for w in m["wants"]:    # wants from before intensities: start at a middling 50
         w.setdefault("p", 50.0); w.setdefault("trail", []); w.setdefault("scored", w.get("born", now))
     return m
@@ -200,7 +201,7 @@ ALERT_AT = 80
 def _set_p(w, p, now, why):
     p = round(clamp(float(p), 0, 100), 1)
     if abs(p - w.get("p", 50)) >= 0.5 or not w.get("trail"):
-        w["trail"] = (w.get("trail", []) + [{"t": now, "p": p, "why": " ".join(str(why).split())[:120]}])[-TRAIL_KEEP:]
+        w["trail"] = (w.get("trail", []) + [{"t": now, "p": p, "why": " ".join(str(why).split())[:600]}])[-TRAIL_KEEP:]
     w["p"] = p
 
 def tier(w):
@@ -209,8 +210,8 @@ def tier(w):
 def _live(m): return [w for w in m["wants"] if w["status"] == "active"]
 def acted(m): return [w for w in _live(m) if w["kind"] != "ask" and w.get("p", 50) >= SOMEDAY]
 
-def add_want(m, text, kind, now, p=None, why="the idea pulled at me"):
-    text = " ".join(str(text).split())[:200]
+def add_want(m, text, kind, now, p=None, why="the idea pulled at me", because=""):
+    text = " ".join(str(text).split())[:600]
     if not text or kind not in KINDS: return None
     try: p = clamp(float(p if p is not None else 50), 5, 100)
     except (TypeError, ValueError): p = 50.0
@@ -221,7 +222,7 @@ def add_want(m, text, kind, now, p=None, why="the idea pulled at me"):
     elif p >= SOMEDAY and len(acted(m)) >= MAX_WANTS: return None
     elif p < SOMEDAY and len([w for w in _live(m) if w["kind"] != "ask" and w["p"] < SOMEDAY]) >= MAX_SOMEDAY: return None
     wid = "w%d" % (1 + max([int(w["id"][1:]) for w in m["wants"]] or [0]))
-    w = {"id": wid, "text": text, "kind": kind, "born": now, "touched": now, "scored": now, "status": "active", "notes": [], "p": p, "trail": []}
+    w = {"id": wid, "text": text, "kind": kind, "born": now, "touched": now, "scored": now, "status": "active", "notes": [], "p": p, "trail": [], "why": " ".join(str(because or "").split())[:1000]}
     _set_p(w, p, now, why)
     m["wants"].append(w); return w
 
@@ -231,7 +232,7 @@ def touch_want(m, wid, now, note="", status=None, progress=None, setback=False):
     w = next((w for w in m["wants"] if w["id"] == wid), None)
     if not w or w["status"] != "active": return None
     w["touched"] = now
-    if note: w["notes"] = (w["notes"] + [{"t": now, "n": " ".join(str(note).split())[:200]}])[-6:]
+    if note: w["notes"] = (w["notes"] + [{"t": now, "n": " ".join(str(note).split())[:1000]}])[-6:]
     if status in ("done", "dropped"):
         w["status"] = status; w["closed"] = now
         _set_p(w, 0, now, "got it" if status == "done" else "let it go")
@@ -276,7 +277,7 @@ def apply_rescore(m, items, now):
 def note_conflict(m, a, b, chose, why, now):
     ids = {w["id"] for w in m["wants"]}
     if a not in ids or b not in ids or a == b or chose not in (a, b): return None
-    c = {"t": now, "a": a, "b": b, "chose": chose, "why": " ".join(str(why).split())[:160]}
+    c = {"t": now, "a": a, "b": b, "chose": chose, "why": " ".join(str(why).split())[:800]}
     m["conflicts"] = (m.get("conflicts", []) + [c])[-5:]; return c
 
 def strongest(m):
@@ -304,13 +305,13 @@ def secret_safe(text):
     t = " ".join(str(text).split())
     return t if not SECRET_WORDS.search(t) or "secure route" in t else t + SECURE_NOTE
 
-def add_ask(m, text, ask_type, ask, blocked_on, now, p=50):
+def add_ask(m, text, ask_type, ask, blocked_on, now, p=50, because=""):
     """A want that only Eli can move. `ask` is what I would say to him, `blocked_on` what it waits for. Returns the want or None
     (a repeat of any earlier ask, or too many open)."""
     if ask_type not in ASK_TYPES: return None
-    w = add_want(m, text, "ask", now, p=p, why="I would need Eli for this")
+    w = add_want(m, text, "ask", now, p=p, why="I would need Eli for this", because=because)
     if not w: return None
-    w["ask"] = {"type": ask_type, "ask": secret_safe(ask or text)[:400], "blocked": " ".join(str(blocked_on or "").split())[:160],
+    w["ask"] = {"type": ask_type, "ask": secret_safe(ask or text)[:1500], "blocked": " ".join(str(blocked_on or "").split())[:500],
                 "status": "open", "asked": now, "alerted": 0, "messaged": 0, "answer": "", "answered": 0, "did": False}
     return w
 
@@ -321,7 +322,7 @@ def receive_reply(m, ref, text, did, now):
     """Eli answered an ask or said he did it. An answer closes the ask for good (I never repeat it); doing it fulfills the want."""
     w = next((w for w in m["wants"] if w["id"] == str(ref) and w["kind"] == "ask" and w.get("ask")), None)
     if not w or w["ask"]["status"] != "open": return None
-    a = w["ask"]; a["answer"] = " ".join(str(text).split())[:400]; a["answered"] = now; a["did"] = bool(did)
+    a = w["ask"]; a["answer"] = " ".join(str(text).split())[:2000]; a["answered"] = now; a["did"] = bool(did)
     a["status"] = "done" if did else "answered"
     if w["status"] == "active":
         touch_want(m, w["id"], now, ("Eli did it: " if did else "Eli said: ") + a["answer"], "done" if did else None, progress=PROGRESS)
@@ -338,7 +339,7 @@ def casual_ask(m):
 
 # ---------- memory ----------
 def remember_short(m, text, now):
-    m["short"] = (m["short"] + [{"t": now, "x": " ".join(str(text).split())[:300]}])[-MAX_SHORT:]
+    m["short"] = (m["short"] + [{"t": now, "x": " ".join(str(text).split())[:1000]}])[-MAX_SHORT:]
 
 def merge_long(m, keep, forget_ids, now):
     """Bounded long-term slots. `keep` is a list of {text, kind (win|setback|fact), weight 1-3}. Setbacks weigh more and
@@ -347,7 +348,7 @@ def merge_long(m, keep, forget_ids, now):
     gone = [s for s in m["long"] if s["id"] in set(forget_ids)]
     nxt = 1 + max([int(s["id"][1:]) for s in m["long"]] or [0])
     for k in keep:
-        text = " ".join(str(k.get("text", "")).split())[:240]
+        text = " ".join(str(k.get("text", "")).split())[:800]
         if not text or any(similarity(s["text"], text) >= 0.6 for s in slots): continue
         kind = k.get("kind") if k.get("kind") in ("win", "setback", "fact") else "fact"
         slots.append({"id": "m%d" % nxt, "text": text, "kind": kind, "weight": int(clamp(int(k.get("weight") or 1), 1, 3)), "t": now}); nxt += 1
@@ -373,8 +374,8 @@ def after_sleep(m, now):
 # ---------- what the UI reads ----------
 def _want_row(w, now):
     a = w.get("ask")
-    row = {"id": w["id"], "text": w["text"], "kind": w["kind"], "status": w["status"], "days": round((now - w["born"]) / 86400.0, 1), "p": round(w.get("p", 50)), "tier": tier(w),
-           "note": (w["notes"][-1]["n"] if w["notes"] else ""), "trail": [{"t": round(e["t"]), "p": round(e["p"]), "why": e["why"][:100]} for e in w.get("trail", [])[-8:]]}
+    row = {"id": w["id"], "text": w["text"], "kind": w["kind"], "status": w["status"], "days": round((now - w["born"]) / 86400.0, 1), "p": round(w.get("p", 50)), "tier": tier(w), "why": w.get("why", ""),
+           "note": (w["notes"][-1]["n"] if w["notes"] else ""), "trail": [{"t": round(e["t"]), "p": round(e["p"]), "why": e["why"]} for e in w.get("trail", [])[-8:]]}
     if w["status"] != "active": row["closed"] = round(w.get("closed", now))
     if a: row["ask"] = {k: a[k] for k in ("type", "ask", "blocked", "status", "asked", "answer", "answered", "did")}
     return row
@@ -388,4 +389,4 @@ def snapshot(m, md, options, now):
             "options": [{"move": mv, "pull": p} for mv, p in options], "last": m.get("last", {}),
             "wants": [_want_row(w, now) for w in rows.values()], "conflicts": m.get("conflicts", [])[-3:],
             "memory": [{"id": s["id"], "text": s["text"], "kind": s["kind"], "weight": s["weight"]} for s in m["long"]],
-            "slept": m["slept"], "n": m["n"]}
+            "why": m.get("why", {}), "slept": m["slept"], "n": m["n"]}

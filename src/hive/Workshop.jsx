@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass } from '@phosphor-icons/react';
+import { ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass, TreeStructure } from '@phosphor-icons/react';
 import '@/styles/workshop.css';
 import { ago } from './brainModel';
 import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, askGroups, claudeNotes, groupInterests, sections, wantGroups } from './workshopModel';
+import { MindMap } from './MindMap';
 import { LOG_PAGE, loadEarlierLog, replyToAsk, useWorkshop } from './workshopData';
 
 /**
@@ -64,6 +65,7 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
           <button type="button" role="tab" aria-selected={tab === 'bench'} onClick={() => setTab('bench')}><Hammer weight="bold" aria-hidden="true" />The bench</button>
           <button type="button" role="tab" aria-selected={tab === 'activity'} onClick={() => setTab('activity')}><Pulse weight="bold" aria-hidden="true" />Activity</button>
           <button type="button" role="tab" aria-selected={tab === 'mind'} onClick={() => setTab('mind')}><Brain weight="bold" aria-hidden="true" />Inner life</button>
+          <button type="button" role="tab" aria-selected={tab === 'map'} onClick={() => setTab('map')}><TreeStructure weight="bold" aria-hidden="true" />Mind map</button>
           <button type="button" role="tab" aria-selected={tab === 'asks'} onClick={() => setTab('asks')}><HandWaving weight="bold" aria-hidden="true" />Asks{openAsks > 0 && <span className="wk-badge" aria-label={`${openAsks} open`}>{openAsks}</span>}</button>
           <button type="button" role="tab" aria-selected={tab === 'interests'} onClick={() => { setTab('interests'); setOpen(null); }}><Books weight="bold" aria-hidden="true" />Interests</button>
           <button type="button" role="tab" aria-selected={tab === 'journal'} onClick={() => setTab('journal')}><Notebook weight="bold" aria-hidden="true" />Journal</button>
@@ -72,7 +74,7 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
       </header>
 
       <div className="wk-body">
-        <div className="wk-page">
+        <div className={`wk-page${tab === 'map' ? ' wide' : ''}`}>
           {paused && <p className="wk-paused" role="status"><Pause weight="fill" aria-hidden="true" />My wake-ups are paused, so I won’t add anything until you resume them.</p>}
           {note && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />{note}</p>}
 
@@ -137,6 +139,8 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
           {tab === 'activity' && <Activity stream={notes.stream} spend={notes.spend} paused={paused} log={notes.log} />}
 
           {tab === 'mind' && <Mind mind={notes.mind} sleep={notes.sleep} />}
+
+          {tab === 'map' && <MindMap notes={notes} items={items} onOpenInterest={(slug) => { setTab('interests'); setOpen(slug); }} />}
 
           {tab === 'asks' && <Asks mind={notes.mind} />}
 
@@ -208,6 +212,7 @@ function WantRow({ w, top = false }) {
         <span className="wk-pct">{w.p}%</span>
         <Trail trail={w.trail} />
       </div>
+      {w.why && <p className="wk-why-line"><b>Why:</b> {w.why}</p>}
       <small>{w.days < 1 ? 'since today' : `${Math.round(w.days)} ${Math.round(w.days) === 1 ? 'day' : 'days'} on my mind`}{last && last.why ? `. Last: ${last.why}` : ''}{w.note ? `. ${w.note}` : ''}</small>
     </li>
   );
@@ -249,6 +254,7 @@ function Asks({ mind }) {
                 <Trail trail={w.trail} />
               </div>
               <p className="wk-ask-line">{w.ask.ask}</p>
+              {w.why && <p className="wk-why-line"><b>Why I want it:</b> {w.why}</p>}
               <p className="wk-ask-wait"><Hourglass weight="bold" aria-hidden="true" />Waiting on: {w.ask.blocked || 'you'}</p>
               {st === 'sent' ? <p className="wk-ask-sent" role="status"><CheckCircle weight="fill" aria-hidden="true" />Sent. I read it within a few minutes and will not ask again.</p> : (
                 <div className="wk-ask-form">
@@ -270,7 +276,7 @@ function Asks({ mind }) {
           <h3 className="wk-sub-title">Answered <span>I will not ask these again</span></h3>
           <ul className="wk-wants">
             {g.closed.map((w) => (
-              <li key={w.id} className="done"><span className="wk-tag">{w.ask.did ? 'You did it' : 'Answered'}</span><div><p>{w.text}</p>{w.ask.answer && <small>{w.ask.answer}</small>}</div></li>
+              <li key={w.id} className="done"><span className="wk-tag">{w.ask.did ? 'You did it' : 'Answered'}</span><div><p>{w.text}</p>{w.why && <small>Why I wanted it: {w.why}</small>}{w.ask.answer && <small>{w.ask.answer}</small>}</div></li>
             ))}
           </ul>
         </section>
@@ -303,6 +309,7 @@ function Mind({ mind, sleep }) {
         <div>
           <h2>I feel <strong>{mind.mood.word}</strong></h2>
           <p>{MOOD_LINE[mind.mood.word] || ''}</p>
+          {mind.moodWhy && <p className="wk-why-line"><b>Why:</b> {mind.moodWhy}</p>}
           <p className="wk-quiet">Worked out by code from my needs and what went well or badly lately. A setback weighs more than a win and fades slower.</p>
         </div>
       </section>
@@ -315,6 +322,7 @@ function Mind({ mind, sleep }) {
               <span>{n.name}</span>
               <span className="wk-bar-track" role="img" aria-label={`${n.name} ${n.level} of 100`}><span className="wk-bar-fill" style={{ width: `${n.level}%` }} /></span>
               <span className="wk-pct">{n.level}</span>
+              {n.why && <p className="wk-why-line">{n.why}</p>}
             </li>
           ))}
         </ul>
@@ -350,7 +358,7 @@ function Mind({ mind, sleep }) {
           <>
             <h3 className="wk-sub-title">Got it <span>fulfilled wants</span></h3>
             <ul className="wk-wants">
-              {groups.got.map((w) => <li key={w.id} className="done"><span className="wk-tag">Got it</span><div><p>{w.text}</p><small>{w.closed ? new Date(w.closed * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}{w.note ? `. ${w.note}` : ''}</small></div></li>)}
+              {groups.got.map((w) => <li key={w.id} className="done"><span className="wk-tag">Got it</span><div><p>{w.text}</p>{w.why && <small>Why I wanted it: {w.why}</small>}<small>{w.closed ? new Date(w.closed * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}{w.note ? `. ${w.note}` : ''}</small></div></li>)}
             </ul>
           </>
         )}
@@ -555,6 +563,7 @@ function StudyList({ items, setOpen }) {
           <button type="button" className="wk-study-card" onClick={() => setOpen(x.slug)}>
             <span className="wk-study-top"><b>{x.name}</b><CaretRight weight="bold" aria-hidden="true" /></span>
             <Level x={x} />
+            {x.why && <span className="wk-study-known"><b>Why I care:</b> {x.why}</span>}
             {x.known && <span className="wk-study-known">{x.known}</span>}
             <span className="wk-meta">{x.topics ? `${x.topics.length} topics · ` : ''}{x.entries.length} notebook {x.entries.length === 1 ? 'entry' : 'entries'}{x.updated ? ` · last studied ${dayName(x.updated)}` : ''}</span>
           </button>

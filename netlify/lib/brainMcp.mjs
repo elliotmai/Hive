@@ -334,7 +334,7 @@ export const TOOLS = [
             properties: {
               subject: { type: 'string', pattern: '^[a-z0-9][a-z0-9_.:/-]{0,199}$', description: 'Stable dotted name for what it is about, so a correction replaces it.' },
               title: { type: 'string', maxLength: 200 },
-              body: { type: 'string', maxLength: 20000 },
+              body: { type: 'string', maxLength: 100000 },
               source_url: { type: 'string', maxLength: 1000, description: 'Where it comes from, if anywhere. A sourced fact beats an unsourced claim.' },
             },
             required: ['title', 'body'],
@@ -465,7 +465,7 @@ export const TOOLS = [
       properties: {
         key: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$', description: 'A short stable name for the idea, lowercase words with dashes, like tv-night-mode.' },
         title: { type: 'string', maxLength: 120, description: 'What it is, in a few words. Needed for a new idea.' },
-        pitch: { type: 'string', maxLength: 400, description: 'One plain line: what it would do and why it is worth it.' },
+        pitch: { type: 'string', maxLength: 4000, description: 'One plain line: what it would do and why it is worth it.' },
         status: { type: 'string', enum: ['brainstorming', 'prototyping', 'parked', 'shipped'], description: 'Where it stands. A new idea starts as brainstorming.' },
         link: { type: 'string', maxLength: 400, description: 'An https address for the thread, artifact or PR about it. Empty text clears it.' },
         by: { type: 'string', maxLength: 80, description: 'Which thread or chat is working on it, as a short name.' },
@@ -605,7 +605,7 @@ export function reportFrom(a) {
   // thread's session in Hive.
   if (Array.isArray(a.knowledge) && a.knowledge.length) {
     p.knowledge = a.knowledge.slice(0, 20).filter((k) => k && typeof k === 'object').map((k) => ({
-      subject: str(k.subject, 200), title: str(k.title, 200), body: str(k.body, 20000), source_url: str(k.source_url, 1000),
+      subject: str(k.subject, 200), title: str(k.title, 200), body: str(k.body, 100000), source_url: str(k.source_url, 1000),
     }));
   }
   return p;
@@ -622,7 +622,7 @@ async function rpc(call, fn, args) {
 
 function factLine(f) {
   const flags = [f.status !== 'current' ? f.status : null, f.stale ? 'stale' : null].filter(Boolean).join(', ');
-  return `- ${f.title}${flags ? ` [${flags}]` : ''}${f.subject ? ` (${f.subject})` : ''}${f.about ? `, from ${f.about}` : ''}, verified ${when(f.verified_at)}\n  id ${f.id}\n  ${String(f.body).replace(/\s+/g, ' ')}${f.body?.length >= 600 ? '…' : ''}`;
+  return `- ${f.title}${flags ? ` [${flags}]` : ''}${f.subject ? ` (${f.subject})` : ''}${f.about ? `, from ${f.about}` : ''}, verified ${when(f.verified_at)}\n  id ${f.id}\n  ${String(f.body).replace(/\s+/g, ' ')}${f.body?.length >= 2000 ? ' … (cut here; read this id for the whole fact)' : ''}`;
 }
 
 export async function callTool(name, a, { call, h, headline = withHeadline }) {
@@ -884,7 +884,7 @@ export function workshopFrom(a) {
   if (!/^[a-z0-9][a-z0-9._-]{0,79}$/.test(key)) return { error: 'workshop_post needs a short key: lowercase words with dashes, like tv-night-mode.' };
   const p = { key };
   if (str(a.title, 120)) p.title = str(a.title, 120);
-  if (typeof a.pitch === 'string') p.pitch = a.pitch.trim().slice(0, 400);
+  if (typeof a.pitch === 'string') p.pitch = a.pitch.trim().slice(0, 4000);
   if (a.status !== undefined) {
     if (!['brainstorming', 'prototyping', 'parked', 'shipped'].includes(a.status)) return { error: 'status must be brainstorming, prototyping, parked or shipped.' };
     p.status = a.status;
