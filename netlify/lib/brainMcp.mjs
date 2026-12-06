@@ -507,7 +507,7 @@ export const TOOLS = [
   {
     name: 'workshop_log',
     title: "Log to Claude's activity",
-    description: "Add entries to Claude's activity log, the permanent record the Workshop's Activity page shows (what Claude thought, did, studied or wrote). Only for Claude's own Workshop life, never for the household's work or a person's private data. Each entry has a kind (thought, action, study, journal, note or system) and plain first-person text; sending the same dedupe id twice changes nothing.",
+    description: "Add entries to Claude's activity log, the permanent record the Workshop's Activity page shows (what Claude thought, did, studied or wrote). Only for Claude's own Workshop life, never for the household's work or a person's private data. Each entry has a kind (thought, action, study, journal, note, system, decision, sleep, want, look, script or ask) and plain first-person text; sending the same dedupe id twice changes nothing.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -516,7 +516,7 @@ export const TOOLS = [
           items: {
             type: 'object',
             properties: {
-              kind: { type: 'string', enum: ['thought', 'action', 'study', 'journal', 'note', 'system'] },
+              kind: { type: 'string', enum: ['thought', 'action', 'study', 'journal', 'note', 'system', 'decision', 'sleep', 'want', 'look', 'script', 'ask'] },
               text: { type: 'string', maxLength: 4000 },
               at: { type: 'string', description: 'When it happened, ISO 8601. Defaults to now.' },
               cost: { type: 'number', minimum: 0, description: 'Dollars this stretch of work cost, if known.' },
@@ -530,6 +530,20 @@ export const TOOLS = [
       required: ['entries'],
     },
     annotations: { title: "Log to Claude's activity", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'wren_replies',
+    title: "What the household answered Wren",
+    description: "Replies the household left on Wren's Asks page since a time (oldest first): each has the ask id (ref), the text, and whether they did the thing. Read-only.",
+    inputSchema: { type: 'object', properties: { since: { type: 'string', description: 'ISO 8601 time; only replies after it. Default: all.' } } },
+    annotations: { title: 'Replies to Wren', readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'wren_alert',
+    title: "Phone alert for one of Wren's asks",
+    description: "Send the household owners one phone alert about an ask of Wren's that is very strong (80 percent or more); it opens Wren's Asks page. The daemon allows one a day. Never include secrets.",
+    inputSchema: { type: 'object', properties: { title: { type: 'string', maxLength: 120 }, body: { type: 'string', maxLength: 600 } }, required: ['body'] },
+    annotations: { title: 'Alert about an ask', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   ...ACTION_TOOLS,
 ];
@@ -697,6 +711,15 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
     }
     return text(`Recorded the decision "${r.title}" (${r.subject}). chat_id: ${r.p.node.key}`);
   }
+  if (name === 'wren_replies') {
+    const since = a.since && !Number.isNaN(Date.parse(a.since)) ? new Date(a.since).toISOString() : '1970-01-01T00:00:00Z';
+    const rows = (await rpc(call, 'key_workshop_replies', { key_hash: h, since })) || [];
+    return text(JSON.stringify(rows));
+  }
+  if (name === 'wren_alert') {
+    const ok = await notifyWrenAsk({ title: a.title, body: a.body });
+    return ok ? text('Alert sent. It opens the Asks page.') : text('The alert could not be sent.', true);
+  }
   if (name === 'workshop_list') {
     try {
       const rows = (await rpc(call, 'key_workshop', { key_hash: h, max_rows: Number.isInteger(a.limit) ? a.limit : 40 })) || [];
@@ -835,6 +858,26 @@ export async function notifyWrenPush({ repo, branch, message, short, url }, { re
   }
 }
 
+/** The phone alert for one strong Wren ask (80 percent or more): to each household owner, opening the Asks page. Best effort. */
+export async function notifyWrenAsk({ title, body }, { read = adminRead, send = notify, origin = process.env.URL || 'https://hive.flyingdoublemranch.com' } = {}) {
+  const message = String(body || '').trim().slice(0, 600);
+  if (!message) return false;
+  try {
+    const owners = await read('household_members?select=user_id&role=eq.owner', 'core');
+    await Promise.all([...new Set(owners.map((o) => o.user_id))].map((id) => send({ user: id }, {
+      title: String(title || 'Wren would like something').trim().slice(0, 120),
+      message,
+      click: `${String(origin).replace(/\/$/, '')}/?wren=asks#workshop`,
+      tags: ['bird'],
+      app: 'brain',
+    })));
+    return true;
+  } catch (e) {
+    console.warn('[brain] wren ask alert failed:', e.message);
+    return false;
+  }
+}
+
 /** The idea a `workshop_post` call posts, for brain.key_workshop_post. Only what was given is sent, so the rest stays. */
 export function workshopFrom(a) {
   const key = String(a.key || '').trim().toLowerCase();
@@ -856,7 +899,7 @@ export function workshopFrom(a) {
 }
 
 const BUILDER = 'Wren (Workshop)';
-const LOG_KINDS = ['thought', 'action', 'study', 'journal', 'note', 'system'];
+const LOG_KINDS = ['thought', 'action', 'study', 'journal', 'note', 'system', 'decision', 'sleep', 'want', 'look', 'script', 'ask'];
 /** The entries a `workshop_log` call adds, for brain.key_workshop_log. */
 export function logFrom(a) {
   const list = Array.isArray(a?.entries) ? a.entries : [];

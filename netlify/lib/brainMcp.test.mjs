@@ -167,7 +167,7 @@ test('MCP: initialize, list tools, report, search, read, activity', async () => 
   assert.equal((await mcp(b, access_token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
 
   const list = await (await mcp(b, access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['report', 'search', 'read', 'activity', 'needs_you', 'inbox', 'message', 'decide', 'answered', 'workshop_list', 'workshop_post', 'build_request', 'wren_commit', 'workshop_log',
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['report', 'search', 'read', 'activity', 'needs_you', 'inbox', 'message', 'decide', 'answered', 'workshop_list', 'workshop_post', 'build_request', 'wren_commit', 'workshop_log', 'wren_replies', 'wren_alert',
     'wander_trips', 'wander_trip', 'wander_trip_summary', 'wander_change', 'wander_add_travel', 'wander_add_stay', 'wander_add_event', 'wander_create_trip', 'wander_add_idea',
     'kitchen_read_recipe_page', 'kitchen_add_recipe', 'kitchen_add_shopping', 'kitchen_find_recipes',
     'kitchen_meal_plan', 'kitchen_plan_meal', 'kitchen_change_meal', 'kitchen_pantry', 'kitchen_add_inventory', 'kitchen_shopping_list', 'kitchen_tick_shopping',
@@ -328,4 +328,21 @@ test('wren layout: paths and commit messages follow the repo rules', async () =>
   for (const bad of ['notes.md', 'stuff/a.md', 'notes/first-save.md', 'notes/Cicadas/a.md', 'notes/a/b_c.md', 'notes/a/b.exe', 'journal/today.md', 'scripts/x/y.py', 'projects/a.md', 'notes/a/.hidden.md', 'OTHER.md']) assert.notEqual(p(bad), '', bad);
   assert.equal(m('Add note on cicada prime cycles'), '');
   for (const bad of ['Update', 'Test the push alert', 'add lowercase note here', 'Add a note\nwith body', 'Add', 'A'.repeat(73), 'WIP']) assert.notEqual(m(bad), '', bad);
+});
+
+test('workshop_log accepts Wren’s richer kinds and asks', async () => {
+  const { logFrom } = await import('./brainMcp.mjs');
+  for (const kind of ['decision', 'sleep', 'want', 'look', 'script', 'ask']) assert.equal(logFrom({ entries: [{ kind, text: 'x' }] }).entries[0].kind, kind, kind);
+  assert.match(logFrom({ entries: [{ kind: 'reply', text: 'x' }] }).error, /kind/);   // replies only come from the Asks page
+});
+
+test('notifyWrenAsk alerts each owner and opens the Asks page; empty or failing never throws', async () => {
+  const { notifyWrenAsk } = await import('./brainMcp.mjs');
+  const sent = [];
+  const ok = await notifyWrenAsk({ title: 'Wren really wants something (91%)', body: 'Could you plug the probe in?' },
+    { read: async () => [{ user_id: 'u1' }, { user_id: 'u1' }, { user_id: 'u2' }], send: async (to, n) => { sent.push([to, n]); }, origin: 'https://hive.example.com/' });
+  assert.equal(ok, true); assert.equal(sent.length, 2);
+  assert.equal(sent[0][1].click, 'https://hive.example.com/?wren=asks#workshop'); assert.match(sent[0][1].message, /plug the probe in/);
+  assert.equal(await notifyWrenAsk({ body: '  ' }, { read: async () => [], send: async () => {} }), false);
+  assert.equal(await notifyWrenAsk({ body: 'x' }, { read: async () => { throw new Error('x'); } }), false);
 });

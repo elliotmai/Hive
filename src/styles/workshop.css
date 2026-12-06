@@ -239,3 +239,29 @@
 .wk-memory li[data-kind="setback"] .wk-tag { background: var(--idea); color: #fff; }
 .wk-mood > div:last-child { flex: 1; min-width: 14rem; }
 .wk-mind-last { margin-top: var(--s3) !important; }
+
+/* ---- wants as bars, and the Asks page --------------------------------------------------------------------------- */
+.wk-wants li.wk-want, .wk-ask { display: grid; gap: var(--s2); align-items: stretch; }
+.wk-want-head { display: flex; gap: var(--s2); align-items: flex-start; }
+.wk-want-head p { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.wk-want-bar { display: grid; grid-template-columns: 1fr 4ch 60px; gap: var(--s3); align-items: center; }
+.wk-want-bar .wk-pct { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.wk-want[data-top] .wk-bar-fill { background: var(--wk); }
+.wk-trail { width: 60px; height: 16px; color: var(--wk); }
+.wk-want small { overflow-wrap: anywhere; }
+.wk-conflicts { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: var(--s1); font-size: var(--t-sm); color: var(--muted); }
+.wk-badge { display: inline-grid; place-items: center; min-width: 1.4em; height: 1.4em; margin-left: var(--s1); padding: 0 .35em; border-radius: 1em; background: var(--wk); color: var(--wk-zone); font-size: .8em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wk-asks-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.wk-ask { padding: var(--s3); border: 1px solid var(--line, rgba(0,0,0,.12)); border-radius: 12px; background: var(--card, transparent); }
+.wk-ask[data-hot] { border-color: var(--wk); box-shadow: 0 0 0 1px var(--wk); }
+.wk-ask-line { margin: 0; max-width: 65ch; }
+.wk-ask-wait { display: flex; align-items: center; gap: var(--s1); margin: 0; font-size: var(--t-sm); color: var(--muted); }
+.wk-ask-form { display: grid; gap: var(--s2); }
+.wk-ask-form label { font-size: var(--t-sm); font-weight: 600; }
+.wk-ask-form textarea { box-sizing: border-box; width: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--line, rgba(0,0,0,.2)); border-radius: 8px; background: transparent; color: inherit; font: inherit; resize: vertical; }
+.wk-ask-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.wk-ask-btn { min-height: 44px; padding: 0 var(--s4); border-radius: 8px; border: 1px solid var(--wk); background: transparent; color: var(--wk); font: inherit; font-weight: 700; cursor: pointer; }
+.wk-ask-btn.done { background: var(--wk); color: var(--wk-zone); }
+.wk-ask-btn:disabled { opacity: .5; cursor: default; }
+.wk-ask-btn:active:not(:disabled) { transform: scale(.97); }
+.wk-ask-sent { display: flex; align-items: center; gap: var(--s2); margin: 0; color: var(--done); font-weight: 600; }

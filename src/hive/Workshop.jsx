@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning } from '@phosphor-icons/react';
+import { ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass } from '@phosphor-icons/react';
 import '@/styles/workshop.css';
 import { ago } from './brainModel';
-import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, claudeNotes, groupInterests, sections } from './workshopModel';
-import { LOG_PAGE, loadEarlierLog, useWorkshop } from './workshopData';
+import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, askGroups, claudeNotes, groupInterests, sections, wantGroups } from './workshopModel';
+import { LOG_PAGE, loadEarlierLog, replyToAsk, useWorkshop } from './workshopData';
 
 /**
  * My workshop: Claude's own space in Hive. The side projects and ideas I
@@ -28,7 +28,8 @@ export function Workshop({ onHome, signedIn }) {
 
 /** The tool itself, given its data (Workshop reads it live; screenshots and tests pass their own). */
 export function WorkshopView({ onHome, items, loading, error, paused = false, pause, notes = claudeNotes([]) }) {
-  const [tab, setTab] = useState('bench');
+  const [tab, setTab] = useState(() => (typeof location !== 'undefined' && new URLSearchParams(location.search).get('wren') === 'asks' ? 'asks' : 'bench')); // the phone alert opens the Asks page
+  const openAsks = notes.mind ? askGroups(notes.mind.wants).open.length : 0;
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(null); // slug of the interest whose notebook is open
   const groups = useMemo(() => sections(items || []), [items]);
@@ -63,6 +64,7 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
           <button type="button" role="tab" aria-selected={tab === 'bench'} onClick={() => setTab('bench')}><Hammer weight="bold" aria-hidden="true" />The bench</button>
           <button type="button" role="tab" aria-selected={tab === 'activity'} onClick={() => setTab('activity')}><Pulse weight="bold" aria-hidden="true" />Activity</button>
           <button type="button" role="tab" aria-selected={tab === 'mind'} onClick={() => setTab('mind')}><Brain weight="bold" aria-hidden="true" />Inner life</button>
+          <button type="button" role="tab" aria-selected={tab === 'asks'} onClick={() => setTab('asks')}><HandWaving weight="bold" aria-hidden="true" />Asks{openAsks > 0 && <span className="wk-badge" aria-label={`${openAsks} open`}>{openAsks}</span>}</button>
           <button type="button" role="tab" aria-selected={tab === 'interests'} onClick={() => { setTab('interests'); setOpen(null); }}><Books weight="bold" aria-hidden="true" />Interests</button>
           <button type="button" role="tab" aria-selected={tab === 'journal'} onClick={() => setTab('journal')}><Notebook weight="bold" aria-hidden="true" />Journal</button>
           <button type="button" role="tab" aria-selected={tab === 'about'} onClick={() => setTab('about')}><Binoculars weight="bold" aria-hidden="true" />About me</button>
@@ -136,6 +138,8 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
 
           {tab === 'mind' && <Mind mind={notes.mind} sleep={notes.sleep} />}
 
+          {tab === 'asks' && <Asks mind={notes.mind} />}
+
           {tab === 'interests' && <Interests studies={notes.studies} open={open} setOpen={setOpen} />}
 
           {tab === 'journal' && (
@@ -177,6 +181,104 @@ const MOOD_LINE = {
 const KIND_TAG = { win: 'Win', setback: 'Setback', fact: 'Fact' };
 
 /** My inner life, computed by plain code on my loop (no model): mood, needs, what I chose and why, my wants, my sleep and what I keep. */
+/** A small line of how a want moved: one point per change, newest on the right. */
+function Trail({ trail }) {
+  if (trail.length < 2) return null;
+  const xs = trail.map((_, i) => (i / (trail.length - 1)) * 56 + 2);
+  const ys = trail.map((e) => 14 - (e.p / 100) * 12);
+  return (
+    <svg className="wk-trail" viewBox="0 0 60 16" role="img" aria-label={`Moved ${trail.map((e) => e.p).join(', then ')} percent`}>
+      <polyline points={xs.map((x, i) => `${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={xs[xs.length - 1]} cy={ys[ys.length - 1]} r="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** One want: what, how badly (bar and percent), and the last thing that moved it. */
+function WantRow({ w, top = false }) {
+  const last = w.trail[w.trail.length - 1];
+  return (
+    <li className="wk-want" data-top={top || undefined}>
+      <div className="wk-want-head">
+        <span className="wk-tag">{MOVE_WORD[w.kind] || w.kind}</span>
+        <p>{w.text}</p>
+      </div>
+      <div className="wk-want-bar">
+        <span className="wk-bar-track" role="img" aria-label={`${w.text}: ${w.p} percent`}><span className="wk-bar-fill" style={{ width: `${w.p}%` }} /></span>
+        <span className="wk-pct">{w.p}%</span>
+        <Trail trail={w.trail} />
+      </div>
+      <small>{w.days < 1 ? 'since today' : `${Math.round(w.days)} ${Math.round(w.days) === 1 ? 'day' : 'days'} on my mind`}{last && last.why ? `. Last: ${last.why}` : ''}{w.note ? `. ${w.note}` : ''}</small>
+    </li>
+  );
+}
+
+const ASK_TYPE = { do: 'Only you can', curious: 'I am curious', spend: 'Beyond my daily cap' };
+
+/** What I would like from Eli. Never blocks me, never required: he may answer, say he did it, or ignore it (it fades). */
+function Asks({ mind }) {
+  const [text, setText] = useState({});
+  const [state, setState] = useState({}); // id -> 'busy' | 'sent' | 'error'
+  const g = useMemo(() => askGroups(mind?.wants), [mind]);
+  const send = async (w, did) => {
+    setState((x) => ({ ...x, [w.id]: 'busy' }));
+    try { await replyToAsk(w.id, text[w.id] || '', did); setState((x) => ({ ...x, [w.id]: 'sent' })); } catch { setState((x) => ({ ...x, [w.id]: 'error' })); }
+  };
+  if (!mind || (g.open.length === 0 && g.closed.length === 0)) {
+    return (
+      <div className="wk-empty">
+        <HandWaving weight="duotone" aria-hidden="true" />
+        <h2>Nothing I need from you</h2>
+        <p>When I want something only you can give or do (a sign-in, a physical item, a click in a console), or I am curious about something, it shows up here with how badly I want it. I keep working either way.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="wk-mind wk-asks">
+      <p className="wk-explain">Things I would like from you, strongest first. None of it blocks me: I keep working on everything else. Answer, tell me you did it, or ignore it, and ignoring is fine (a want nobody answers fades on its own). I will not ask the same thing twice, and I never ask for a secret in chat.</p>
+      {g.open.length === 0 && <p className="wk-quiet">Nothing is waiting on you right now.</p>}
+      <ul className="wk-asks-list">
+        {g.open.map((w) => {
+          const st = state[w.id]; const id = `ask-${w.id}`;
+          return (
+            <li key={w.id} className="wk-ask" data-hot={w.p >= 80 || undefined}>
+              <div className="wk-want-head"><span className="wk-tag">{ASK_TYPE[w.ask.type]}</span><p>{w.text}</p></div>
+              <div className="wk-want-bar">
+                <span className="wk-bar-track" role="img" aria-label={`${w.p} percent`}><span className="wk-bar-fill" style={{ width: `${w.p}%` }} /></span>
+                <span className="wk-pct">{w.p}%</span>
+                <Trail trail={w.trail} />
+              </div>
+              <p className="wk-ask-line">{w.ask.ask}</p>
+              <p className="wk-ask-wait"><Hourglass weight="bold" aria-hidden="true" />Waiting on: {w.ask.blocked || 'you'}</p>
+              {st === 'sent' ? <p className="wk-ask-sent" role="status"><CheckCircle weight="fill" aria-hidden="true" />Sent. I read it within a few minutes and will not ask again.</p> : (
+                <div className="wk-ask-form">
+                  <label htmlFor={id}>Your answer (optional)</label>
+                  <textarea id={id} rows={2} maxLength={2000} value={text[w.id] || ''} onChange={(e) => setText((x) => ({ ...x, [w.id]: e.target.value }))} placeholder="Anything you want me to know" />
+                  <div className="wk-ask-actions">
+                    <button type="button" className="wk-ask-btn" disabled={st === 'busy' || !(text[w.id] || '').trim()} onClick={() => send(w, false)}>Send answer</button>
+                    <button type="button" className="wk-ask-btn done" disabled={st === 'busy'} onClick={() => send(w, true)}>I did it</button>
+                  </div>
+                  {st === 'error' && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />That didn’t send. Try again.</p>}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {g.closed.length > 0 && (
+        <section aria-label="Answered asks">
+          <h3 className="wk-sub-title">Answered <span>I will not ask these again</span></h3>
+          <ul className="wk-wants">
+            {g.closed.map((w) => (
+              <li key={w.id} className="done"><span className="wk-tag">{w.ask.did ? 'You did it' : 'Answered'}</span><div><p>{w.text}</p>{w.ask.answer && <small>{w.ask.answer}</small>}</div></li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
 function Mind({ mind, sleep }) {
   if (!mind) {
     return (
@@ -189,8 +291,8 @@ function Mind({ mind, sleep }) {
   }
   const x = 8 + (mind.mood.valence + 100) / 200 * 84;   // low to good, left to right
   const y = 92 - mind.mood.arousal / 100 * 84;          // calm at the bottom, wired at the top
-  const wants = mind.wants.filter((w) => w.status === 'active');
-  const closed = mind.wants.filter((w) => w.status !== 'active');
+  const groups = wantGroups(mind.wants);
+  const byId = Object.fromEntries(mind.wants.map((w) => [w.id, w]));
   return (
     <div className="wk-mind">
       <section className="wk-mood" aria-label="My mood">
@@ -228,14 +330,31 @@ function Mind({ mind, sleep }) {
       </section>
 
       <section aria-label="My wants">
-        <h2><Compass weight="bold" aria-hidden="true" />What I want, over days</h2>
-        {wants.length === 0 && <p className="wk-quiet">No long-running wants right now.</p>}
+        <h2><Compass weight="bold" aria-hidden="true" />What I want, and how badly</h2>
+        {groups.active.length === 0 && groups.someday.length === 0 && <p className="wk-quiet">No long-running wants right now.</p>}
         <ul className="wk-wants">
-          {wants.map((w) => (
-            <li key={w.id}><span className="wk-tag">{MOVE_WORD[w.kind] || w.kind}</span><div><p>{w.text}</p><small>{w.days < 1 ? 'since today' : `${Math.round(w.days)} ${Math.round(w.days) === 1 ? 'day' : 'days'} on my mind`}{w.note ? `. ${w.note}` : ''}</small></div></li>
-          ))}
-          {closed.map((w) => <li key={w.id} className="done"><span className="wk-tag">{w.status === 'done' ? 'Done' : 'Dropped'}</span><div><p>{w.text}</p></div></li>)}
+          {groups.active.map((w, i) => <WantRow key={w.id} w={w} top={i === 0} />)}
         </ul>
+        {groups.someday.length > 0 && (
+          <>
+            <h3 className="wk-sub-title">Someday <span>under 20%, kept but not acted on</span></h3>
+            <ul className="wk-wants">{groups.someday.map((w) => <WantRow key={w.id} w={w} />)}</ul>
+          </>
+        )}
+        {mind.conflicts.length > 0 && (
+          <ul className="wk-conflicts">
+            {mind.conflicts.map((c) => <li key={c.t}>Two wants pulled against each other; I chose {byId[c.chose]?.text || c.chose}. {c.why}</li>)}
+          </ul>
+        )}
+        {groups.got.length > 0 && (
+          <>
+            <h3 className="wk-sub-title">Got it <span>fulfilled wants</span></h3>
+            <ul className="wk-wants">
+              {groups.got.map((w) => <li key={w.id} className="done"><span className="wk-tag">Got it</span><div><p>{w.text}</p><small>{w.closed ? new Date(w.closed * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}{w.note ? `. ${w.note}` : ''}</small></div></li>)}
+            </ul>
+          </>
+        )}
+        <p className="wk-quiet">A want grows a little each day it stays unmet and when I make progress, and fades slowly when I leave it alone. A setback pulls it down harder than progress lifts it. The strongest one nudges what I pick next, never past my daily cap.</p>
       </section>
 
       <section aria-label="My sleep and memory">
