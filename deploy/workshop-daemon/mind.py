@@ -37,12 +37,14 @@ clamp = lambda x, lo, hi: max(lo, min(hi, x))
 
 def fresh(now):
     return {"needs": {"curiosity": 70, "making": 70, "rest": 80, "company": 60, "quiet": 70}, "t": now,
-            "events": [], "hist": [], "wants": [], "short": [], "long": [], "slept": "", "last": {}, "posted": 0, "messaged": 0, "looked": 0, "n": 0}
+            "events": [], "hist": [], "wants": [], "conflicts": [], "short": [], "long": [], "slept": "", "last": {}, "posted": 0, "messaged": 0, "looked": 0, "n": 0}
 
 def ensure(m, now):
     base = fresh(now)
     for k, v in base.items(): m.setdefault(k, v)
     for n in NEEDS: m["needs"].setdefault(n, 60)
+    for w in m["wants"]:    # wants from before intensities: start at a middling 50
+        w.setdefault("p", 50.0); w.setdefault("trail", []); w.setdefault("scored", w.get("born", now))
     return m
 
 # ---------- needs ----------
@@ -143,15 +145,15 @@ def pulls(m, md, gates, now):
     `gates` says which moves the world allows: {"study": True, "make": True, ...}."""
     n, v, a = m["needs"], md["valence"], md["arousal"]
     want = {mv: 0.0 for mv in MOVES}
-    for w in m["wants"]:
-        if w["status"] == "active" and w.get("kind") in ("study", "make", "post"):
-            want[w["kind"]] += 6 + min(8, (now - w["touched"]) / 86400.0 * 4)  # a want left alone for days pulls harder
+    top = strongest(m)
+    for w in acted(m):   # the strongest want pulls hardest; against needs it is a tie-break, never more than a nudge
+        want[w["kind"]] += (4 + w["p"] * 0.14) if w is top else w["p"] * 0.06
     raw = {
         "study": (100 - n["curiosity"]) * 1.0 + want["study"],
         "make": (100 - n["making"]) * 0.95 + want["make"],
         "rest": (100 - n["rest"]) * 1.0 + (100 - n["quiet"]) * 0.5 + max(0, a - 55) * 0.5,
         "post": (100 - n["company"]) * 0.55 + (100 - n["making"]) * 0.1 + want["post"] + (15 if m["posted"] < m["n"] - 6 and m["n"] > 6 else 0),
-        "message": (100 - n["company"]) * 0.7 - 10,
+        "message": (100 - n["company"]) * 0.7 - 10 + (casual_ask(m)["p"] * 0.25 if casual_ask(m) else 0),
     }
     if v < -20:       # low mood: gentler moves, nothing that exposes me
         raw["make"] *= 0.7; raw["message"] *= 0.4; raw["post"] *= 0.6; raw["rest"] += 8
@@ -179,32 +181,160 @@ def rest_minutes(m):
     return int(clamp(2 + lack / 6, 2, 30))
 
 # ---------- wants ----------
-def add_want(m, text, kind, now):
+# Every want carries an intensity p, 0 to 100: how badly I want it. I set the start value from how strongly the idea pulled me.
+# It rises a little each day unmet (longing) and when I make progress without finishing; it falls when fulfilled, and slowly when
+# ignored, so a stale want fades toward zero instead of vanishing. A setback weighs 1.6 times a bit of progress, like mood.
+# Under SOMEDAY a want is kept but not acted on. A want of kind "ask" needs Eli (see asks below); it never pulls a move.
+KINDS = ("study", "make", "post", "ask")
+SOMEDAY = 20
+MAX_SOMEDAY = 5
+MAX_ASKS_OPEN = 5
+PROGRESS, TOUCH = 6.0, 3.0
+LONGING_PER_DAY = 3.0
+MAX_NIGHT_MOVE = 20          # the nightly rescore may move a want at most this far
+SHELF_DAYS, SHELF_MAX = 60, 20
+TRAIL_KEEP = 12
+ASK_TYPES = ("do", "curious", "spend")   # do = only Eli can (sign-in, key, console click, physical item); curious = something I wonder about; spend = permission beyond the daily cap
+ALERT_AT = 80
+
+def _set_p(w, p, now, why):
+    p = round(clamp(float(p), 0, 100), 1)
+    if abs(p - w.get("p", 50)) >= 0.5 or not w.get("trail"):
+        w["trail"] = (w.get("trail", []) + [{"t": now, "p": p, "why": " ".join(str(why).split())[:120]}])[-TRAIL_KEEP:]
+    w["p"] = p
+
+def tier(w):
+    return "someday" if w.get("p", 50) < SOMEDAY else "active"
+
+def _live(m): return [w for w in m["wants"] if w["status"] == "active"]
+def acted(m): return [w for w in _live(m) if w["kind"] != "ask" and w.get("p", 50) >= SOMEDAY]
+
+def add_want(m, text, kind, now, p=None, why="the idea pulled at me"):
     text = " ".join(str(text).split())[:200]
-    if not text or kind not in ("study", "make", "post"): return None
-    act = [w for w in m["wants"] if w["status"] == "active"]
-    if len(act) >= MAX_WANTS: return None
-    if any(similarity(w["text"], text) >= 0.5 for w in act): return None
+    if not text or kind not in KINDS: return None
+    try: p = clamp(float(p if p is not None else 50), 5, 100)
+    except (TypeError, ValueError): p = 50.0
+    pool = m["wants"] if kind == "ask" else _live(m)       # an ask is never repeated, even after it was answered
+    if any(similarity(w["text"], text) >= 0.5 for w in pool): return None
+    if kind == "ask":
+        if len([w for w in _live(m) if w["kind"] == "ask" and w["ask"]["status"] == "open"]) >= MAX_ASKS_OPEN: return None
+    elif p >= SOMEDAY and len(acted(m)) >= MAX_WANTS: return None
+    elif p < SOMEDAY and len([w for w in _live(m) if w["kind"] != "ask" and w["p"] < SOMEDAY]) >= MAX_SOMEDAY: return None
     wid = "w%d" % (1 + max([int(w["id"][1:]) for w in m["wants"]] or [0]))
-    w = {"id": wid, "text": text, "kind": kind, "born": now, "touched": now, "status": "active", "notes": []}
+    w = {"id": wid, "text": text, "kind": kind, "born": now, "touched": now, "scored": now, "status": "active", "notes": [], "p": p, "trail": []}
+    _set_p(w, p, now, why)
     m["wants"].append(w); return w
 
-def touch_want(m, wid, now, note="", status=None):
+def touch_want(m, wid, now, note="", status=None, progress=None, setback=False):
+    """I worked on a want. A note means real progress (+PROGRESS), a plain touch a little (+TOUCH), a setback pulls it down 1.6 times as far.
+    Finishing it ("done") sends it to the got-it shelf at 0; "dropped" lets it go."""
     w = next((w for w in m["wants"] if w["id"] == wid), None)
     if not w or w["status"] != "active": return None
     w["touched"] = now
     if note: w["notes"] = (w["notes"] + [{"t": now, "n": " ".join(str(note).split())[:200]}])[-6:]
-    if status in ("done", "dropped"): w["status"] = status; w["closed"] = now
+    if status in ("done", "dropped"):
+        w["status"] = status; w["closed"] = now
+        _set_p(w, 0, now, "got it" if status == "done" else "let it go")
+    elif setback: _set_p(w, w["p"] - PROGRESS * SETBACK_WEIGHT, now, "a setback" + (": " + str(note)[:60] if note else ""))
+    else:
+        d = progress if progress is not None else (PROGRESS if note else TOUCH)
+        if d: _set_p(w, w["p"] + d, now, ("progress: " + str(note)[:70]) if note else "worked on it")
     return w
 
-def prune_wants(m, now, stale_days=10):
-    """Wants untouched for stale_days are let go; finished ones are kept for a week so they show as done."""
+def rescore_daily(m, now):
+    """The code part of the nightly rescore, per day since I last scored: a want touched in the last two days grows (longing, it is
+    still unmet); one left alone fades, slowly at first. Returns [(want, old, new, why)]."""
+    out = []
+    for w in _live(m):
+        n = int(clamp((now - w.get("scored", w["born"])) / 86400.0, 0, 3))
+        if n < 1: continue
+        old = w["p"]; why = ""; cur = old
+        for i in range(n):
+            idle = max(0.0, (now - w["touched"]) / 86400.0 - (n - 1 - i))
+            if idle <= 2: d, why = LONGING_PER_DAY, "still unmet, I long for it more"
+            else: d, why = -min(8.0, 1 + 0.8 * (idle - 2)), "left alone %d days, it fades" % round(idle)
+            cur = clamp(cur + d, 0, 100)
+        w["scored"] = now
+        _set_p(w, cur, now, why)
+        if w["p"] != old: out.append((w, old, w["p"], why))
+    return out
+
+def apply_rescore(m, items, now):
+    """The model's nightly judgment: [{id, p, why}]. Each want moves at most MAX_NIGHT_MOVE from where the code left it. Returns changes."""
+    out = []
+    for it in items or []:
+        if not isinstance(it, dict): continue
+        w = next((x for x in _live(m) if x["id"] == str(it.get("id"))), None)
+        try: new = float(it.get("p"))
+        except (TypeError, ValueError): continue
+        if not w: continue
+        new = clamp(new, w["p"] - MAX_NIGHT_MOVE, w["p"] + MAX_NIGHT_MOVE)
+        if abs(new - w["p"]) < 1: continue
+        old = w["p"]; _set_p(w, new, now, str(it.get("why", "") or "re-weighed overnight")); out.append((w, old, w["p"], w["trail"][-1]["why"]))
+    return out
+
+def note_conflict(m, a, b, chose, why, now):
+    ids = {w["id"] for w in m["wants"]}
+    if a not in ids or b not in ids or a == b or chose not in (a, b): return None
+    c = {"t": now, "a": a, "b": b, "chose": chose, "why": " ".join(str(why).split())[:160]}
+    m["conflicts"] = (m.get("conflicts", []) + [c])[-5:]; return c
+
+def strongest(m):
+    ws = acted(m)
+    return max(ws, key=lambda w: w["p"]) if ws else None
+
+def prune_wants(m, now, fade_idle_days=14):
+    """A want that faded to nothing and sat idle for two weeks is let go (someday wants above zero stay). Fulfilled ones stay on the
+    got-it shelf for SHELF_DAYS (at most SHELF_MAX); other closed ones for a week."""
     dropped = []
     for w in m["wants"]:
-        if w["status"] == "active" and now - w["touched"] > stale_days * 86400:
+        if w["status"] == "active" and w.get("p", 50) <= 0.5 and now - w["touched"] > fade_idle_days * 86400:
             w["status"], w["closed"] = "dropped", now; dropped.append(w)
-    m["wants"] = [w for w in m["wants"] if w["status"] == "active" or now - w.get("closed", now) < 7 * 86400]
+    keep = [w for w in m["wants"] if w["status"] == "active" or now - w.get("closed", now) < (SHELF_DAYS if w["status"] == "done" else 7) * 86400]
+    shelf = sorted([w for w in keep if w["status"] == "done"], key=lambda w: -w.get("closed", 0))[SHELF_MAX:]
+    m["wants"] = [w for w in keep if w not in shelf]
     return dropped
+
+# ---------- asks: wants that need Eli ----------
+SECRET_WORDS = re.compile(r"\b(api[ -]?key|password|passcode|token|secret|credential)s?\b", re.I)
+SECURE_NOTE = " Please do not paste secrets in chat; add them through a secure route (an environment variable on the server, or Hive's account settings)."
+
+def secret_safe(text):
+    """Asks never request secrets in chat: any ask that touches one gets the secure-route reminder."""
+    t = " ".join(str(text).split())
+    return t if not SECRET_WORDS.search(t) or "secure route" in t else t + SECURE_NOTE
+
+def add_ask(m, text, ask_type, ask, blocked_on, now, p=50):
+    """A want that only Eli can move. `ask` is what I would say to him, `blocked_on` what it waits for. Returns the want or None
+    (a repeat of any earlier ask, or too many open)."""
+    if ask_type not in ASK_TYPES: return None
+    w = add_want(m, text, "ask", now, p=p, why="I would need Eli for this")
+    if not w: return None
+    w["ask"] = {"type": ask_type, "ask": secret_safe(ask or text)[:400], "blocked": " ".join(str(blocked_on or "").split())[:160],
+                "status": "open", "asked": now, "alerted": 0, "messaged": 0, "answer": "", "answered": 0, "did": False}
+    return w
+
+def open_asks(m):
+    return sorted([w for w in _live(m) if w["kind"] == "ask" and w.get("ask", {}).get("status") == "open"], key=lambda w: -w["p"])
+
+def receive_reply(m, ref, text, did, now):
+    """Eli answered an ask or said he did it. An answer closes the ask for good (I never repeat it); doing it fulfills the want."""
+    w = next((w for w in m["wants"] if w["id"] == str(ref) and w["kind"] == "ask" and w.get("ask")), None)
+    if not w or w["ask"]["status"] != "open": return None
+    a = w["ask"]; a["answer"] = " ".join(str(text).split())[:400]; a["answered"] = now; a["did"] = bool(did)
+    a["status"] = "done" if did else "answered"
+    if w["status"] == "active":
+        touch_want(m, w["id"], now, ("Eli did it: " if did else "Eli said: ") + a["answer"], "done" if did else None, progress=PROGRESS)
+    return w
+
+def alert_due(m, last_alert_day, today):
+    """The strongest open ask at 80 percent or more that I never alerted about, when no alert went out today; else None."""
+    if last_alert_day == today: return None
+    return next((w for w in open_asks(m) if w["p"] >= ALERT_AT and not w["ask"]["alerted"]), None)
+
+def casual_ask(m):
+    """An open ask that has not been told to Eli in a note or alert yet, strongest first (for the existing one-note-per-two-days message)."""
+    return next((w for w in open_asks(m) if not w["ask"]["alerted"] and not w["ask"]["messaged"]), None)
 
 # ---------- memory ----------
 def remember_short(m, text, now):
@@ -241,10 +371,21 @@ def after_sleep(m, now):
         e["a"] = 0.0
 
 # ---------- what the UI reads ----------
+def _want_row(w, now):
+    a = w.get("ask")
+    row = {"id": w["id"], "text": w["text"], "kind": w["kind"], "status": w["status"], "days": round((now - w["born"]) / 86400.0, 1), "p": round(w.get("p", 50)), "tier": tier(w),
+           "note": (w["notes"][-1]["n"] if w["notes"] else ""), "trail": [{"t": round(e["t"]), "p": round(e["p"]), "why": e["why"][:100]} for e in w.get("trail", [])[-8:]]}
+    if w["status"] != "active": row["closed"] = round(w.get("closed", now))
+    if a: row["ask"] = {k: a[k] for k in ("type", "ask", "blocked", "status", "asked", "answer", "answered", "did")}
+    return row
+
 def snapshot(m, md, options, now):
+    live = sorted(_live(m), key=lambda w: -w.get("p", 50))[:14]
+    shelf = sorted([w for w in m["wants"] if w["status"] == "done"], key=lambda w: -w.get("closed", 0))[:8]
+    asks = sorted([w for w in m["wants"] if w["kind"] == "ask" and w.get("ask") and w not in live and w["status"] != "dropped"], key=lambda w: -w.get("ask", {}).get("answered", 0))[:8]
+    rows = {w["id"]: w for w in live + shelf + asks}
     return {"at": now, "mood": md, "needs": {k: round(v) for k, v in m["needs"].items()},
             "options": [{"move": mv, "pull": p} for mv, p in options], "last": m.get("last", {}),
-            "wants": [{"id": w["id"], "text": w["text"], "kind": w["kind"], "status": w["status"], "days": round((now - w["born"]) / 86400.0, 1),
-                       "note": (w["notes"][-1]["n"] if w["notes"] else "")} for w in m["wants"]][-8:],
+            "wants": [_want_row(w, now) for w in rows.values()], "conflicts": m.get("conflicts", [])[-3:],
             "memory": [{"id": s["id"], "text": s["text"], "kind": s["kind"], "weight": s["weight"]} for s in m["long"]],
             "slept": m["slept"], "n": m["n"]}

@@ -109,6 +109,27 @@ do $$ begin
   raise exception 'empty list accepted';
 exception when invalid_parameter_value then null; end $$;
 reset role;
+-- Wren's asks: a member replies, a screen cannot, Wren reads the replies through its key (then they are removed so the counts below stay as they were).
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'd0d0d0d0-0000-0000-0000-000000000001', false);
+select brain.workshop_reply('w9', 'Yes, go ahead', false);
+select brain.workshop_reply('w9', '', true);
+do $$ begin
+  perform brain.workshop_reply('w9', '  ', false);
+  raise exception 'empty reply accepted';
+exception when invalid_parameter_value then null; end $$;
+select set_config('request.jwt.claim.sub', 'd0d0d0d0-0000-0000-0000-000000000002', false);
+do $$ begin
+  perform brain.workshop_reply('w9', 'from the TV', false);
+  raise exception 'a screen replied';
+exception when insufficient_privilege then null; end $$;
+reset role;
+set role service_role;
+select 1 / (case when (select jsonb_array_length(brain.key_workshop_replies((select hash from whash where who = 'ana'), '2000-01-01')) = 2) then 1 else 0 end);
+select 1 / (case when (select jsonb_array_length(brain.key_workshop_replies((select hash from whash where who = 'cy'), '2000-01-01')) = 0) then 1 else 0 end);
+select 1 / (case when (select bool_or((e ->> 'did')::boolean) and bool_or(e ->> 'text' = 'I did it.') from jsonb_array_elements(brain.key_workshop_replies((select hash from whash where who = 'ana'), '2000-01-01')) e) then 1 else 0 end);
+delete from brain.workshop_log where kind = 'reply';
+reset role;
 -- The household reads it; another household does not.
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'd0d0d0d0-0000-0000-0000-000000000002', false);

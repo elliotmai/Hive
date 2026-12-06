@@ -49,6 +49,13 @@ export async function setPaused(on) {
   if (error) throw error;
 }
 
+/** Answer one of Wren's asks (ref is the ask's id): some words, and/or "I did it". Wren reads it within minutes; no reply is ever required. */
+export async function replyToAsk(ref, body, did = false) {
+  const sb = await supabase();
+  const { error } = await sb.schema('brain').rpc('workshop_reply', { ref_: ref, body_: String(body || '').slice(0, 2000), did_: did === true });
+  if (error) throw error;
+}
+
 /** { items, loading, error, paused, pause, notes }; `items` is null until the first load. */
 export function useWorkshop(enabled = true) {
   const [items, setItems] = useState(null);

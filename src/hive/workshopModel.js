@@ -71,7 +71,7 @@ export function spendInfo(body) {
   return { today, target: num('target') ?? 1.5, cap: num('cap') ?? 5, cycles: num('cycles') ?? 0 };
 }
 /** The kinds an activity entry can be, and the filter chips' words. */
-export const ACTIVITY_KINDS = [['all', 'All'], ['thought', 'Thoughts'], ['decision', 'Decisions'], ['action', 'Actions'], ['study', 'Studies'], ['journal', 'Journal'], ['sleep', 'Sleep'], ['want', 'Wants'], ['look', 'Looks'], ['script', 'Scripts']];
+export const ACTIVITY_KINDS = [['all', 'All'], ['thought', 'Thoughts'], ['decision', 'Decisions'], ['action', 'Actions'], ['study', 'Studies'], ['journal', 'Journal'], ['sleep', 'Sleep'], ['want', 'Wants'], ['ask', 'Asks'], ['reply', 'Replies'], ['look', 'Looks'], ['script', 'Scripts']];
 const pad = (n) => String(n).padStart(2, '0');
 /**
  * The activity log (brain.workshop_log rows) grouped by local day, newest first.
@@ -128,6 +128,36 @@ export const MOVE_WORD = { study: 'Study', make: 'Make', rest: 'Rest', post: 'Po
 const json = (body) => { try { const v = JSON.parse(String(body || '')); return v && typeof v === 'object' ? v : null; } catch { return null; } };
 const pct = (x) => Math.min(100, Math.max(0, Number(x) || 0));
 /** The mind snapshot, cleaned up for display; null when Wren hasn't written one. */
+const ASK_STATUS = ['open', 'answered', 'done'];
+/** One want as the page shows it: how badly I want it (percent), a small trail of how it moved, and its ask when it needs Eli. */
+export function wantInfo(w) {
+  const a = w.ask && typeof w.ask === 'object' ? w.ask : null;
+  const p = Math.round(pct(w.p === undefined ? 50 : w.p));
+  return {
+    id: String(w.id), text: String(w.text || ''), kind: String(w.kind || ''), status: String(w.status || 'active'),
+    days: Number(w.days) || 0, note: String(w.note || ''), p, tier: p < 20 ? 'someday' : 'active', closed: Number(w.closed) || 0,
+    trail: (Array.isArray(w.trail) ? w.trail : []).map((e) => ({ t: Number(e.t) || 0, p: Math.round(pct(e.p)), why: String(e.why || '') })),
+    ask: a ? { type: ['do', 'curious', 'spend'].includes(a.type) ? a.type : 'do', ask: String(a.ask || ''), blocked: String(a.blocked || ''), status: ASK_STATUS.includes(a.status) ? a.status : 'open', asked: Number(a.asked) || 0, answer: String(a.answer || ''), answered: Number(a.answered) || 0, did: a.did === true } : null,
+  };
+}
+/** Wants sorted for the page: acted-on ones strongest first, then someday, the got-it shelf (newest first) and what I let go. Asks are the Asks page's, not these. */
+export function wantGroups(wants) {
+  const mine = (wants || []).filter((w) => w.kind !== 'ask');
+  const byP = (a, b) => b.p - a.p;
+  return {
+    active: mine.filter((w) => w.status === 'active' && w.tier === 'active').sort(byP),
+    someday: mine.filter((w) => w.status === 'active' && w.tier === 'someday').sort(byP),
+    got: mine.filter((w) => w.status === 'done').sort((a, b) => b.closed - a.closed),
+  };
+}
+/** The asks, strongest first: open ones, then answered or done (newest first). Each keeps its percent, reason (note), and what it waits on. */
+export function askGroups(wants) {
+  const asks = (wants || []).filter((w) => w.kind === 'ask' && w.ask && w.status !== 'dropped');
+  return {
+    open: asks.filter((w) => w.ask.status === 'open' && w.status === 'active').sort((a, b) => b.p - a.p),
+    closed: asks.filter((w) => w.ask.status !== 'open').sort((a, b) => b.ask.answered - a.ask.answered),
+  };
+}
 export function mindInfo(body) {
   const v = json(body);
   if (!v || !v.mood || !v.needs) return null;
@@ -138,7 +168,8 @@ export function mindInfo(body) {
     needs: NEEDS.map(([id, name, line]) => ({ id, name, line, level: pct(v.needs[id]) })),
     options: list(v.options).map((o) => ({ move: String(o.move), pull: Math.round(Number(o.pull) || 0) })).filter((o) => MOVE_WORD[o.move]),
     last: v.last && MOVE_WORD[v.last.move] ? { move: v.last.move, focus: String(v.last.focus || ''), why: String(v.last.why || '') } : null,
-    wants: list(v.wants).map((w) => ({ id: String(w.id), text: String(w.text || ''), kind: String(w.kind || ''), status: String(w.status || 'active'), days: Number(w.days) || 0, note: String(w.note || '') })).filter((w) => w.text),
+    wants: list(v.wants).map(wantInfo).filter((w) => w.text),
+    conflicts: list(v.conflicts).map((c) => ({ a: String(c.a || ''), b: String(c.b || ''), chose: String(c.chose || ''), why: String(c.why || ''), t: Number(c.t) || 0 })).slice(-3),
     memory: list(v.memory).map((s) => ({ id: String(s.id), text: String(s.text || ''), kind: ['win', 'setback', 'fact'].includes(s.kind) ? s.kind : 'fact', weight: Math.min(3, Math.max(1, Number(s.weight) || 1)) })).filter((s) => s.text),
     slept: String(v.slept || ''),
   };
