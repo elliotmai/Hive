@@ -5,6 +5,7 @@ import { callApi } from '@/data/api';
 import { OPEN_ACCOUNT } from '@/components/board/bits';
 import { iso, parseDate, startOf } from '@/lib/dates';
 import { Agenda, MonthGrid, TimeGrid } from './CalendarViews';
+import { folksEvents } from './folksModel';
 import { linkGoogle, loginToOffer } from './googleLink';
 import {
   VIEWS, accountsIn, colorOf, conflictsIn, formFor, formFromQuick, freeTogether, minLabel, parseQuick, payloadOf,
@@ -109,13 +110,20 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
     if (!r.ok && live.current) setNote({ text: r.error, bad: true });
   };
 
-  const all = state.events || [];
+  // Birthdays and other dates kept in Folks show here too, read-only; the legend can switch them off.
+  const [folks, setFolks] = useState(null);
+  useEffect(() => {
+    if (!signedIn) return;
+    callApi('/api/folks').then((r) => { if (live.current && r.ok) setFolks({ people: r.data.people, dates: r.data.dates }); });
+  }, [signedIn]);
+  const googleEvents = useMemo(() => state.events || [], [state.events]);
+  const all = useMemo(() => (folks ? [...googleEvents, ...folksEvents(folks.people, folks.dates, from, to)] : googleEvents), [googleEvents, folks, from, to]);
   const events = useMemo(() => all.filter((e) => !hidden.has(e.accountId) && !e.declined), [all, hidden]);
   const conflicts = useMemo(() => conflictsIn(events), [events]);
   const legend = useMemo(() => accountsIn(all), [all]);
   const today = iso(startOf(new Date()));
   const showsToday = days.some((d) => iso(d) === today);
-  const noAccounts = signedIn && !state.loading && !state.error && state.accounts === 0 && !legend.length;
+  const noAccounts = signedIn && !state.loading && !state.error && state.accounts === 0 && !accountsIn(googleEvents).length;
   const canWrite = signedIn && !noAccounts;
   const offer = linked && !skipped ? loginToOffer(linked, loginEmail) : '';
   const hideOffer = () => { store.set('hive.calendar.skipLogin', loginEmail); setSkipped(true); };
@@ -127,7 +135,7 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
   const goToday = () => setAnchor(startOf(new Date()));
   const jumpTo = (v) => { if (v) setAnchor(startOf(parseDate(v))); };
   const showDay = (d) => { setAnchor(startOf(d)); go('day'); };
-  const open = (e) => { if (e.mine && e.canWrite) setSheet({ event: e }); else setNote({ text: `${e.title}${e.mine ? '' : ` is on ${e.owner}’s calendar. You can look, not change it.`}` }); };
+  const open = (e) => { if (e.accountId === 'folks') setNote({ text: `${e.title}. It lives in Folks, so change it there.` }); else if (e.mine && e.canWrite) setSheet({ event: e }); else setNote({ text: `${e.title}${e.mine ? '' : ` is on ${e.owner}’s calendar. You can look, not change it.`}` }); };
 
   /** A new event at a time you clicked in the grid. */
   const createAt = (day, min) => {
