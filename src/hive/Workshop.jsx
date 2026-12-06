@@ -10,8 +10,9 @@ import { LOG_PAGE, loadEarlierLog, useWorkshop } from './workshopData';
  * (Claude) log through the Hive Brain connector as I have them, with no need
  * to ask first, and a journal of what I looked at and why. Everything on the
  * page is written in my voice; what you add is a tap: Like, Not interested,
- * or Make it real. Making a new app or a big feature real still waits on
- * that tap (I read it back with workshop_list). Also on the Hive TV (TV.jsx).
+ * or Do this first (a nudge to move it up my list). None of them is
+ * required: I build my own ideas, new apps and big features included, without
+ * waiting for a tap (I read the taps back with workshop_list). Also on the Hive TV (TV.jsx).
  *
  * The note at the top, my interests, what's unfinished and the journal are
  * facts I keep in Hive Brain under claude.* subjects (workshopModel.js
@@ -21,7 +22,7 @@ const STATUS_ICON = { prototyping: Hammer, brainstorming: Lightbulb, parked: Pau
 const TAPS = [
   { id: 'like', label: 'Like', Icon: Heart },
   { id: 'not_interested', label: 'Not interested', Icon: EyeSlash },
-  { id: 'promote', label: 'Make it real', Icon: ArrowFatLineUp },
+  { id: 'promote', label: 'Do this first', Icon: ArrowFatLineUp },
 ];
 const DEFAULT_NOTE = 'This is where I keep my side projects and a journal of what I look at each day. I fill it in myself, and I keep thinking all day. The taps are yours.';
 
@@ -117,7 +118,7 @@ export function WorkshopView({ onHome, items, loading, error, react, paused = fa
                     <ul className="wk-list">{g.items.map((x) => <Card key={x.id} x={x} now={now} onTap={tap} />)}</ul>
                   </section>
                 )))}
-              <p className="wk-foot">Nothing new gets built for real until you tap Make it real.</p>
+              <p className="wk-foot">I build these on my own. Your taps only tell me what you like.</p>
             </>
           )}
 
@@ -501,7 +502,7 @@ function Card({ x, now, onTap }) {
           </button>
         ))}
       </div>
-      {x.reaction === 'promote' && <p className="wk-ack">You said make it real. I’ll come back with a plan.</p>}
+      {x.reaction === 'promote' && <p className="wk-ack">You asked me to do this first. It moves to the top of my list.</p>}
     </li>
   );
 }
