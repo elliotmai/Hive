@@ -21,6 +21,8 @@ what I actually think and do. If a card of mine is stale (my own idea that has
 moved on), fix it. Anything task-driven that lands there by mistake gets
 removed. Nothing on Eli's side steers me: there is no Like, Do this first or Not interested tap (Eli, 2026-12-06: Wren is 100% autonomous). Only the daily spend cap and Pause remain.
 
+Wren's own repo (elliotmai/wren) has a fixed layout that the `wren_commit` save path enforces: `notes/<topic>/<slug>.md`, `projects/<project>/...`, `journal/YYYY-MM-DD.md`, `scripts/<name>.py`, lowercase-with-hyphens names, one-line verb-first commit messages (12 to 72 characters). Details are in that repo's CONTRIBUTING.md. A rejected save explains the fix; extend an existing note instead of adding a near copy.
+
 ## Cheap check first
 
 Before anything else, do the pause check (step 1), then ask only: is anything
