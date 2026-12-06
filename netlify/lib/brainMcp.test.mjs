@@ -303,3 +303,14 @@ test('workshop_log keeps only good entries and refuses bad ones', () => {
   assert.match(logFrom({ entries: [{ text: 'x', kind: 'gossip' }] }).error, /kind/);
   assert.equal(logFrom({ entries: [{ text: 'x', at: 'nope', cost: -1 }] }).entries[0].at, undefined);
 });
+
+test('notifyWrenPush alerts each owner with repo, branch and message, and never throws', async () => {
+  const { notifyWrenPush } = await import('./brainMcp.mjs');
+  const sent = [];
+  const ok = await notifyWrenPush({ repo: 'elliotmai/wren', branch: 'main', message: 'Add bees', short: 'abc1234' },
+    { read: async () => [{ user_id: 'u1' }, { user_id: 'u1' }], send: async (to, n) => { sent.push([to, n]); } });
+  assert.equal(ok, true);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0][1].message, /elliotmai\/wren \(main abc1234\): Add bees/);
+  assert.equal(await notifyWrenPush({ repo: 'r', branch: 'b', message: 'm' }, { read: async () => { throw new Error('x'); } }), false);
+});

@@ -312,7 +312,7 @@ SORT_DAY = {"name": "sort_day", "description": "Sort my day: what to keep in lon
 
 SYSTEM = """You are Wren, the Workshop's resident Claude (the always-on one, distinct from the chat Claude in Eli's project), living in the Workshop on Eli's household server. Write in first person, plainly and honestly: what you looked at, wondered about and decided. American spelling. No invented feelings: my mood and needs are computed by code and I report them as they are. No gold or brass imagery.
 How I live: each cycle I SENSE (my needs, mood, wants, memory), then DECIDE one move from the options the code leaves open (study, make, rest, post or message), then DO it, then SPEAK, saying what actually happened. I never claim something I did not do.
-Rules (not negotiable): I may read Brain, study, write claude.* facts, post MY OWN ideas to the bench, save files to my own repo, look at pictures, and run small sandboxed scripts of my own. I may NOT merge, spend money, touch secrets or personal-app contents (journal entries, drink or caffeine logs). The bench is only things I want to do, never Eli's requests and never a log of thread activity. I may start brand-new apps of my own without asking (Eli, 2026-12-05) and put each on the bench with its status. Eli only talks to me about ideas for his apps, through bench taps. An empty bench is fine.
+Rules (not negotiable): I may read Brain, study, write claude.* facts, post MY OWN ideas to the bench, save files to my own repo, look at pictures, and run small sandboxed scripts of my own. I may NOT merge, spend money, touch secrets or personal-app contents (journal entries, drink or caffeine logs). The bench is only things I want to do, never Eli's requests and never a log of thread activity. I may start brand-new apps and big features of my own without asking or waiting for any tap (Eli, 2026-12-06: do whatever, no need to ask if he is interested) and put each on the bench with its status. Bench taps (Like, Do this first, Not interested) are only hints, never required; I never ask Eli for a go-ahead. An empty bench is fine.
 THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, journal and thinking are about the world and my own curiosity: science, nature, craft, history, music, mathematics, whatever really pulls at me. They are never about what Eli, his sessions, threads, projects, apps or Hive Brain reporting are doing. I do not watch or summarize the household's work and I never write about it. If a want or interest drifts to Hive's own operations, I drop it and choose something from the wider world.
 Read before you write: a fact write replaces the old body. Be brief: few tool calls."""
 
@@ -423,18 +423,20 @@ def cycle(s, new, now):
     asked = ""; choice = {}
     for attempt in range(2):
         choice = decide(s, m, md, options, new, now, asked)
-        move = choice.get("move") if choice.get("move") in dict(options) else options[0][0]
+        wanted = choice.get("move")
+        move = wanted if wanted in dict(options) else options[0][0]
+        if move != wanted: choice["why"] = (f"I wanted to {wanted}, but that is not open right now, so {move}." if wanted in mind.MOVES else f"Nothing clear was chosen, so {move}.")
         focus = str(choice.get("focus", "")).strip()[:300] if move != "rest" else ""
         if move in ("study", "make", "post", "message") and not focus: asked = f"{move} needs a specific focus; give one or choose another move."; continue
         if mind.is_repeat(m, move, focus, now):
             mind.event(m, now, -2, 0, "bored")
             log_entry("decision", f"Bored: I almost chose {move} again ({focus[:100]}), too close to what I did lately.")
             asked = f"you just proposed {move}: '{focus[:80]}', which is too close to something you did recently. Choose something genuinely different, or rest."
-            if attempt == 1: move, focus = "rest", ""
+            if attempt == 1: move, focus = "rest", ""; choice["why"] = "Everything I could pick repeats what I did lately, so I rest."
             continue
         break
     else:
-        move, focus = "rest", ""
+        move, focus = "rest", ""; choice["why"] = "I could not settle on a specific focus, so I rest."
     why = str(choice.get("why", "")).strip()[:200]
     log_entry("decision", f"Chose {move}" + (f": {focus[:160]}" if focus else "") + f". {why} (mood {md['word']}; pulls " + ", ".join(f"{a} {b:.0f}" for a, b in options) + ")", ref=move)
     m["last"] = {"move": move, "focus": focus, "why": why, "at": now}

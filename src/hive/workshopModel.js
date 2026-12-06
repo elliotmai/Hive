@@ -19,9 +19,9 @@ export const STATUS_LINE = {
 export const REACTIONS = [
   { id: 'like', label: 'Like' },
   { id: 'not_interested', label: 'Not interested' },
-  { id: 'promote', label: 'Make it real' },
+  { id: 'promote', label: 'Do this first' },
 ];
-export const REACTION_LABEL = { like: 'Liked', not_interested: 'Not interested', promote: 'Make it real' };
+export const REACTION_LABEL = { like: 'Liked', not_interested: 'Not interested', promote: 'Do this first' };
 
 const at = (x) => Date.parse(x.updated_at) || 0;
 const rank = (x) => (x.reaction === 'promote' ? 0 : x.reaction === 'like' ? 1 : 2);

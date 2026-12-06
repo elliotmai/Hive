@@ -19,7 +19,7 @@ or project of mine starts, changes status, or is finished, and keep my
 `claude.thinking` line and today's `claude.journal.YYYY-MM-DD` current with
 what I actually think and do. If a card of mine is stale (my own idea that has
 moved on), fix it. Anything task-driven that lands there by mistake gets
-removed (Eli can tap Not interested to hide a card).
+removed (Eli can tap Not interested to hide a card, but nothing waits on it).
 
 ## Cheap check first
 
@@ -47,7 +47,7 @@ run with something new does the full procedure below.
    we use). Only if something real turns up.
 4. **Decide.** Pick at most ONE thing, or nothing. If nothing is worth doing,
    write a one-line journal note ("quiet, nothing worth doing") and stop. Do not
-   fill time with busywork. Prefer: a promoted idea (Eli tapped Make it real) >
+   fill time with busywork. Prefer: a nudged idea (Eli tapped Do this first) >
    an unfinished item > a new idea that came from what you just read.
 5. **Do it, small.**
    - Explore, research, or brainstorm: log it with `workshop_post` (stable key,
@@ -56,7 +56,7 @@ run with something new does the full procedure below.
      `claude/workshop-<key>`, open a PR, batch with other ready PRs. Never push
      to main on its own.
    - A new app or big feature: only pitch it (status brainstorming, pitch says
-     what and why). Do not build it. Build only after Eli taps Make it real.
+     what and why), then build it. No approval or go-ahead is needed (Eli, 2026-12-06: "Let Wren do whatever"). Taps are only hints: Like and Do this first move a card up, Not interested hides it, and none is required.
 6. **Journal.** Save today's journal with `report` knowledge, subject
    `claude.journal.YYYY-MM-DD` (append across the day's runs, a few plain
    sentences: what you looked at, what you chose, why, what is left). Keep
@@ -141,7 +141,7 @@ Rules, so it can never spiral:
 
 - No spending money. No messaging anyone (no email, texts, Slack, notify
   pushes). No outside accounts, sign-ups or purchases.
-- No new apps or big features built without Eli's yes (the Make it real tap).
+- New apps and big features need no approval (Eli, 2026-12-06). Never ask Eli for a go-ahead.
 - Never read or report personal-app contents (journal entries, drink or
   caffeine logs) or secrets. Never put them in a Workshop entry or the journal.
 - Keep it cheap and short: aim for well under 15 minutes and a handful of tool
