@@ -139,3 +139,32 @@ export function pingsFor({ people, dates, gifts = [] }, today) {
   }
   return out;
 }
+
+/**
+ * Dates as read-only all-day events for the Calendar tool, for days in
+ * [from, to) ('YYYY-MM-DD'). They carry the same fields a Google event does,
+ * under their own pseudo account ("folks"), so Calendar's legend can switch
+ * them off like any account. Folks stays the one place the dates live.
+ */
+export function folksEvents(people, dates, from, to) {
+  const by = new Map(people.filter((p) => !p.archived).map((p) => [p.id, p]));
+  const y0 = Number(from.slice(0, 4));
+  const y1 = Number(to.slice(0, 4));
+  const out = [];
+  for (const d of dates) {
+    const person = by.get(d.person_id);
+    if (!person) continue;
+    for (let y = y0; y <= y1; y += 1) {
+      const day = d.month === 2 && d.day === 29 && !isLeap(y) ? 28 : d.day;
+      const on = `${String(y).padStart(4, '0')}-${String(d.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (on < from || on >= to) continue;
+      const what = d.kind === 'other' ? `${person.name}: ${d.label || 'Date'}` : `${person.name}'s ${dateName(d).toLowerCase()}`;
+      const turning = milestone(d, y);
+      out.push({
+        key: `folks:${d.id}:${on}`, id: d.id, accountId: 'folks', account: 'Folks', color: 'coral', owner: 'You', mine: true, canWrite: false,
+        title: turning ? `${what} (${turning})` : what, allDay: true, start: on, end: fmt(parse(on) + DAY), location: '', link: '', declined: false,
+      });
+    }
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+}

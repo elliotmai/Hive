@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  daysBetween, filterPeople, gapLabel, initials, milestone, nextOccurrence, pingsFor, reachOuts, todayIn, upcoming, weekOf,
+  daysBetween, filterPeople, folksEvents, gapLabel, initials, milestone, nextOccurrence, pingsFor, reachOuts, todayIn, upcoming, weekOf,
 } from './folksModel.js';
 
 const people = [
@@ -79,4 +79,14 @@ test('Monday gets one gentle reach-out note, other days none', () => {
   assert.equal(mon[0].key, 'reach:2026-12-07');
   assert.match(mon[0].message, /Grandma June \(\d+ (weeks|months)\)/);
   assert.equal(pingsFor({ people, dates: [], gifts: [] }, '2026-12-08').length, 0);
+});
+
+test('calendar events: all-day, read-only, in range, skipping archived people', () => {
+  const ev = folksEvents(people, dates, '2026-12-01', '2026-12-10');
+  assert.deepEqual(ev.map((e) => [e.title, e.start, e.end]), [["Grandma June's birthday", '2026-12-07', '2026-12-08']]);
+  assert.equal(ev[0].canWrite, false);
+  assert.equal(ev[0].accountId, 'folks');
+  const wide = folksEvents(people, dates, '2026-12-01', '2027-03-01');
+  assert.deepEqual(wide.map((e) => e.start), ['2026-12-07', '2026-12-13', '2027-02-28']);
+  assert.equal(wide[1].title, "Mark Waller's birthday (turning 40)");
 });
