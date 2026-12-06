@@ -2,7 +2,7 @@
  * Claude's workshop (Hive's Workshop tool and the TV panel): the rules for
  * ordering and counting ideas, apart from React so they can be tested
  * (workshopModel.test.js). An idea is a brain.workshop row:
- * { id, key, title, pitch, status, link, by_whom, reaction, updated_at, ... }.
+ * { id, key, title, pitch, status, link, by_whom, updated_at, ... }.
  */
 
 /** Where an idea stands, in the order the tool shows them. */
@@ -15,48 +15,27 @@ export const STATUS_LINE = {
   shipped: 'Done and live',
 };
 
-/** The household's taps. */
-export const REACTIONS = [
-  { id: 'like', label: 'Like' },
-  { id: 'not_interested', label: 'Not interested' },
-  { id: 'promote', label: 'Do this first' },
-];
-export const REACTION_LABEL = { like: 'Liked', not_interested: 'Not interested', promote: 'Do this first' };
-
 const at = (x) => Date.parse(x.updated_at) || 0;
-const rank = (x) => (x.reaction === 'promote' ? 0 : x.reaction === 'like' ? 1 : 2);
-
-/** Ideas the household said no to go in a quiet pile at the bottom. */
-export const declined = (x) => x.reaction === 'not_interested';
-
-/** The tool's sections, in order, each with its ideas: promoted first, then liked, then the newest change. */
+/** The tool's sections, in order, each with its ideas, the newest change first. Display only: nothing here steers Wren. */
 export function sections(items) {
-  const live = (items || []).filter((x) => !declined(x));
-  const out = STATUSES.map((s) => ({
+  const all = items || [];
+  return STATUSES.map((s) => ({
     status: s,
-    items: live.filter((x) => x.status === s).sort((a, b) => rank(a) - rank(b) || at(b) - at(a)),
+    items: all.filter((x) => x.status === s).sort((a, b) => at(b) - at(a)),
   })).filter((s) => s.items.length);
-  const no = (items || []).filter(declined).sort((a, b) => at(b) - at(a));
-  if (no.length) out.push({ status: 'declined', items: no });
-  return out;
 }
 
-/** How many ideas are in each state, and how many the household wants made real. */
+/** How many ideas are in each state. */
 export function counts(items) {
-  const live = (items || []).filter((x) => !declined(x));
-  const c = { prototyping: 0, brainstorming: 0, parked: 0, shipped: 0, promote: 0, like: 0 };
-  for (const x of live) {
-    if (x.status in c) c[x.status]++;
-    if (x.reaction === 'promote') c.promote++;
-    else if (x.reaction === 'like') c.like++;
-  }
+  const c = { prototyping: 0, brainstorming: 0, parked: 0, shipped: 0 };
+  for (const x of items || []) if (x.status in c) c[x.status]++;
   return c;
 }
 
-/** The newest idea the household hasn't turned down (by when it was added), or null. */
+/** The newest idea (by when it was added), or null. */
 export function latestIdea(items) {
   const born = (x) => Date.parse(x.created_at) || at(x);
-  return (items || []).filter((x) => !declined(x)).sort((a, b) => born(b) - born(a))[0] || null;
+  return [...(items || [])].sort((a, b) => born(b) - born(a))[0] || null;
 }
 
 /** How many ideas were added since local midnight on the day of `now`. */

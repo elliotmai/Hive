@@ -14,7 +14,7 @@ import { claudeNotes } from './workshopModel';
  * screen that isn't listening, so the Workshop tool is never more than ~20
  * seconds behind.
  */
-const COLS = 'id,key,title,pitch,status,link,by_whom,reaction,reacted_at,created_at,updated_at';
+const COLS = 'id,key,title,pitch,status,link,by_whom,created_at,updated_at';
 export const LOG_PAGE = 300;
 const LOG_COLS = 'id,at,kind,text,cost,ref';
 const POLL_MS = 20_000;
@@ -49,14 +49,7 @@ export async function setPaused(on) {
   if (error) throw error;
 }
 
-/** Say what you think of an idea: 'like', 'not_interested', 'promote', or null to take it back. */
-export async function reactTo(id, answer) {
-  const sb = await supabase();
-  const { error } = await sb.schema('brain').rpc('workshop_react', { wid: id, answer });
-  if (error) throw error;
-}
-
-/** { items, loading, error, react(id, answer) }; `items` is null until the first load. */
+/** { items, loading, error, paused, pause, notes }; `items` is null until the first load. */
 export function useWorkshop(enabled = true) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
@@ -65,28 +58,20 @@ export function useWorkshop(enabled = true) {
   const [notes, setNotes] = useState(() => claudeNotes([]));
   const pauseTap = useRef(null);
   const live = useRef(true);
-  const taps = useRef(new Map()); // id → { answer, at }: a tap held over a refetch that left before it
   useEffect(() => () => { live.current = false; }, []);
-
-  const apply = useCallback((rows) => rows.map((r) => {
-    const t = taps.current.get(r.id);
-    if (!t) return r;
-    if (Date.now() - t.at > 10_000) { taps.current.delete(r.id); return r; }
-    return { ...r, reaction: t.answer };
-  }), []);
 
   const refresh = useCallback(async () => {
     try {
       const { rows, paused: p, notes: n } = await loadWorkshop();
       if (!live.current) return;
-      setItems(apply(rows)); setNotes(n); setError(null);
+      setItems(rows); setNotes(n); setError(null);
       if (!pauseTap.current || Date.now() - pauseTap.current > 10_000) setPausedState(p);
     } catch (e) {
       if (live.current) setError(e);
     } finally {
       if (live.current) setLoading(false);
     }
-  }, [apply]);
+  }, []);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -107,20 +92,6 @@ export function useWorkshop(enabled = true) {
     };
   }, [enabled, refresh]);
 
-  /** Shows the tap at once, saves it, and puts it back if it couldn't save. Throws then. */
-  const react = useCallback(async (id, answer) => {
-    const before = items?.find((x) => x.id === id)?.reaction ?? null;
-    taps.current.set(id, { answer, at: Date.now() });
-    setItems((l) => l && l.map((x) => (x.id === id ? { ...x, reaction: answer } : x)));
-    try {
-      await reactTo(id, answer);
-    } catch (e) {
-      taps.current.delete(id);
-      setItems((l) => l && l.map((x) => (x.id === id ? { ...x, reaction: before } : x)));
-      throw e;
-    }
-  }, [items]);
-
   /** Pause or resume the wake-ups: shows at once, saves, and puts it back if it couldn't. Throws then. */
   const pause = useCallback(async (on) => {
     pauseTap.current = Date.now();
@@ -128,5 +99,5 @@ export function useWorkshop(enabled = true) {
     try { await setPaused(on); } catch (e) { pauseTap.current = null; setPausedState(!on); throw e; }
   }, []);
 
-  return { items, loading, error, react, refresh, paused, pause, notes };
+  return { items, loading, error, refresh, paused, pause, notes };
 }

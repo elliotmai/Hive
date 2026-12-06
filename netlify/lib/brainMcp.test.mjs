@@ -286,12 +286,12 @@ test('workshop_post sends only what was given, and refuses bad input', () => {
   assert.match(workshopFrom({ key: 'a', link: 'http://nope' }).error, /https/);
 });
 
-test('workshop_list reads out the taps so a session knows what was promoted', () => {
+test('workshop_list reads out the bench and never shows any household tap', () => {
   assert.match(workshopText([]), /empty/);
   assert.match(workshopText([], true), /^PAUSED/);
   const t = workshopText([{ key: 'tv-night', title: 'Night mode', status: 'prototyping', pitch: 'Dim at night', reaction: 'promote', link: 'https://claude.ai/x' }]);
   assert.match(t, /Night mode \[prototyping\] \(tv-night\)/);
-  assert.match(t, /PROMOTE/);
+  assert.doesNotMatch(t, /PROMOTE|promote|NOT INTERESTED/);
 });
 
 test('workshop_log keeps only good entries and refuses bad ones', () => {

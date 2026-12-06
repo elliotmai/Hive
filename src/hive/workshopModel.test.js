@@ -2,23 +2,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { activityDays, counts, ideasToday, latestIdea, sections } from './workshopModel.js';
 
-const w = (key, status, extra = {}) => ({ id: key, key, title: key, pitch: '', status, reaction: null, updated_at: '2026-12-03T10:00:00Z', ...extra });
+const w = (key, status, extra = {}) => ({ id: key, key, title: key, pitch: '', status, updated_at: '2026-12-03T10:00:00Z', ...extra });
 
-test('sections group by status, promoted then liked first, turned-down last', () => {
+test('sections group by status, newest change first; taps (reaction) change nothing', () => {
   const s = sections([
     w('a', 'brainstorming', { updated_at: '2026-12-03T09:00:00Z' }),
     w('b', 'brainstorming', { reaction: 'like', updated_at: '2026-12-01T09:00:00Z' }),
     w('c', 'brainstorming', { reaction: 'promote', updated_at: '2026-11-30T09:00:00Z' }),
     w('d', 'shipped'), w('e', 'prototyping'), w('f', 'parked', { reaction: 'not_interested' }),
   ]);
-  assert.deepEqual(s.map((x) => x.status), ['prototyping', 'brainstorming', 'shipped', 'declined']);
-  assert.deepEqual(s[1].items.map((x) => x.key), ['c', 'b', 'a']);
-  assert.deepEqual(s[3].items.map((x) => x.key), ['f']);
+  assert.deepEqual(s.map((x) => x.status), ['prototyping', 'brainstorming', 'parked', 'shipped']);
+  assert.deepEqual(s[1].items.map((x) => x.key), ['a', 'b', 'c']);
 });
 
-test('counts ignore turned-down ideas', () => {
-  const c = counts([w('a', 'parked'), w('b', 'parked', { reaction: 'not_interested' }), w('c', 'shipped', { reaction: 'like' }), w('d', 'prototyping', { reaction: 'promote' })]);
-  assert.deepEqual(c, { prototyping: 1, brainstorming: 0, parked: 1, shipped: 1, promote: 1, like: 1 });
+test('counts every idea by status', () => {
+  const c = counts([w('a', 'parked'), w('b', 'parked', { reaction: 'not_interested' }), w('c', 'shipped'), w('d', 'prototyping')]);
+  assert.deepEqual(c, { prototyping: 1, brainstorming: 0, parked: 2, shipped: 1 });
 });
 
 import { claudeNotes, mindInfo, sleepInfo } from './workshopModel.js';
@@ -38,11 +37,10 @@ test('Claude’s notes are read from claude.* facts, newest journal first, super
   assert.deepEqual(claudeNotes([]), { note: '', thinking: '', interests: [], studies: [], unfinished: [], stream: [], spend: null, mind: null, sleep: null, journal: [], journalEntries: [] });
 });
 
-test('latestIdea is the newest added one the household has not turned down; ideasToday counts since local midnight', () => {
+test('latestIdea is the newest added one; ideasToday counts since local midnight', () => {
   const items = [
     w('old', 'shipped', { created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-03T11:00:00Z' }),
     w('new', 'brainstorming', { created_at: '2026-12-03T09:00:00Z', updated_at: '2026-12-03T09:00:00Z' }),
-    w('no', 'brainstorming', { created_at: '2026-12-03T10:30:00Z', reaction: 'not_interested' }),
   ];
   assert.equal(latestIdea(items).key, 'new');
   assert.equal(latestIdea([]), null);

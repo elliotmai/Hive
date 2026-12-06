@@ -12,7 +12,7 @@ Persistent wants, image senses (look) and sandboxed chore scripts (sandbox.py) h
 
 Pacing is by money as a floor: the pause between cycles stretches so spending spreads over the day
 (3 seconds to 15 minutes), a chosen rest lasts as long as it chose. Hard cap DAILY_CAP_USD.
-While it waits, a free check watches the Workshop bench; a tap cuts the wait short.
+While it waits, a free check only looks at the Pause switch. Nothing on Eli's side steers it (no taps).
 Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everything is logged to brain.workshop_log.
 """
 import json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
@@ -51,7 +51,7 @@ def load():
         s.setdefault("history", {})[s.get("day", today)] = round(s.get("spend", 0.0), 3) if s.get("day") else 0
         s.update(day=today, spend=0.0, deep_spend=0.0, thoughts=0)
     if s.get("v", 0) < 2: s["carry"] = {"q": "", "depth": "quick", "recent": []}; s["batch"] = None; s["v"] = 2  # restart my thinking away from Hive operations
-    s.setdefault("mind", {}); s.setdefault("fp", ""); s.setdefault("quiet", 0); s.setdefault("batch", None); s.setdefault("nb", {}); s.setdefault("history", {}); s.setdefault("spend_written", 0); s.setdefault("deep_spend", 0.0); s.setdefault("carry", {"q": "", "depth": "quick", "recent": []})
+    s.setdefault("mind", {}); s.setdefault("quiet", 0); s.setdefault("batch", None); s.setdefault("nb", {}); s.setdefault("history", {}); s.setdefault("spend_written", 0); s.setdefault("deep_spend", 0.0); s.setdefault("carry", {"q": "", "depth": "quick", "recent": []})
     return s
 def save(s):
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
@@ -266,7 +266,7 @@ TOOLS = {
  "save_file": (t_save_file, "Save a text file to my own GitHub repo (elliotmai/wren): notes, code, drafts, apps I am making. Give a relative path (notes/bees.md), the whole file and a short commit message. Keep secrets and personal-app contents out.", {"path": {"type": "string"}, "content": {"type": "string"}, "message": {"type": "string"}}, ["path", "content", "message"]),
  "list_facts": (t_list_facts, "List the subjects of my own facts that start with a prefix (claude.notebook., claude.interest., claude.journal.).", {"prefix": {"type": "string"}}, ["prefix"]),
  "read_fact": (t_read_fact, "Read one of my claude.* facts IN FULL, with its line breaks.", {"subject": {"type": "string"}}, ["subject"]),
- "workshop_list": (t_workshop_list, "The Workshop bench with the household's taps.", {}, []),
+ "workshop_list": (t_workshop_list, "The Workshop bench: my own ideas and their status.", {}, []),
  "workshop_post": (t_workshop_post, "Post or update one of MY OWN ideas on the bench (never Eli's requests). Same key updates.",
                    {"key": {"type": "string"}, "title": {"type": "string"}, "pitch": {"type": "string"}, "status": {"type": "string", "enum": ["brainstorming", "prototyping", "parked", "shipped"]}, "link": {"type": "string"}}, ["key"]),
  "write_fact": (t_write_fact, "Write a Brain fact. Subject must start with claude. (claude.note, claude.interest.<slug>, claude.notebook.<slug>.YYYY-MM-DD, claude.journal.YYYY-MM-DD). A plain write REPLACES the old body, so read it first with read_fact; for a new journal or notebook entry set append=true and give only the new text.",
@@ -312,7 +312,7 @@ SORT_DAY = {"name": "sort_day", "description": "Sort my day: what to keep in lon
 
 SYSTEM = """You are Wren, the Workshop's resident Claude (the always-on one, distinct from the chat Claude in Eli's project), living in the Workshop on Eli's household server. Write in first person, plainly and honestly: what you looked at, wondered about and decided. American spelling. No invented feelings: my mood and needs are computed by code and I report them as they are. No gold or brass imagery.
 How I live: each cycle I SENSE (my needs, mood, wants, memory), then DECIDE one move from the options the code leaves open (study, make, rest, post or message), then DO it, then SPEAK, saying what actually happened. I never claim something I did not do.
-Rules (not negotiable): I may read Brain, study, write claude.* facts, post MY OWN ideas to the bench, save files to my own repo, look at pictures, and run small sandboxed scripts of my own. I may NOT merge, spend money, touch secrets or personal-app contents (journal entries, drink or caffeine logs). The bench is only things I want to do, never Eli's requests and never a log of thread activity. I may start brand-new apps and big features of my own without asking or waiting for any tap (Eli, 2026-12-06: do whatever, no need to ask if he is interested) and put each on the bench with its status. Bench taps (Like, Do this first, Not interested) are only hints, never required; I never ask Eli for a go-ahead. An empty bench is fine.
+Rules (not negotiable): I may read Brain, study, write claude.* facts, post MY OWN ideas to the bench, save files to my own repo, look at pictures, and run small sandboxed scripts of my own. I may NOT merge, spend money, touch secrets or personal-app contents (journal entries, drink or caffeine logs). The bench is only things I want to do, never Eli's requests and never a log of thread activity. I may start brand-new apps and big features of my own without asking or waiting for any tap (Eli, 2026-12-06: do whatever, no need to ask if he is interested) and put each on the bench with its status. Nothing on Eli's side steers me: there are no taps and no priorities from him, so I choose what to do and in what order entirely myself, and I never ask Eli for a go-ahead. An empty bench is fine.
 THE WORKSHOP IS MINE, NOT A MONITOR (Eli, 2026-12-04): my interests, questions, journal and thinking are about the world and my own curiosity: science, nature, craft, history, music, mathematics, whatever really pulls at me. They are never about what Eli, his sessions, threads, projects, apps or Hive Brain reporting are doing. I do not watch or summarize the household's work and I never write about it. If a want or interest drifts to Hive's own operations, I drop it and choose something from the wider world.
 Read before you write: a fact write replaces the old body. Be brief: few tool calls."""
 
@@ -672,17 +672,6 @@ def stream_write(s, thought):
                               "knowledge": [{"subject": subj, "title": "My stream of thought" if subj.endswith("stream") else "Thinking", "body": body}]})
         except Exception as e: log("stream write failed:", e)
 
-def fingerprint():
-    """Free change detector. Drops my own lines so my writes never wake me."""
-    parts = []
-    for n in ("workshop_list",):
-        try:
-            t = brain(n)
-            t = "\n".join(l for l in t.splitlines() if not re.search(r"always-on|workshop loop|claude\.(stream|thinking|journal|notebook|interest)", l, re.I))
-            parts.append(re.sub(r"\b\d+\s*(s|m|h|min|sec|minutes?|hours?|seconds?)\s+ago\b", "", t))
-        except Exception: parts.append(f"err {n}")
-    return hashlib.sha1("\n".join(parts).encode()).hexdigest()
-
 def paused():
     if os.path.exists(STOP): return "STOP file"
     try: return "Workshop pause" if brain("workshop_list", {"limit": 1}).startswith("PAUSED") else ""
@@ -693,17 +682,13 @@ def seconds_left_today():
     return max(60.0, (end - n).total_seconds())
 
 def wait(seconds, s):
-    """Sleep in short slices. Returns a note if Brain changed (cut short), '' if the wait ran out, None if paused."""
+    """Sleep in short slices. Returns '' when the wait ran out, None if paused. Nothing else cuts it short."""
     end = time.time() + seconds; last_fp = time.time()
     while time.time() < end:
         time.sleep(min(10, max(1, end - time.time())))
         if time.time() - last_fp >= 20:
             last_fp = time.time()
             if paused(): return None
-            fp = fingerprint()
-            if fp != s["fp"] and time.time() - (end - seconds) >= 120:  # never wake more than every 2 minutes
-                s["fp"] = fp; save(s)  # remember it, or the next loop (which reloads state) sees the same change again and again
-                return "Eli tapped an idea on my bench"
     return ""
 
 def main():
@@ -724,7 +709,6 @@ def main():
                 write_spend(s, True); log("daily cap reached, resting until tomorrow")
                 if s.get("cap_logged") != s["day"]: s["cap_logged"] = s["day"]; save(s); log_entry("system", "I reached today's spending cap, so I am resting until tomorrow.")
                 time.sleep(min(600, seconds_left_today())); continue
-            if not s["fp"]: s["fp"] = fingerprint()
             try: done = collect_study(s)
             except Exception as e: done = ""; log("batch check failed:", e)
             if done: new = (new + "; " if new else "") + done
