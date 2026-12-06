@@ -386,7 +386,7 @@ function Interests({ studies, open, setOpen }) {
       <article className="wk-study">
         <button type="button" className="wk-back" onClick={() => setOpen(null)}><CaretLeft weight="bold" aria-hidden="true" />All my interests</button>
         <h2>{cur.name}</h2>
-        <p className="wk-cat-tag">{cur.category}</p>
+        <p className="wk-cat-tag">{[cur.category, cur.sub].filter(Boolean).join(' / ')}</p>
         <Level x={cur} />
         {cur.why && <p className="wk-why"><b>Why I care:</b> {cur.why}</p>}
         {cur.known && <p><b>What I know so far:</b> {cur.known}</p>}
@@ -414,21 +414,34 @@ function Interests({ studies, open, setOpen }) {
       {groupInterests(studies).map((g) => (
         <details key={g.category} className="wk-group" open={isOpen(g.category)} onToggle={(e) => setGroupOpen(g.category, e.currentTarget.open)}>
           <summary className="wk-cat"><CaretRight className="wk-cat-caret" weight="bold" aria-hidden="true" /><h2>{g.category}</h2><span>{g.items.length}</span></summary>
-          <ul className="wk-studies">
-            {g.items.map((x) => (
-              <li key={x.slug}>
-                <button type="button" className="wk-study-card" onClick={() => setOpen(x.slug)}>
-                  <span className="wk-study-top"><b>{x.name}</b><CaretRight weight="bold" aria-hidden="true" /></span>
-                  <Level x={x} />
-                  {x.known && <span className="wk-study-known">{x.known}</span>}
-                  <span className="wk-meta">{x.topics ? `${x.topics.length} topics · ` : ''}{x.entries.length} notebook {x.entries.length === 1 ? 'entry' : 'entries'}{x.updated ? ` · last studied ${dayName(x.updated)}` : ''}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <StudyList items={g.direct} setOpen={setOpen} />
+          {g.subs.map((sg) => (
+            <section key={sg.name} className="wk-sub" aria-label={sg.name}>
+              <h3 className="wk-sub-title">{g.category} <CaretRight weight="bold" aria-hidden="true" /> {sg.name}<span>{sg.items.length}</span></h3>
+              <StudyList items={sg.items} setOpen={setOpen} />
+            </section>
+          ))}
         </details>
       ))}
     </div>
+  );
+}
+
+function StudyList({ items, setOpen }) {
+  if (!items.length) return null;
+  return (
+    <ul className="wk-studies">
+      {items.map((x) => (
+        <li key={x.slug}>
+          <button type="button" className="wk-study-card" onClick={() => setOpen(x.slug)}>
+            <span className="wk-study-top"><b>{x.name}</b><CaretRight weight="bold" aria-hidden="true" /></span>
+            <Level x={x} />
+            {x.known && <span className="wk-study-known">{x.known}</span>}
+            <span className="wk-meta">{x.topics ? `${x.topics.length} topics · ` : ''}{x.entries.length} notebook {x.entries.length === 1 ? 'entry' : 'entries'}{x.updated ? ` · last studied ${dayName(x.updated)}` : ''}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

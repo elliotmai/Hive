@@ -235,14 +235,36 @@ export function interestCategory(explicit, ...text) {
   const find = (hay) => (CATEGORY_WORDS.find(([, re]) => re.test(hay)) || [])[0];
   return find(String(text[0] || '')) || find(text.filter(Boolean).join(' ')) || 'Other';
 }
-/** Interests as groups in a steady order (Nature, Science, ...), only groups that have something; most recent first inside. */
+/** The folder tree interests sit in, like Wren's notes on GitHub: Science / Nature / Cicadas. Top groups in a steady order. */
+export const INTEREST_TOPS = ['Science', 'Tech', 'Farm', 'Craft', 'Culture', 'Other'];
+const SUB_ORDER = ['Nature', 'Math', 'Physics', 'Mind'];
+const LEGACY_PATH = { Nature: ['Science', 'Nature'], Math: ['Science', 'Math'], Science: ['Science', 'Physics'], Mind: ['Science', 'Mind'] };
+const titleCase = (t) => String(t).trim().replace(/\s+/g, ' ').slice(0, 30).replace(/(^|\s)([a-z])/g, (_, a, b) => a + b.toUpperCase());
+/**
+ * [top, sub] for an interest. Wren writes `category: Science/Nature` (any new sub-group under a top group is fine); a
+ * single old name such as Nature or Math maps to its place in the tree; with nothing usable the keywords decide.
+ */
+export function interestPath(explicit, ...text) {
+  const parts = String(explicit || '').split(/[/>\\]/).map((x) => x.trim()).filter(Boolean);
+  const top = INTEREST_TOPS.find((t) => t.toLowerCase() === (parts[0] || '').toLowerCase());
+  if (top) return [top, parts[1] ? titleCase(parts[1]) : (top === 'Science' ? '' : '')];
+  const flat = interestCategory(parts.length === 1 ? parts[0] : '', ...text);
+  return LEGACY_PATH[flat] || [flat, ''];
+}
+/** Interests as groups in a steady order (Science, Tech, ...), only groups that have something; each group's sub-groups
+ *  (Nature, Math, ...) listed with the interests that sit directly in the group, most recent first inside. */
 export function groupInterests(studies) {
   const by = new Map();
   for (const x of studies || []) {
     if (!by.has(x.category)) by.set(x.category, []);
     by.get(x.category).push(x);
   }
-  return INTEREST_CATEGORIES.filter((c) => by.has(c)).map((c) => ({ category: c, items: by.get(c) }));
+  return INTEREST_TOPS.filter((c) => by.has(c)).map((c) => {
+    const items = by.get(c);
+    const names = [...new Set(items.map((x) => x.sub).filter(Boolean))]
+      .sort((a, b) => (SUB_ORDER.indexOf(a) + 1 || 99) - (SUB_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
+    return { category: c, items, direct: items.filter((x) => !x.sub), subs: names.map((n) => ({ name: n, items: items.filter((x) => x.sub === n) })) };
+  });
 }
 
 /** The interests (with their notebook entries, newest first), most recently studied first. */
@@ -270,7 +292,7 @@ export function claudeInterests(rows) {
       slug: m[1], name: String(k.title || m[1]).trim(),
       level: Number.isFinite(lvl) ? Math.min(100, Math.max(0, lvl)) : 0,
       why: field(k.body, 'why'), known: field(k.body, 'known'), next: field(k.body, 'next'),
-      category: interestCategory(field(k.body, 'category'), String(k.title || m[1]), m[1].replace(/-/g, ' '), field(k.body, 'why'), field(k.body, 'known')),
+      ...(([category, sub]) => ({ category, sub }))(interestPath(field(k.body, 'category'), String(k.title || m[1]), m[1].replace(/-/g, ' '), field(k.body, 'why'), field(k.body, 'known'))),
       topicSlugs: field(k.body, 'topics').split(/[,|\s]+/).map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z0-9][a-z0-9-]{0,59}$/.test(s)),
       entries: list, updated: list[0]?.date || String(k.created_at || '').slice(0, 10),
     }];

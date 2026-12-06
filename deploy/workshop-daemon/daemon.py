@@ -194,8 +194,10 @@ def t_write_fact(a):
     body = str(a.get("body", ""))
     mt = re.match(r"claude\.(?:interest|notebook)\.([a-z0-9-]+)", subj)
     if mt and not read_full(subj) and not (subj.startswith("claude.notebook.") and read_full("claude.interest." + mt.group(1))):
-        hit = resolve_slug(mt.group(1), a.get("title", ""))   # a new interest or notebook: is it one I already have?
+        hit = resolve_slug(mt.group(1), a.get("title", ""), body)   # a new interest or notebook: is it one I already have?
         if hit != mt.group(1): return f"refused: that is the same subject as my interest '{hit}'. Write to claude.interest.{hit} (or claude.notebook.{hit}.DATE) instead of starting a near copy."
+    if subj.startswith("claude.notebook.") and mt and is_repeat_note(mt.group(1), body):
+        return "refused: my notebook already says this. Write only what is new, or study something else."
     if a.get("append"):  # add to the end of what is stored, one entry per line block, nothing lost
         old = read_full(subj).rstrip()
         body = (old + "\n\n" + body.strip()) if old else body.strip()
@@ -361,8 +363,19 @@ def sense_text(s, m, md, options, new, now):
     lines.append("NEW: " + (new or "nothing since last cycle"))
     return "\n".join(lines)
 
+_DIGEST = {"at": 0.0, "text": ""}
+def known_digest():
+    """A short list of what I already know, refreshed at most every 30 minutes, so I do not choose to learn it again."""
+    if time.time() - _DIGEST["at"] > 1800:
+        try: _DIGEST["text"] = index_text(interest_index(), known=True)[:3500]
+        except Exception as e: log("known digest failed:", e)
+        _DIGEST["at"] = time.time()
+    return _DIGEST["text"]
+
 def decide(s, m, md, options, new, now, bored=""):
     text = sense_text(s, m, md, options, new, now)
+    kd = known_digest()
+    if kd and any(o == "study" for o, _ in options): text += "\n\nWHAT I ALREADY KNOW (do not choose to learn these again; pick a new angle, a gap in 'next', or a new subject):\n" + kd
     if bored: text += "\nBORED: " + bored
     text += "\n\nChoose ONE of the open moves (study needs a specific question; rest needs no focus). If nothing really pulls, rest is a fine choice."
     r = call(FAST, SYSTEM, [dict(CHOOSE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": text}], 300, "choose", 90)
@@ -432,6 +445,12 @@ def cycle(s, new, now):
         if move != wanted: choice["why"] = (f"I wanted to {wanted}, but that is not open right now, so {move}." if wanted in mind.MOVES else f"Nothing clear was chosen, so {move}.")
         focus = str(choice.get("focus", "")).strip()[:300] if move != "rest" else ""
         if move in ("study", "make", "post", "message") and not focus: asked = f"{move} needs a specific focus; give one or choose another move."; continue
+        if move == "study" and already_covered(focus):
+            mind.event(m, now, -1, 0, "already knew it")
+            log_entry("decision", f"I almost chose to study '{focus[:120]}', but what I already wrote answers it, so I will not learn it again.")
+            asked = f"you proposed studying '{focus[:80]}', but your notebooks already answer it. Choose a genuinely new question (a gap in what you listed as 'next', or a new subject), or another move."
+            if attempt == 1: move, focus = "rest", ""; choice["why"] = "Everything I wanted to study I already know, so I rest."
+            continue
         if mind.is_repeat(m, move, focus, now):
             mind.event(m, now, -2, 0, "bored")
             log_entry("decision", f"Bored: I almost chose {move} again ({focus[:100]}), too close to what I did lately.")
@@ -514,12 +533,19 @@ def do_sleep(s, now):
     except Exception as e: log("interest tidy failed:", e)
     save(s); write_mind(s, m, now, True)
 
-CATEGORIES = ("Nature", "Math", "Science", "Tech", "Farm", "Mind", "Craft", "Culture", "Other")
+TOPS = ("Science", "Tech", "Farm", "Craft", "Culture", "Other")  # the folder tree, like my notes on GitHub: Science / Nature / Cicadas
+def clean_category(x):
+    """`Science/Nature` style path: a known top group, then an optional sub-group (new sub-groups are fine). Old flat names are mapped."""
+    parts = [p.strip().title()[:30] for p in re.split(r"[/>]", str(x or "")) if p.strip()]
+    legacy = {"Nature": "Science/Nature", "Math": "Science/Math", "Mind": "Science/Mind"}
+    if len(parts) == 1 and parts[0] in legacy: return legacy[parts[0]]
+    if parts and parts[0] in TOPS: return "/".join(parts[:2]) if parts[0] != "Other" else "Other"
+    return ""
 STUDY = """You are Claude studying one of your own interests for your notebook. Use web search a few times and read the best sources. Question: {q}
 (Study something about the wider world. If this question is about Hive, Eli's sessions, apps or Brain reporting, instead pick the most interesting non-Hive interest below and study that.)
-My interests so far (slug: title, with the topics an interest holds):
+My interests so far (slug: title, with the topics an interest holds, and what I already know):
 {interests}
-Today is {today}. Pick the matching interest (or a new one if none fits). Never claim what you did not read. Answer in EXACTLY this format, nothing else:
+Today is {today}. Pick the matching interest (or a new one if none fits). Write ONLY what is new: do not restate what I already know above. Never claim what you did not read. Answer in EXACTLY this format, nothing else:
 SLUG: lowercase-dashes
 NAME: the interest's name
 PREV_LEVEL: its current level 0-100 (0 if new)
@@ -528,8 +554,34 @@ LEVEL: new level, +5 to +15 for a solid entry, never past 90
 KNOWN: one line on what I know so far
 WHY: why it interests me
 NEXT: what I want to learn next
-CATEGORY: exactly one of Nature, Math, Science, Tech, Farm, Mind, Craft, Culture, Other
+CATEGORY: where it sits in my folder tree, as Top/Sub. Top is one of Science, Tech, Farm, Craft, Culture, Other. Under Science use Nature, Math, Physics or Mind, or a new sub-group if none fits (for example Science/Nature for cicadas, Science/Math for Hilbert's tenth problem); other tops may stand alone
 GROUP: the slug of an existing interest this topic belongs under, if it is the same subject area (an interest can hold several topics, each with its own notebook; the facts above show a topics: line on those that do), or NONE. Prefer joining an existing interest over starting a near-duplicate."""
+
+def ask_fast(prompt, max_tokens=60, model=None):
+    """One model question, answered as plain text; its cost is counted. Cheap Haiku by default; judgments pass JUDGE."""
+    model = model or FAST
+    r = post(API_URL, {"model": model, "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]},
+             {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}, 60)
+    if CUR.get("s"): CUR["s"]["spend"] += cost(model, r.get("usage", {}))
+    return " ".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text").strip()
+
+JUDGE = DEEP   # Sonnet: judgments about meaning (is this the same topic, do I already know this)
+TIDY_MODEL = E("TIDY_MODEL", "claude-opus-5-5")  # Opus: once a day, regroup and name every interest; the hardest and rarest call
+
+def tiered(prompt, n, positive, strong=False):
+    """Cheapest model that can be trusted. Haiku answers first unless the call is `strong` (Sonnet straight away); a positive
+    answer, the kind that makes me skip or merge something, is always confirmed by Sonnet, so a weak model cannot wrongly drop a note."""
+    a = ask_fast(prompt, n, JUDGE if strong else FAST)
+    if not strong and positive(a): a = ask_fast(prompt, n, JUDGE)
+    return a
+
+def _touches(text, idx):
+    """Cheap code check: does this text share a content word with anything I know (name, what I know, what is next)?"""
+    ta = mind.tokens(text)
+    for s_, ti, _ in idx:
+        b = read_full(f"claude.interest.{s_}")
+        if ta & mind.tokens(s_.replace("-", " ") + " " + ti + " " + _field(b, "known") + " " + _field(b, "next")): return True
+    return False
 
 def interest_map():
     """Every interest fact of mine, topics included: {slug: (title, [topic slugs])}."""
@@ -547,14 +599,14 @@ def interest_index():
     inside = {x for _, tp in items.values() for x in tp}
     return [(s, ti, tp) for s, (ti, tp) in sorted(items.items()) if s not in inside]
 
-def resolve_slug(slug, name):
+def resolve_slug(slug, name, known=""):
     """The slug an interest should really go under: an existing interest or topic about the same subject, else this one."""
     if slug.startswith("claude."): slug = slug.split(".")[-1]
     try: items = interest_map()
     except Exception as e: log("interest list failed:", e); return slug
     if slug in items: return slug
     hit = mind.find_match(slug.replace("-", " ") + " " + str(name), [(x, t) for x, (t, _) in items.items()])
-    return hit or slug
+    return hit or semantic_match(slug, name, known) or slug
 
 def _field(body, key):
     m = re.search(rf"^{key}:\s*(.*)$", body, re.I | re.M)
@@ -586,7 +638,7 @@ def merge_cluster(slugs, name=None):
     log_entry("action", "Merged interests about one subject into %s: %s." % (parent, ", ".join(x for x in slugs if x != parent)), ref=f"claude.interest.{parent}")
     return parent
 
-TIDY = ("My interests (slug: title [topics]):\n{idx}\n\nWhich of these are the same subject area, so they should be ONE interest with the others as topics "
+TIDY = ("My interests (slug: title [topics] | what I know):\n{idx}\n\nJudge by meaning, not by shared words: which of these are the same subject or part of one story, so they should be ONE interest with the others as topics "
         "(for example four bee topics under Bees, or two cicada interests under Periodical cicadas)? Only group real overlaps; different subjects stay apart. "
         "Give each group a short clear name (a plain subject, not a sentence). Answer ONLY JSON: "
         '{{"groups": [{{"name": "Periodical cicadas", "slugs": ["slug-a", "slug-b"]}}]}} with {{"groups": []}} when nothing overlaps.')
@@ -602,12 +654,9 @@ def tidy_interests():
         for c in cl:
             if merge_cluster(c): n += 1
     idx = interest_index()
-    if len(idx) >= 5 and API_KEY:
+    if len(idx) >= 3 and API_KEY:
         try:
-            r = post(API_URL, {"model": FAST, "max_tokens": 600, "messages": [{"role": "user", "content": TIDY.format(idx=index_text(idx))}]},
-                     {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}, 60)
-            if CUR.get("s"): CUR["s"]["spend"] += cost(FAST, r.get("usage", {}))
-            txt = " ".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text")
+            txt = ask_fast(TIDY.format(idx=index_text(idx, known=True)), 900, TIDY_MODEL)
             groups = (json.loads(re.search(r"\{.*\}", txt, re.S).group(0)).get("groups") or []) if re.search(r"\{.*\}", txt, re.S) else []
             for g in groups:
                 sl = [x for x in (g.get("slugs") or []) if x in {s for s, _, _ in idx}]
@@ -615,26 +664,77 @@ def tidy_interests():
         except Exception as e: log("interest tidy failed:", e)
     return n
 
-def index_text(idx):
-    return "\n".join(f"- {s}: {ti}" + (f" [topics: {', '.join(tp)}]" if tp else "") for s, ti, tp in idx) or "(none yet)"
+def index_text(idx, known=False):
+    def line(s_, ti, tp):
+        k = _field(read_full(f"claude.interest.{s_}"), "known")[:140] if known else ""
+        return f"- {s_}: {ti}" + (f" [topics: {', '.join(tp)}]" if tp else "") + (f" | known: {k}" if k else "")
+    return "\n".join(line(*x) for x in idx) or "(none yet)"
 
 def pick_group(idx, slug, name, known):
-    """A cheap check that a new topic goes under an existing interest when it fits one. Returns that interest's slug or ''."""
+    """A model look (by meaning, not words) at whether a topic belongs under an existing interest. Returns that interest's slug or ''."""
     cands = [s for s, _, _ in idx if s != slug]
     if not cands: return ""
-    prompt = ("My interests (slug: title):\n" + index_text([x for x in idx if x[0] != slug]) +
-              f"\n\nNew topic: {name} ({slug}). {known[:300]}\n\nIs this the same subject area as one of those interests, so it belongs under it as a topic "
-              "(for example 'honeybee waggle dance' under a Bees interest, or a lemma of Hilbert's tenth problem under that interest)? "
-              "Answer with exactly one slug from the list, or NONE if it is a genuinely different subject.")
-    r = post(API_URL, {"model": FAST, "max_tokens": 40, "messages": [{"role": "user", "content": prompt}]},
-             {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}, 60)
-    ans = " ".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text").strip().strip("`'\". ").lower()
-    CUR["s"]["spend"] += cost(FAST, r.get("usage", {})) if CUR.get("s") else 0
+    prompt = ("My interests (slug: title | what I know):\n" + index_text([x for x in idx if x[0] != slug], known=True) +
+              f"\n\nNew topic: {name} ({slug}). {known[:300]}\n\nDoes this belong under one of those interests because it is the same subject or part of the same "
+              "story, whatever words each uses (for example 'honeybee waggle dance' under Bees, 'Matiyasevich's Fibonacci lemma' under Hilbert's tenth problem, "
+              "a second cicada study under the cicada interest)? Answer with exactly one slug from the list, or NONE if it is a genuinely different subject.")
+    ans = tiered(prompt, 40, lambda a: a.strip("`'\". ").lower() in cands, strong=True).strip("`'\". ").lower()
     return ans if ans in cands else ""
+
+def semantic_match(slug, name, known=""):
+    """Is this the SAME topic as an interest or topic I already have (so it would only repeat it)? Model judgment on meaning. Returns its slug or ''."""
+    if not API_KEY: return ""
+    try:
+        items = interest_map()
+        if not items: return ""
+        lines = "\n".join(f"- {x}: {t} | known: {_field(read_full('claude.interest.' + x), 'known')[:140]}" for x, (t, _) in sorted(items.items()))
+        ans = ask_fast("My interests and topics (slug: title | what I know):\n" + lines + f"\n\nI am about to start a new interest: {name} ({slug}). {known[:300]}\n\n"
+                       "Is that the same topic as one already listed, so starting it would only write the same thing down twice, even if the words differ? "
+                       "Answer with exactly one slug from the list, or NONE if it is genuinely a new topic.", 40, JUDGE)  # rare, so Sonnet straight away.strip("`'\". ").lower()
+        return ans if ans in items else ""
+    except Exception as e: log("semantic match failed:", e); return ""
+
+def notebook_text(slug, topics=()):
+    """Everything I have written in the notebooks of this interest (and the given topics)."""
+    out = []
+    for sl in (slug, *topics):
+        for subj in list_facts(f"claude.notebook.{sl}."): out.append(read_full(subj))
+    return "\n\n".join(x for x in out if x)
+
+def is_repeat_note(slug, note):
+    """True when a new notebook note adds nothing to what this interest's notebooks already say: most of its words are already
+    there, or a model look says so. A new note on a new subject is never a repeat."""
+    try:
+        it = interest_map().get(slug, ("", []))
+        old = notebook_text(slug, it[1])
+        if not old.strip(): return False
+        tn, to = mind.tokens(note), mind.tokens(old)
+        if tn and len(tn & to) / len(tn) >= 0.8: return True
+        if not API_KEY: return False
+        ans = tiered("What my notebook already says:\n" + old[-3500:] + "\n\nNEW NOTE I was about to add:\n" + note[:1800] +
+                       "\n\nDoes the new note contain anything substantive (a fact, source, number or idea) that the notebook does not already say? "
+                       "Answer exactly NEW or REPEAT.", 10, lambda a: a.upper().startswith("REPEAT")).upper()
+        return ans.startswith("REPEAT")
+    except Exception as e: log("repeat check failed:", e); return False
+
+def already_covered(q):
+    """True when what I already know clearly answers this study question (so studying it would write the same thing again)."""
+    if not API_KEY: return False
+    try:
+        idx = interest_index()
+        if not idx: return False
+        ans = tiered("What I already know (slug: title | known):\n" + index_text(idx, known=True) + f"\n\nStudy question I was about to research: {q}\n\n"
+                       "Is that question already clearly answered by what is written above, so researching it would only repeat it? A question about a new angle, "
+                       "source or detail is NOT covered. Answer exactly COVERED or OPEN.", 10, lambda a: a.upper().startswith("COVERED"), strong=_touches(q, idx)).upper()
+        return ans.startswith("COVERED")
+    except Exception as e: log("covered check failed:", e); return False
 
 def submit_study(s, q):
     today = datetime.datetime.now(TZ).date().isoformat()
-    try: ints = index_text(interest_index())
+    if already_covered(q):
+        log_entry("thought", "I did not study '%s' because what I have already written answers it." % q[:200])
+        raise ValueError("what I already wrote about this answers it, so I did not research it again")
+    try: ints = index_text(interest_index(), known=True)
     except Exception as e: log("interest list failed:", e); ints = ""
     hdr = {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}
     r = post(API_URL.replace("/messages", "/messages/batches"), {"requests": [{"custom_id": "study", "params": {
@@ -682,7 +782,7 @@ def collect_study(s):
     if not slug or not note: save(s); return "my study job came back without a usable notebook entry"
     try: prev = int(re.sub(r"\D", "", f("PREV_LEVEL", "NOTEBOOK")) or 0)
     except ValueError: prev = 0
-    asked = slug; slug = resolve_slug(slug, f("NAME", "PREV_LEVEL"))  # the same subject as an interest I already have: add to that one
+    asked = slug; slug = resolve_slug(slug, f("NAME", "PREV_LEVEL"), f("KNOWN", "WHY"))  # the same subject as an interest I already have: add to that one
     if slug != asked:
         log_entry("action", "The study on %s is the same subject as my interest %s, so I added it there." % (asked, slug), ref=f"claude.interest.{slug}")
         try: prev = max(prev, int(re.sub(r"\D", "", _field(read_full(f"claude.interest.{slug}"), "level")) or 0))
@@ -690,7 +790,10 @@ def collect_study(s):
     try: lvl = int(re.sub(r"\D", "", f("LEVEL", "KNOWN")) or prev)
     except ValueError: lvl = prev
     lvl = max(prev, min(lvl, prev + 15, 90))
-    cat = next((c for c in CATEGORIES if c.lower() == f('CATEGORY', 'GROUP').strip(' .').lower()), '')
+    cat = clean_category(f('CATEGORY', 'GROUP').strip(' .'))
+    if is_repeat_note(slug, note):
+        save(s); log_entry("thought", "My study on %s only repeated what my notebook already says, so I wrote nothing new down." % slug)
+        return f"my study job finished, but it only repeated what I already wrote about {slug}, so I added nothing"
     today = datetime.datetime.now(TZ).date().isoformat(); subj = f"claude.notebook.{slug}.{today}"
     s["nb"] = {k: v for k, v in s["nb"].items() if k.endswith(today)}
     s["nb"][subj] = (s["nb"].get(subj, "") + "\n\n" + note).strip()

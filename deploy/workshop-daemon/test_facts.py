@@ -123,4 +123,46 @@ class T(unittest.TestCase):
         self.assertEqual(d.tidy_interests(), 1)
         self.assertEqual([s for s, _, _ in d.interest_index()], ["cicada-prime-cycles", "phyllotaxis"])
 
+    def test_judgments_use_the_better_model_and_a_covered_question_is_caught(self):
+        self._interests([("claude.interest.periodical-cicadas", "level: 12\nknown: 13 and 17 year cycles are prime", "Periodical cicadas")])
+        seen = []
+        def fake(url, body, headers, timeout=120):
+            seen.append(body["model"]); return {"content": [{"type": "text", "text": "COVERED"}], "usage": {"input_tokens": 1000, "output_tokens": 5}}
+        d.post = fake; d.API_KEY = "x"; d.CUR["s"] = {"spend": 0.0}
+        self.assertTrue(d.already_covered("Why are cicada cycles prime?"))   # shares words with what I know: Sonnet at once
+        self.assertEqual(seen, [d.JUDGE])
+        del seen[:]
+        self.assertTrue(d.already_covered("Zebra stripes at dawn"))           # no shared words: Haiku first, its YES confirmed by Sonnet
+        self.assertEqual(seen, [d.FAST, d.JUDGE])
+        self.assertGreater(d.CUR["s"]["spend"], 0)
+        self.assertEqual(d.JUDGE, d.DEEP)
+        d.post = lambda url, body, headers, timeout=120: {"content": [{"type": "text", "text": "OPEN"}], "usage": {}}
+        self.assertFalse(d.already_covered("Zebra stripes at dawn"))          # Haiku says OPEN: accepted, nothing more spent
+        self.assertEqual(d.TIDY_MODEL, "claude-opus-5-5")
+
+    def test_semantic_match_finds_a_same_topic_with_different_words(self):
+        self._interests([("claude.interest.periodical-cicadas", "level: 12\nknown: prime cycles", "Periodical cicadas")])
+        d.API_KEY = "x"; d.CUR["s"] = {"spend": 0.0}
+        d.post = lambda url, body, headers, timeout=120: {"content": [{"type": "text", "text": "periodical-cicadas"}], "usage": {}}
+        self.assertEqual(d.resolve_slug("magicicada-brood-lifecycles", "Magicicada brood life cycles", "17-year insects"), "periodical-cicadas")
+        d.post = lambda url, body, headers, timeout=120: {"content": [{"type": "text", "text": "NONE"}], "usage": {}}
+        self.assertEqual(d.resolve_slug("octopus-arms", "Octopus arms"), "octopus-arms")
+
+    def test_a_repeat_note_is_caught_by_words_and_by_the_model(self):
+        self._interests([("claude.interest.cicadas", "level: 12", "Cicadas"),
+                         ("claude.notebook.cicadas.2026-12-05", "Periodical cicadas emerge every thirteen or seventeen years in synchronized broods across the eastern United States", "Cicadas")])
+        d.API_KEY = "x"; d.CUR["s"] = {"spend": 0.0}
+        d.post = lambda url, body, headers, timeout=120: {"content": [{"type": "text", "text": "NEW"}], "usage": {}}
+        self.assertTrue(d.is_repeat_note("cicadas", "Periodical cicadas emerge every thirteen or seventeen years in synchronized broods"))   # by words
+        self.assertFalse(d.is_repeat_note("cicadas", "Nymphs feed on xylem fluid from tree roots for most of their lives, 2025 study"))
+        d.post = lambda url, body, headers, timeout=120: {"content": [{"type": "text", "text": "REPEAT"}], "usage": {}}
+        self.assertTrue(d.is_repeat_note("cicadas", "Nymphs feed on xylem fluid from tree roots for most of their lives, 2025 study"))  # by the model
+
+    def test_category_is_a_folder_path(self):
+        self.assertEqual(d.clean_category("science/nature"), "Science/Nature")
+        self.assertEqual(d.clean_category("Science > Insects"), "Science/Insects")
+        self.assertEqual(d.clean_category("Nature"), "Science/Nature")
+        self.assertEqual(d.clean_category("Farm"), "Farm")
+        self.assertEqual(d.clean_category("gibberish"), "")
+
 if __name__ == "__main__": unittest.main()
