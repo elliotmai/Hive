@@ -42,7 +42,7 @@ export function defaultLayout() {
       folder('f:farm', 'Farm', ['galaxyfarm', 'znt', 'cattlegraph']),
       app('letseat'), app('pool'), app('property'),
       app('ourden'), app('journal'), app('sidequest'), app('aerologger'),
-      folder('f:health', 'Health', ['stimultrack', 'alcohol']), app('finances'), app('calendar'), app('hivetasks'), app('notes'),
+      folder('f:health', 'Health', ['stimultrack', 'alcohol']), app('finances'), app('calendar'), app('hivetasks'), app('notes'), app('folks'),
       app('brain'), app('workshop'), app('insights'), app('muster'), app('feedback'), app('settings'),
       widget('trip'), widget('shopping'), widget('breeding'),
     ],

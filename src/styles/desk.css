@@ -10,7 +10,7 @@
 :root.dark .hive.desk { --rail-bg: #0b120e; --rail-hover: #142019; --rail-on: #1c2c23; --rail-line: #1b2820; }
 
 /* Everything that used to fill the window now fills the space beside the sidebar. */
-.desk .home-view, .desk .frame-view, .desk .brain-view, .desk .insights-view, .desk .finances-view, .desk .calendar-view, .desk .tasks-view, .desk .notes-view, .desk .workshop-view, .desk .app-veil { left: var(--rail-w); }
+.desk .home-view, .desk .frame-view, .desk .brain-view, .desk .insights-view, .desk .finances-view, .desk .calendar-view, .desk .tasks-view, .desk .notes-view, .desk .folks-view, .desk .workshop-view, .desk .app-veil { left: var(--rail-w); }
 .desk .wallpaper { left: var(--rail-w); right: 0; }
 .desk .face-pill { left: calc(var(--rail-w) + 12px); }
 .desk .home-view, .desk .frame-view { transition: left var(--d-move) var(--ease-out), right var(--d-move) var(--ease-out); }

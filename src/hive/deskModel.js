@@ -7,7 +7,7 @@ export const MOD = mac ? '⌘' : 'Ctrl';
 export const ALT = mac ? '⌥' : 'Alt';
 
 /** Hive's own tools that can take a side of the screen (Settings opens as a sheet, so it can't). */
-export const PANE_TOOLS = ['board', 'brain', 'insights', 'finances', 'calendar', 'hivetasks', 'notes', 'workshop'];
+export const PANE_TOOLS = ['board', 'brain', 'insights', 'finances', 'calendar', 'hivetasks', 'notes', 'folks', 'workshop'];
 
 /** What can sit in a pane: Hive's own tools above, and apps that are framed, with an address, not opened in a tab. */
 export const paneable = (id, inTab) => (CATALOG[id]?.native
