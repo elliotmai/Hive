@@ -147,8 +147,10 @@
       var next = parse(e.data.value);
       if (!next || !next.access_token || !next.expires_at || next.expires_at * 1000 < Date.now() + 60000) return;
       var cur = current();
-      // Keep a full sign-in made here. Replace nothing, or an earlier copy from Hive that is older.
-      if (cur && (cur.refresh_token || cur.expires_at >= next.expires_at)) return;
+      // Keep a sign-in made here that still works, and a copy from Hive that is as new. Replace nothing,
+      // an expired one (it can't be what the app is showing as signed in), or an older copy from Hive.
+      var live = cur && cur.expires_at * 1000 > Date.now() + 60000;
+      if (live && (cur.refresh_token || cur.expires_at >= next.expires_at)) return;
       write(e.data.value);
       if (!current()) return; // this browser refuses cookies in a frame: nothing to reload for
       var last = +sessionStorage.getItem('hive.sessionPush') || 0;
