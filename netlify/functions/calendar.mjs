@@ -7,6 +7,8 @@
  *   GET    /api/calendar/calendars                    → { accounts: [{ id, email, color, calendars }] } where you can add events
  *   POST   /api/calendar/events   { accountId, calendarId, title, allDay, start, end, timeZone, location?, description? } → { id }
  *   PATCH  /api/calendar/events   { accountId, calendarId, eventId, ...same fields, only those that change } → { ok }
+ *   POST   /api/calendar/sync     { accountId, calendarId, source, events: [{ key, ...same fields, endTimeZone? }] } → { added, updated, removed }
+ *          keeps one app's set of events (source, e.g. "wander:<tripId>") in a calendar; called by Wander's Subscribe sheet (CORS: app origins).
  *   DELETE /api/calendar/events   { accountId, calendarId, eventId } → { ok }
  *
  * Signed in with your Hive session. Only your own accounts can be changed (a
@@ -14,19 +16,33 @@
  */
 import { contextFor } from '../lib/actions/index.mjs';
 import { denFor } from '../lib/finances.mjs';
-import { CalendarError, changeEvent, createEvent, deleteEvent, load, writableCalendars } from '../lib/googleCalendar.mjs';
+import { CalendarError, changeEvent, createEvent, deleteEvent, load, syncEvents, writableCalendars } from '../lib/googleCalendar.mjs';
 import { householdMembers, householdOf } from '../lib/household.mjs';
-import { json } from '../lib/shared.mjs';
+import { isAppOrigin, json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
-export const config = { path: ['/api/calendar', '/api/calendar/calendars', '/api/calendar/events'] };
+export const config = { path: ['/api/calendar', '/api/calendar/calendars', '/api/calendar/events', '/api/calendar/sync'] };
 
 const membersOf = async (uid) => {
   const hid = await householdOf(uid);
   return hid ? householdMembers(hid) : [];
 };
 
+const cors = (req) => {
+  const o = req.headers.get('origin') || '';
+  return isAppOrigin(o) ? { 'access-control-allow-origin': o, vary: 'origin' } : {};
+};
+
 export async function handle(req, { verify = verifySupabaseToken, context = contextFor, members = membersOf, ...deps } = {}) {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: { ...cors(req), 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400' } });
+  }
+  const res = await run(req, { verify, context, members, ...deps });
+  for (const [k, v] of Object.entries(cors(req))) res.headers.set(k, v);
+  return res;
+}
+
+async function run(req, { verify, context, members, ...deps }) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
   try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
@@ -36,6 +52,11 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   const path = url.pathname.replace(/\/$/, '');
   const ctx = context(person);
   try {
+    if (path.endsWith('/sync')) {
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const body = await req.json().catch(() => ({}));
+      return json(200, await syncEvents(ctx, body && typeof body === 'object' ? body : {}, { den: denFor(ctx), ...deps }));
+    }
     if (path.endsWith('/events')) {
       const body = await req.json().catch(() => ({}));
       const call = { POST: createEvent, PATCH: changeEvent, DELETE: deleteEvent }[req.method];
