@@ -79,7 +79,7 @@ public class StripService extends Service {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                     PixelFormat.TRANSLUCENT);
-            p.gravity = Gravity.TOP;
+            p.gravity = Gravity.BOTTOM;
             try {
                 wm.addView(web, p);
             } catch (RuntimeException e) {         // overlay not allowed (yet): no strip
