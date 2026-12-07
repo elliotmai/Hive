@@ -36,13 +36,14 @@
   'use strict';
   if (typeof window === 'undefined' || window.hiveChrome || window.parent === window) return;
 
+  var previewParent = false;
   var HIVE = (function () {
     // On the dev or sandbox Hive (docs/dev-hive.md) the frame's parent is that Hive's branch deploy,
     // not production: talk to it. Anything else keeps the address this script came from.
     var PREVIEW = /^https:\/\/(dev|sandbox)--fridge-board-7u23\.netlify\.app$/;
     try {
       var up = (location.ancestorOrigins && location.ancestorOrigins[0]) || new URL(document.referrer).origin;
-      if (PREVIEW.test(up)) return up;
+      if (PREVIEW.test(up)) { previewParent = true; return up; }
     } catch (e) { /* no parent info: fall through */ }
     try { return new URL(document.currentScript.src).origin; } catch (e) { return 'https://hive.flyingdoublemranch.com'; }
   })();
@@ -109,6 +110,51 @@
     document.documentElement.classList.add('hive-chrome');
     fill();
   });
+
+  /*
+   * Dev/sandbox only (docs/dev-hive.md): this app is a branch deploy on netlify.app, where Hive's shared
+   * sign-in cookie can't reach. The preview Hive that framed it sends its session (no refresh token) as
+   * `hive:session`; it becomes this address's own hive-auth cookie, then the page reloads once to pick it up.
+   * Only from that preview Hive, only on a dev--/sandbox-- address, only when there is no usable session here.
+   */
+  if (previewParent && /^(dev|sandbox)--[a-z0-9-]+\.netlify\.app$/.test(location.hostname)) (function () {
+    var NAME = 'hive-auth', PREFIX = 'base64-', CHUNK = 3000;
+    var jar = function () {
+      var m = {};
+      document.cookie.split(/;\s*/).forEach(function (p) { var i = p.indexOf('='); if (i > 0) m[p.slice(0, i)] = p.slice(i + 1); });
+      return m;
+    };
+    var dec = function (v) { try { return decodeURIComponent(v); } catch (e) { return ''; } };
+    var parse = function (v) {
+      try {
+        if (!v || v.indexOf(PREFIX) !== 0) return null;
+        return JSON.parse(decodeURIComponent(escape(atob(v.slice(PREFIX.length).replace(/-/g, '+').replace(/_/g, '/')))));
+      } catch (e) { return null; }
+    };
+    var current = function () {
+      var m = jar(), v = '';
+      if (m[NAME] !== undefined) v = dec(m[NAME]);
+      else for (var n = 0; m[NAME + '.' + n] !== undefined; n++) v += dec(m[NAME + '.' + n]);
+      return parse(v);
+    };
+    var write = function (v) {
+      var m = jar(), opts = '; path=/; SameSite=Lax; Secure; Max-Age=31536000';
+      Object.keys(m).forEach(function (k) { if (k === NAME || k.indexOf(NAME + '.') === 0) document.cookie = k + '=; path=/; Max-Age=0'; });
+      for (var i = 0, n = 0; i < v.length; i += CHUNK, n++) document.cookie = NAME + '.' + n + '=' + encodeURIComponent(v.slice(i, i + CHUNK)) + opts;
+    };
+    window.addEventListener('message', function (e) {
+      if (e.origin !== HIVE || e.source !== window.parent || !e.data || e.data.type !== 'hive:session' || typeof e.data.value !== 'string') return;
+      var next = parse(e.data.value);
+      if (!next || !next.access_token || !next.expires_at || next.expires_at * 1000 < Date.now() + 60000) return;
+      var cur = current();
+      // Keep a full sign-in made here. Replace nothing, or an earlier copy from Hive that is older.
+      if (cur && (cur.refresh_token || cur.expires_at >= next.expires_at)) return;
+      write(e.data.value);
+      var last = +sessionStorage.getItem('hive.sessionPush') || 0;
+      if (Date.now() - last > 20000) { sessionStorage.setItem('hive.sessionPush', String(Date.now())); location.reload(); }
+    });
+    send({ type: 'hive:session?' });
+  })();
 
   var style = document.createElement('style');
   style.textContent = css;
