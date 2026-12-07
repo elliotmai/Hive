@@ -173,7 +173,7 @@ test('MCP: initialize, list tools, report, search, read, activity', async () => 
     'kitchen_meal_plan', 'kitchen_plan_meal', 'kitchen_change_meal', 'kitchen_pantry', 'kitchen_add_inventory', 'kitchen_shopping_list', 'kitchen_tick_shopping',
     'farm_chores', 'farm_tick_chores', 'farm_chore_list', 'farm_add_chore', 'farm_change_chore', 'farm_delete_chores', 'farm_groups', 'farm_sires', 'farm_tank', 'farm_tank_matches', 'farm_tank_link', 'farm_group_add_owner', 'farm_new_group', 'farm_group_add_our_cows', 'farm_log_breeding',
     'learnleaf_summary', 'learnleaf_tasks', 'learnleaf_task', 'learnleaf_subjects', 'learnleaf_projects', 'learnleaf_add_task', 'learnleaf_change_task', 'learnleaf_set_task_status', 'learnleaf_delete_tasks', 'learnleaf_add_subject', 'learnleaf_change_subject', 'learnleaf_add_project', 'learnleaf_change_project',
-    'calendar_events', 'calendar_free_together', 'folks_people', 'folks_add_note', 'folks_add_gift_idea', 'decisions', 'confirm']);
+    'calendar_events', 'calendar_free_together', 'task_list', 'task_add', 'task_change', 'folks_people', 'folks_add_note', 'folks_add_gift_idea', 'decisions', 'confirm']);
 
   const rep = await (await mcp(b, access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'report', arguments: {
     summary: 'Planning the garden beds', event: 'start', chat_title: 'Plan the garden', next_owner: 'YOU', next_line: 'Order cedar',
