@@ -138,8 +138,8 @@
       return parse(v);
     };
     var write = function (v) {
-      var m = jar(), opts = '; path=/; SameSite=Lax; Secure; Max-Age=31536000';
-      Object.keys(m).forEach(function (k) { if (k === NAME || k.indexOf(NAME + '.') === 0) document.cookie = k + '=; path=/; Max-Age=0'; });
+      var m = jar(), opts = '; path=/; SameSite=None; Secure; Partitioned; Max-Age=31536000'; // framed across sites (netlify.app is its own site): Lax is refused there
+      Object.keys(m).forEach(function (k) { if (k === NAME || k.indexOf(NAME + '.') === 0) document.cookie = k + '=; path=/; SameSite=None; Secure; Partitioned; Max-Age=0'; });
       for (var i = 0, n = 0; i < v.length; i += CHUNK, n++) document.cookie = NAME + '.' + n + '=' + encodeURIComponent(v.slice(i, i + CHUNK)) + opts;
     };
     window.addEventListener('message', function (e) {
@@ -150,6 +150,7 @@
       // Keep a full sign-in made here. Replace nothing, or an earlier copy from Hive that is older.
       if (cur && (cur.refresh_token || cur.expires_at >= next.expires_at)) return;
       write(e.data.value);
+      if (!current()) return; // this browser refuses cookies in a frame: nothing to reload for
       var last = +sessionStorage.getItem('hive.sessionPush') || 0;
       if (Date.now() - last > 20000) { sessionStorage.setItem('hive.sessionPush', String(Date.now())); location.reload(); }
     });
