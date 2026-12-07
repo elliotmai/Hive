@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.07',
     date: 'December 2026',
     items: [
+      'Hive TV: while you watch something else, a thin strip along the top of the screen keeps showing notices, who needs you and how many Claudes are working. Needs the new Hive TV app and a one-time permission.',
       'Fridge board: Coming up now shows your Hive Tasks along with Google Tasks, and a task that lives in both shows once. Tick one on the board and it is done in Hive Tasks.',
       'Fridge board: LearnLeaf tasks no longer show in Coming up. They stay in LearnLeaf.',
     ],

@@ -2,12 +2,14 @@ package com.flyingdoublemranch.hivetv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -75,6 +77,20 @@ public class MainActivity extends Activity {
         setContentView(web);
         hideBars();
         if (state != null) web.restoreState(state); else web.loadUrl(BuildConfig.TV_URL);
+        startStrip();
+    }
+
+    /**
+     * The notice strip over other apps. It needs the "display over other apps"
+     * permission, which a Fire TV only grants over ADB (see tv-app/README.md);
+     * without it the strip is simply off and nothing else changes.
+     */
+    private void startStrip() {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return;
+        try {
+            Intent i = new Intent(this, StripService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        } catch (RuntimeException ignored) { /* the system refused: no strip */ }
     }
 
     /** No network (or Hive is down): say so quietly and try again shortly. */
@@ -105,11 +121,13 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) { web.onResume(); web.resumeTimers(); }
+        StripService.hide();   // the full dashboard is on screen: no strip over it
     }
 
     @Override
     protected void onPause() {
         if (web != null) web.onPause();
+        StripService.show();   // left for a show or another app: show the strip
         super.onPause();
     }
 

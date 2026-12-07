@@ -116,3 +116,21 @@
 @keyframes tv-tick { to { transform: translateX(-50%); } }
 
 @media (prefers-reduced-motion: reduce) { .tv-stage * { animation: none !important; } }
+
+/* ---- the strip: /tv?strip, drawn over other apps by the Android app (tv-app/). 1920 × 72, see-through around the bar ---- */
+html:has(.tv-root.strip), html:has(.tv-root.strip) body { background: transparent !important; }
+.tv-root.strip { background: transparent; }
+.tv-stage.strip { height: 72px; }
+.tv-strip { position: absolute; inset: 0; display: flex; align-items: center; background: rgba(11, 12, 34, 0.94); color: #edeaff;
+  font: 700 32px var(--font); white-space: nowrap; overflow: hidden; border-bottom: 3px solid rgba(124, 140, 255, 0.55); }
+.tv-strip .lbl { background: #ff6b81; color: #fff; height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 28px; flex: none;
+  font: 700 32px var(--font-clock); letter-spacing: 0.04em; }
+.tv-strip .tally { display: flex; gap: 28px; padding: 0 32px; flex: none; font-size: 28px; color: #b9b4e0; font-variant-numeric: tabular-nums; }
+.tv-strip .tally b { color: #fff; }
+.tv-strip .tally .you.on, .tv-strip .tally .you.on b { color: #ff98a8; }
+.tv-strip .track { overflow: hidden; flex: 1; height: 100%; display: flex; align-items: center;
+  border-left: 2px solid rgba(160, 160, 255, 0.22); }
+.tv-strip .run { display: flex; gap: 90px; padding-left: 40px; flex: none; animation: tv-tick 40s linear infinite; color: #e6f5c8; }
+.tv-strip .run span { flex: none; }
+.tv-strip .run span.alert { color: #ff98a8; }
+.tv-strip .clk { flex: none; padding: 0 32px; font: 700 34px var(--font-clock); color: #fff; font-variant-numeric: tabular-nums; }
