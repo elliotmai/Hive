@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.07',
     date: 'December 2026',
     items: [
+      'Folks: birthdays on your calendars (Google’s Birthdays calendar, one called NH, or any event that says “birthday”) now fill in Folks on their own, and there is a Sync birthdays button. People you already have keep their own dates.',
       'Hive TV: press Play/Pause on the remote while Hive TV is on screen to turn the notice strip off or back on. Needs the new Hive TV app.',
       'Wren’s mind map is rebuilt to be readable: things sit in labeled groups instead of a tangle, names appear as you zoom in, and tapping anything fades the rest and shows why it is there. Search, filters by kind and time, a replay of its trains of thought, full screen, and a details sheet that keeps the map in view on a phone.',
       'Hive TV: while you watch something else, a thin strip along the bottom of the screen keeps showing notices, who needs you and how many Claudes are working. Needs the new Hive TV app and a one-time permission.',
