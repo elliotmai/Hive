@@ -17,7 +17,7 @@ Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everyt
 """
 import json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import graph, mind, sandbox, senses
+import graph, ledger, mind, sandbox, senses
 
 E = os.environ.get
 BRAIN = E("BRAIN_URL", "https://hive.flyingdoublemranch.com/api/brain/mcp")
@@ -85,9 +85,33 @@ def t_activity(a): return brain("activity", {})
 def t_needs_you(a): return brain("needs_you", {})
 def t_inbox(a): return brain("inbox", {})
 def t_workshop_list(a): return brain("workshop_list", {})
+BENCH_LINE = re.compile(r"^- (.+?) \[[^\]]*\] \(([a-z0-9][a-z0-9._-]*)\)[^\n]*\n\s+(.*)$", re.M)
+
+def bench_twin(keep):
+    """The key of a card already on the bench that is the same idea as this one (by meaning, judged by Sonnet), or ''.
+    Posting under a new key never makes a second copy of an idea: the old card is updated instead."""
+    if not API_KEY: return ""
+    try:
+        cards = {k: (ti, pi) for ti, k, pi in BENCH_LINE.findall(brain("workshop_list", {}))}
+        if keep.get("key") in cards or not cards: return ""
+        # cheap code check first: only cards that share content words with the new one go to the model
+        mine = mind.tokens(str(keep.get("title", "")) + " " + str(keep.get("pitch", "")))
+        near = {k: v for k, v in cards.items() if len(mine & mind.tokens(v[0] + " " + v[1])) >= 3}
+        if not near: return ""
+        lines = "\n".join(f"- {k}: {ti} | {pi[:160]}" for k, (ti, pi) in near.items())
+        ans = ask_fast(f"Ideas already on my bench (key: title | pitch):\n{lines}\n\nNew idea I want to post: {keep.get('title', '')} | {str(keep.get('pitch', ''))[:300]}\n\n"
+                       "Is the new idea the same idea as one already listed, the same question or project with different words, so posting it would put the same thing on the bench twice? "
+                       "A genuinely different question or project is NOT the same. Answer with exactly one key from the list, or NONE.", 40, JUDGE).strip("`'\". ").lower()
+        return ans if ans in near else ""
+    except Exception as e: log("bench twin check failed:", e); return ""
+
 def t_workshop_post(a):
     keep = {k: a[k] for k in ("key", "title", "pitch", "status", "link", "by") if k in a}
     keep["by"] = "Wren"
+    twin = bench_twin(keep)
+    if twin:
+        log_entry("thought", "I was about to put '%s' on the bench, but it is the same idea as %s, so I updated that card instead." % (str(keep.get("title", ""))[:120], twin))
+        keep["key"] = twin
     r = brain("workshop_post", keep)
     try: note_idea(keep, r)
     except Exception as e: log("idea link failed:", e)
@@ -422,6 +446,8 @@ def decide(s, m, md, options, new, now, bored=""):
     text = sense_text(s, m, md, options, new, now)
     kd = known_digest()
     if kd and any(o == "study" for o, _ in options): text += "\n\nWHAT I ALREADY KNOW (do not choose to learn these again; pick a new angle, a gap in 'next', or a new subject):\n" + kd
+    cd = cooling_text(s, now)
+    if cd and any(o == "study" for o, _ in options): text += "\n\n" + cd
     if bored: text += "\nBORED: " + bored
     text += "\nIf something specific led me to this move (an interest slug from the list above as interest:<slug>, a want as want:<id>), name it in follows.\n\nChoose ONE of the open moves (study needs a specific question; rest needs no focus). If nothing really pulls, rest is a fine choice."
     r = call(FAST, SYSTEM, [dict(CHOOSE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": text}], 900, "choose", 90)
@@ -508,6 +534,14 @@ def cycle(s, new, now):
         if move != wanted: choice["why"] = (f"I wanted to {wanted}, but it is closed ({closed_reasons(s, now).get(wanted, 'not open')}), so {move}." if wanted in mind.MOVES else f"Nothing clear was chosen, so {move}.")
         focus = str(choice.get("focus", "")).strip()[:600] if move != "rest" else ""
         if move in ("study", "make", "post", "message") and not focus: asked = f"{move} needs a specific focus; give one or choose another move."; continue
+        if move == "study":
+            root = topic_of_question(focus); left = cooling_left(s, root, now)
+            if left > 0:
+                mind.event(m, now, -1, 0, "too soon")
+                log_entry("decision", f"I almost chose to study '{focus[:120]}', but my last studies of {_TITLES.get('t', {}).get(root, root)} added nothing new, so I leave it for about {left / 3600:.0f} more hours.")
+                asked = f"you proposed studying '{focus[:80]}', but that topic is cooling down (your last studies of it added nothing new). Choose a different subject, or another move."
+                if attempt == 1: move, focus = "rest", ""; choice["why"] = "My usual subjects are cooling down, so I rest."
+                continue
         if move == "study" and already_covered(focus):
             mind.event(m, now, -1, 0, "already knew it")
             log_entry("decision", f"I almost chose to study '{focus}', but what I already wrote answers it, so I will not learn it again.")
@@ -854,6 +888,54 @@ def already_covered(q):
         return ans.startswith("COVERED")
     except Exception as e: log("covered check failed:", e); return False
 
+# ---------- one paper once, one topic at a time ----------
+def root_of(slug):
+    """The interest a topic lives under (itself when it is not a topic of anything)."""
+    try:
+        for parent, (_, tp) in interest_map().items():
+            if slug in tp: return parent
+    except Exception as e: log("root lookup failed:", e)
+    return slug
+
+def topic_of_question(q):
+    """Which of my interests a study question is about (a cheap Haiku look, by meaning), or ''."""
+    if not API_KEY: return ""
+    try:
+        idx = interest_index()
+        if not idx: return ""
+        lines = "\n".join(f"- {s_}: {ti}" + (f" (also: {', '.join(tp)})" if tp else "") for s_, ti, tp in idx)
+        ans = ask_fast("My interests:\n" + lines + f"\n\nStudy question: {q}\n\nWhich ONE interest is this question about, the same subject area whatever words are used? "
+                       "Answer with exactly one slug from the list, or NONE if it is a different subject.", 40).strip("`'\". ").lower()
+        return ans if ans in {s_ for s_, _, _ in idx} else ""
+    except Exception as e: log("topic look failed:", e); return ""
+
+def seed_read(s):
+    """Once: every source my notebooks already cite goes on the read list, so nothing I have read is opened again."""
+    if s.get("read_seeded"): return
+    read = s.setdefault("read", {})
+    for subj in list_facts("claude.notebook."):
+        slug = subj.split(".")[2] if subj.count(".") >= 3 else ""
+        for u in ledger.sources(read_full(subj)): read.setdefault(u, {"slug": slug, "at": time.time()})
+    s["read_seeded"] = True; save(s); log("read list seeded:", len(read), "sources")
+
+def cooling_left(s, root, now):
+    return ledger.cooling((s.get("topics") or {}).get(root, []), now) if root else 0
+
+def cooling_text(s, now):
+    names = {x: t_ for x, t_ in _TITLES.get("t", {}).items()}
+    cool = [f"{names.get(r, r)} ({left / 3600:.0f}h)" for r in (s.get("topics") or {}) if (left := cooling_left(s, r, now)) > 0]
+    return ("COOLING DOWN (my last studies of these added nothing new; do not study them again for now, pick another subject): " + "; ".join(cool)) if cool else ""
+
+def record_topic(s, root, new, now):
+    h = ledger.trim_hist((s.setdefault("topics", {})).get(root, []), now)
+    s["topics"][root] = h + [{"at": now, "new": bool(new)}]
+
+def read_list_for(s, root, n=60):
+    """The addresses already read about this topic (else the latest of all), for the study job to skip."""
+    read = s.get("read") or {}
+    mine = [u for u, v in read.items() if v.get("slug") and root_of(v["slug"]) == root] if root else []
+    return (mine or list(read))[-n:]
+
 def submit_study(s, q, origin=None, why=""):
     today = datetime.datetime.now(TZ).date().isoformat()
     if already_covered(q):
@@ -861,11 +943,15 @@ def submit_study(s, q, origin=None, why=""):
         raise ValueError("what I already wrote about this answers it, so I did not research it again")
     try: ints = index_text(interest_index(), known=True)
     except Exception as e: log("interest list failed:", e); ints = ""
+    try: seed_read(s)
+    except Exception as e: log("read seeding failed:", e)
+    root = topic_of_question(q); done = read_list_for(s, root)
+    ints += "\nSOURCES I HAVE ALREADY READ (never open these again; find different ones, and if there are no new sources, say so in NOTEBOOK and write nothing else): " + (" ".join(done) if done else "none yet")
     hdr = {"content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}
     r = post(API_URL.replace("/messages", "/messages/batches"), {"requests": [{"custom_id": "study", "params": {
         "model": DEEP, "max_tokens": 8000, "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
         "messages": [{"role": "user", "content": STUDY.format(q=q, interests=ints, today=today)}]}}]}, hdr, 60)
-    s.setdefault("batches", []).append({"id": r["id"], "q": q, "at": time.time(), "from": origin, "why": why}); s["last_study"] = time.time(); save(s)
+    s.setdefault("batches", []).append({"id": r["id"], "q": q, "at": time.time(), "from": origin, "why": why, "root": root}); s["last_study"] = time.time(); save(s)
     log("study batch submitted:", r["id"], q); log_entry("study", f"Handed this question to my study job: {q}", ref=r["id"])
 
 def join_group(group, slug):
@@ -917,8 +1003,12 @@ def collect_study(s):
     except ValueError: lvl = prev
     lvl = max(prev, min(lvl, prev + 15, 90))
     cat = clean_category(f('CATEGORY', 'CONNECTS|GROUP').strip(' .'))
-    if is_repeat_note(slug, note):
-        save(s); log_entry("thought", "My study on %s only repeated what my notebook already says, so I wrote nothing new down." % slug)
+    urls = ledger.sources(note); fresh, seen = ledger.split_new(urls, s.setdefault("read", {})); root = root_of(slug); nowt = time.time()
+    for u in urls: s["read"].setdefault(u, {"slug": slug, "at": nowt})   # opened once: on the list for good, even when the note is dropped
+    only_old = bool(urls) and not fresh   # every source it cites I had already read
+    if only_old or is_repeat_note(slug, note):
+        record_topic(s, root, False, nowt)
+        save(s); log_entry("thought", ("My study on %s only went back to papers I had already read" if only_old else "My study on %s only repeated what my notebook already says") % slug + ", so I wrote nothing new down.")
         return f"my study job finished, but it only repeated what I already wrote about {slug}, so I added nothing"
     today = datetime.datetime.now(TZ).date().isoformat(); subj = f"claude.notebook.{slug}.{today}"
     s["nb"] = {k: v for k, v in s["nb"].items() if k.endswith(today)}
@@ -941,6 +1031,7 @@ def collect_study(s):
             idx = interest_index(); g2 = pick_group(idx, slug, f("NAME", "PREV_LEVEL") or slug, f("KNOWN", "WHY"))
             if g2 and slug in {x[0] for x in idx}: join_group(g2, slug)  # only a topic that is not already inside an interest
         except Exception as e: log("grouping check failed:", e)
+    record_topic(s, root, True, nowt)
     save(s)
     return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
 
