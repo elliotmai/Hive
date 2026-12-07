@@ -8,6 +8,8 @@
  *
  * Environment (Netlify → Project configuration → Environment variables):
  *   HIVE_SIGNING_KEY   the private half of HIVE_PUBLIC_KEY (src/config/hive.js). Secret.
+ *   HIVE_DEV_SIGNING_KEY  the same for branch deploys (the dev and sandbox Hive): its public half is each app's
+ *                      HIVE_PUBLIC_KEY in Branch deploys. Used only when HIVE_SIGNING_KEY is absent.
  * Hive's Supabase project comes from src/config/supabase.js.
  */
 import { CATALOG } from '../../src/config/catalog.js';
