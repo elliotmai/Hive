@@ -26,7 +26,7 @@ private work.
 ## Notice strip over a show
 
 While Hive TV is in the background (you left it to watch something), the app
-draws a thin strip along the top of the screen with Hive's notices, how many
+draws a thin strip along the bottom of the screen with Hive's notices, how many
 asks need you and how many Claudes are working. It is Hive's own page
 `/tv?strip` in a see-through WebView, so it changes with normal Hive deploys.
 It hides when Hive TV is on screen and never takes the remote.
