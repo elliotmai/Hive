@@ -16,7 +16,7 @@ const WEEK = 7;
 /** On a household screen, whose it is (`who`: an initial, `whoName`); nothing otherwise. */
 const whoOf = (t) => (t.who ? { who: t.who, whoName: t.whoName || '' } : {});
 
-export function mergeTodos({ learnleaf = [], subjects = {}, google = [] }, now) {
+export function mergeTodos({ learnleaf = [], subjects = {}, google = [], hive = [] }, now) {
   const today = startOf(now);
   const dated = [];
   const undated = [];
@@ -25,7 +25,16 @@ export function mergeTodos({ learnleaf = [], subjects = {}, google = [] }, now) 
     const [subject, color] = subjects[t.subject] ?? ['No subject', 'var(--muted)'];
     dated.push({ key: `ll:${t.id}`, source: 'learnleaf', id: t.id, name: t.name, due: parseDate(t.due), time: t.time || '', color, tag: subject, ...whoOf(t) });
   }
+  for (const t of hive) {
+    const row = { key: `h:${t.id}`, source: 'hive', id: t.id, name: t.title, time: '', color: 'var(--ahead)', tag: 'Hive Tasks', ...whoOf(t) };
+    if (t.due) dated.push({ ...row, due: parseDate(t.due) });
+    else undated.push({ ...row, due: null, n: null });
+  }
+  // A Hive task that lives on a Google account comes back through Google Tasks too: show it once.
+  const same = (t) => `${String(t.title ?? '').trim().toLowerCase()}|${String(t.due || '').slice(0, 10)}`;
+  const have = new Set(hive.map(same));
   for (const t of google) {
+    if (have.has(same(t))) continue;
     const row = { key: `g:${t.list}:${t.id}`, source: 'google', id: t.id, list: t.list, name: t.title, time: '', color: 'var(--ahead)', tag: t.listTitle || 'Google Tasks', ...whoOf(t) };
     if (t.due) dated.push({ ...row, due: parseDate(t.due) });
     else undated.push({ ...row, due: null, n: null });

@@ -86,12 +86,12 @@ export function useLiveBoard() {
     ? send(`item:${i.id}`, `/api/shopping/${encodeURIComponent(i.id)}`, { bought: on }, `Couldn't update ${i.name} in KitchenHub`)
     : (inList(setLocalBought)(i.id, on), true));
   const setTodo = (t, on) => {
-    const isLive = live(t.source === 'google' ? 'gtasks' : 'tasks');
+    const isLive = live(t.source === 'google' ? 'gtasks' : t.source === 'hive' ? 'hivetasks' : 'tasks');
     if (!isLive) { inList(setLocalTodos)(t.key, on); return true; }
     const path = t.source === 'google'
       ? `/api/todos/google/${encodeURIComponent(t.list)}/${encodeURIComponent(t.id)}`
-      : `/api/todos/learnleaf/${encodeURIComponent(t.id)}`;
-    return send(`todo:${t.key}`, path, { done: on }, `Couldn't update ${t.name} in ${t.source === 'google' ? 'Google Tasks' : 'LearnLeaf'}`);
+      : t.source === 'hive' ? `/api/todos/hive/${encodeURIComponent(t.id)}` : `/api/todos/learnleaf/${encodeURIComponent(t.id)}`;
+    return send(`todo:${t.key}`, path, { done: on }, `Couldn't update ${t.name} in ${t.source === 'google' ? 'Google Tasks' : t.source === 'hive' ? 'Hive Tasks' : 'LearnLeaf'}`);
   };
 
   /** Flip, and offer Undo when something was ticked off. True when it landed. */

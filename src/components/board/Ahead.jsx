@@ -70,7 +70,7 @@ function Breeding({ b, now, phone }) {
 const MAX_ANYTIME = 5;
 const timeOf = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(/\s/g, '').toLowerCase();
 const dayName = (d, n) => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${wd(d)} ${short(d)}`);
-const SOURCES = [['tasks', 'LearnLeaf'], ['gtasks', 'Google'], ['trips', 'Wander'], ['breeding', 'ZNT']];
+const SOURCES = [['hivetasks', 'Hive Tasks'], ['gtasks', 'Google'], ['trips', 'Wander'], ['breeding', 'ZNT']];
 
 /** On a household screen: whose this is, as their initial ("E", or "E+K" for both). */
 function Who({ of }) {
@@ -153,7 +153,7 @@ export function ComingUp({ tl, todoDone, onToggleTodo, hiddenEvents, phone, stat
       <div className="zh">
         <h2>Coming up</h2>
         <SourceNotes status={status} />
-        {phone && <span className="zh-links"><OpenIn app="learnleaf" path="tasks" /><OpenIn app="wander" path="trips" /></span>}
+        {phone && <span className="zh-links"><OpenIn app="wander" path="trips" /></span>}
       </div>
       <div className="scroll" data-scroll>
         {tl.overdue.length > 0 && (
