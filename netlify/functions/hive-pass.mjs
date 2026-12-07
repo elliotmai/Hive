@@ -13,6 +13,7 @@
 import { CATALOG } from '../../src/config/catalog.js';
 import { PASS_SECONDS, signPass } from '../lib/hiveAssertion.mjs';
 import { env, json, isAppOrigin } from '../lib/shared.mjs';
+import { projectForHost } from '../../src/config/supabase.js';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 import { admin } from '../lib/household.mjs';
 import { isScreen, screenPass, withMembers } from '../lib/screens.mjs';
@@ -49,7 +50,7 @@ async function handle(req) {
   const idToken = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let user;
   try {
-    user = await verifySupabaseToken(idToken);
+    user = await verifySupabaseToken(idToken, { url: projectForHost(new URL(req.url).hostname).url });
   } catch (e) {
     console.warn('[hive-pass] refused:', e.message);
     return json(401, { error: 'Unauthorized' });
