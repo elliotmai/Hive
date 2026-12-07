@@ -25,7 +25,7 @@ import { createServerClient } from '@supabase/ssr';
 import { CATALOG } from '../../src/config/catalog.js';
 import { projectForHost, sessionCookieOptions } from '../../src/config/supabase.js';
 import { signPass } from '../lib/hiveAssertion.mjs';
-import { env } from '../lib/shared.mjs';
+import { passSigningKey } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 import { passApps } from './hive-pass.mjs';
 import { isPreviewOriginOf } from '../../src/config/channel.js';
@@ -96,7 +96,7 @@ export default async (req) => {
   const app = q.get('app') || '';
   const to = safeReturn(app, q.get('return'));
   if (!to) return new Response('Unknown app or return address', { status: 400, headers: { 'content-type': 'text/plain' } });
-  const key = env('HIVE_SIGNING_KEY');
+  const key = passSigningKey();
   if (!key) return back(to, null);
   let user = null, cookies = [];
   try { ({ user, cookies } = await userFromCookie(req)); } catch (e) { console.warn('[hive-hop] no session:', e.message); }
