@@ -34,7 +34,18 @@ export function TV() {
   const { user, ready } = useHiveUser();
   const scale = useStageScale();
   const demo = demoMode(); // /tv?demo: sample data, no sign-in (previews and screenshots)
-  if (!ready) return <div className="tv-root" />;
+  const strip = stripMode(); // /tv?strip: just the notice strip, drawn over a show by the Android app
+  if (!ready) return <div className={strip ? 'tv-root strip' : 'tv-root'} />;
+  if (strip) {
+    // Signed out: stay see-through (the app reloads this page once the TV is paired).
+    return (
+      <div className="tv-root strip">
+        <div className="tv-stage strip" style={{ transform: `scale(${scale})` }}>
+          {user || demo ? <Dashboard scale={scale} demo={demo} strip /> : null}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="tv-root">
       <div className="tv-stage" style={{ transform: `scale(${scale})` }}>
@@ -44,9 +55,12 @@ export function TV() {
   );
 }
 
-/** How much to scale the 1920 × 1080 stage to fit the window. */
+/** /tv?strip: the thin notice strip the Android app draws over other apps. */
+const stripMode = () => new URLSearchParams(window.location.search).has('strip');
+
+/** How much to scale the 1920 × 1080 stage (or the 1920 × 72 strip) to fit the window. */
 function useStageScale() {
-  const get = () => Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  const get = () => (stripMode() ? window.innerWidth / 1920 : Math.min(window.innerWidth / 1920, window.innerHeight / 1080));
   const [s, setS] = useState(get);
   useEffect(() => {
     const on = () => setS(get());
@@ -107,7 +121,7 @@ function useSettled(value, ms) {
   return held;
 }
 
-function Dashboard({ scale, demo }) {
+function Dashboard({ scale, demo, strip = false }) {
   const now = useTick(15_000);
   const date = new Date(now);
   const real = useBrain(!demo);
@@ -164,7 +178,7 @@ function Dashboard({ scale, demo }) {
   const chimed = useRef(0);
   const askList = useMemo(() => (brain && !demo ? askKeys(nodes, events, now, me) : null), [brain, demo, nodes, events, now, me]);
   useEffect(() => {
-    if (!askList || !extras.loaded) return; // wait to know whose Needs you it is
+    if (strip || !askList || !extras.loaded) return; // never chime over a show; wait to know whose Needs you it is
     const at = chimeFor(asked.current, askList, { last: chimed.current, night: isNight(new Date()) });
     if (at) { chimed.current = at; chime(); }
     asked.current = askList;
@@ -180,6 +194,24 @@ function Dashboard({ scale, demo }) {
   const wx = board?.weather;
   const today = wx?.days?.[0];
   const WxIcon = { sun: Sun, partly: CloudSun, cloud: Cloud, rain: CloudRain }[wx?.code] || Cloud;
+
+  if (strip) {
+    return (
+      <footer className="tv-strip" aria-label="Hive notices">
+        <div className="lbl"><Megaphone size={34} weight="fill" />HIVE</div>
+        <div className="tally">
+          <span className={T.you ? 'you on' : 'you'}><b>{T.you}</b> need{T.you === 1 ? 's' : ''} you</span>
+          <span className="claude"><b>{T.claude}</b> Claude working</span>
+        </div>
+        <div className="track">
+          <div className="run" style={{ animationDuration: `${Math.max(30, notices.length * 9)}s` }}>
+            {[0, 1].map((k) => notices.map((n, i) => <span key={`${k}-${i}`} className={n.tone}>{n.text}</span>))}
+          </div>
+        </div>
+        <div className="clk">{tvClock(date)}</div>
+      </footer>
+    );
+  }
 
   return (
     <div className="tv-mix" style={{ '--dx': `${x}px`, '--dy': `${y}px` }}>

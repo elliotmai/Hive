@@ -10,6 +10,7 @@
  *
  * Outside calls take `f` (fetch) for the tests.
  */
+import { createHash } from 'node:crypto';
 import { tokenFor } from './googleAccounts.mjs';
 
 const API = 'https://www.googleapis.com/calendar/v3';
@@ -162,9 +163,11 @@ export function eventBody(input, { partial = false } = {}) {
     } else {
       if (!DATE_TIME.test(start || '') || !DATE_TIME.test(end || '')) throw new CalendarError(400, 'Pick a start and end time.');
       if (!isZone(input.timeZone)) throw new CalendarError(400, 'Hive needs your time zone to save a timed event.');
-      if (end <= start) throw new CalendarError(400, 'The event has to end after it starts.');
+      if (end <= start && !input.endTimeZone) throw new CalendarError(400, 'The event has to end after it starts.');
+      // A flight can land in another zone: `endTimeZone` is optional and, when given, only the end moves.
+      const endZone = input.endTimeZone && isZone(input.endTimeZone) ? input.endTimeZone : input.timeZone;
       out.start = { dateTime: start.length === 16 ? `${start}:00` : start, timeZone: input.timeZone };
-      out.end = { dateTime: end.length === 16 ? `${end}:00` : end, timeZone: input.timeZone };
+      out.end = { dateTime: end.length === 16 ? `${end}:00` : end, timeZone: endZone };
     }
   }
   return out;
@@ -232,4 +235,82 @@ export async function deleteEvent(ctx, input, { f = fetch, den } = {}) {
   const token = await ownToken(ctx, input.accountId, { f, den });
   await gsend(f, token, 'DELETE', target(input.accountId, input.calendarId, input.eventId));
   return { ok: true };
+}
+
+const SOURCE_RE = /^[a-z0-9:_-]{1,80}$/;
+const KEY_RE = /^[A-Za-z0-9_-]{1,100}$/;
+export const MAX_SYNC = 300;
+
+/** Google event ids are lowercase hex here, so the same source+key is always the same event. */
+const syncId = (source, key) => createHash('sha1').update(`${source}\n${key}`).digest('hex');
+
+async function graw(f, token, method, url, body) {
+  const res = await f(url, {
+    method,
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(12000),
+  });
+  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  return { status: res.status, ok: res.ok, data };
+}
+
+/**
+ * Keep a set of events from another app (Wander) in one Google calendar.
+ * `source` names the set ("wander:<tripId>"), each event has a stable `key`.
+ * Running it again updates what changed, adds what's new, and removes what the
+ * app no longer has (only events this source made). Your own accounts only.
+ */
+export async function syncEvents(ctx, input, { f = fetch, den } = {}) {
+  const { source, events } = input;
+  if (!SOURCE_RE.test(source || '')) throw new CalendarError(400, 'Missing source.');
+  if (!Array.isArray(events) || events.length > MAX_SYNC) throw new CalendarError(400, `Send up to ${MAX_SYNC} events.`);
+  const wanted = new Map();
+  for (const e of events) {
+    if (!e || !KEY_RE.test(e.key || '')) throw new CalendarError(400, 'Every event needs a key.');
+    wanted.set(syncId(source, e.key), { ...eventBody(e), extendedProperties: { private: { hiveSource: source } } });
+  }
+  const token = await ownToken(ctx, input.accountId, { f, den });
+  const base = target(input.accountId, input.calendarId);
+  const bad = (r) => { throw new CalendarError(r.status === 403 || r.status === 404 ? 403 : r.status === 401 ? 409 : 502, r.status === 403 || r.status === 404 ? 'Google won’t let that calendar be changed.' : r.status === 401 ? 'Link this account again in Settings.' : 'Google didn’t take that. Try again.'); };
+
+  // What this source already put there.
+  const have = new Set();
+  let page = '';
+  do {
+    const q = `privateExtendedProperty=${encodeURIComponent(`hiveSource=${source}`)}&maxResults=250&fields=nextPageToken,items(id)${page ? `&pageToken=${page}` : ''}`;
+    const r = await graw(f, token, 'GET', `${base}?${q}`);
+    if (!r.ok) bad(r);
+    (r.data.items || []).forEach((i) => have.add(i.id));
+    page = r.data.nextPageToken || '';
+  } while (page);
+
+  const out = { added: 0, updated: 0, removed: 0 };
+  const jobs = [];
+  for (const [id, body] of wanted) {
+    jobs.push(async () => {
+      if (have.has(id)) {
+        const r = await graw(f, token, 'PUT', `${base}/${id}`, { ...body, status: 'confirmed' });
+        if (!r.ok) bad(r);
+        out.updated++;
+        return;
+      }
+      const r = await graw(f, token, 'POST', base, { ...body, id });
+      if (r.status === 409) { // made before and deleted since: bring it back
+        const back = await graw(f, token, 'PUT', `${base}/${id}`, { ...body, status: 'confirmed' });
+        if (!back.ok) bad(back);
+        out.updated++;
+      } else if (!r.ok) bad(r);
+      else out.added++;
+    });
+  }
+  for (const id of have) if (!wanted.has(id)) {
+    jobs.push(async () => {
+      const r = await graw(f, token, 'DELETE', `${base}/${id}`);
+      if (!r.ok && r.status !== 404 && r.status !== 410) bad(r);
+      out.removed++;
+    });
+  }
+  for (let i = 0; i < jobs.length; i += 6) await Promise.all(jobs.slice(i, i + 6).map((j) => j()));
+  return out;
 }

@@ -157,3 +157,30 @@ test('only calendars you can write to are offered', async () => {
   const out = await writableCalendars(ownCtx(), { f: writer() });
   assert.deepEqual(out[0].calendars.map((c) => c.id), ['me@x.com']);
 });
+
+import { syncEvents } from './googleCalendar.mjs';
+
+test('sync adds new, updates known, removes what the app dropped, and only its own', async () => {
+  const f = writer();
+  const g = f;
+  const wrapped = async (url, init = {}) => {
+    if (String(url).includes('privateExtendedProperty')) {
+      f.calls.push({ url: String(url), method: 'GET', body: null });
+      return json({ items: [{ id: 'gone0000' }] });
+    }
+    return g(url, init);
+  };
+  wrapped.calls = f.calls;
+  const out = await syncEvents(ownCtx(), { accountId: 'a1', calendarId: 'me@x.com', source: 'wander:t1', events: [
+    { key: 'leg-1', title: 'Flight', start: '2026-12-04T15:00', end: '2026-12-04T09:00', timeZone: 'America/Chicago', endTimeZone: 'Europe/London' },
+    { key: 'stay-1', title: 'Hotel', allDay: true, start: '2026-12-04', end: '2026-12-08' },
+  ] }, { f: wrapped });
+  assert.equal(out.added, 2);
+  assert.equal(out.removed, 1);
+  assert.ok(f.calls.some((c) => c.method === 'DELETE' && /gone0000$/.test(c.url)));
+  const posts = f.calls.filter((c) => c.method === 'POST' && /\/events$/.test(c.url));
+  assert.equal(posts.length, 2);
+  assert.match(posts[0].body.id, /^[0-9a-f]{40}$/);
+  assert.equal(posts[0].body.extendedProperties.private.hiveSource, 'wander:t1');
+  await assert.rejects(syncEvents(ownCtx(), { accountId: 'a1', calendarId: 'c', source: 'BAD SOURCE', events: [] }, { f }), /source/);
+});

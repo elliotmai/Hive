@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.flyingdoublemranch.hivetv.overlaytest'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.flyingdoublemranch.hivetv.overlaytest'
+        minSdk 22
+        targetSdk 28   // test app: keeps foreground-service rules simple on old Fire OS
+        versionCode 1
+        versionName '1.0'
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+}

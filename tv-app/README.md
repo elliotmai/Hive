@@ -23,6 +23,28 @@ Settings, Household screen, *Add a household screen*, and type the code with
 the remote. The TV signs in as the household, so it never shows anyone's
 private work.
 
+## Notice strip over a show
+
+While Hive TV is in the background (you left it to watch something), the app
+draws a thin strip along the top of the screen with Hive's notices, how many
+asks need you and how many Claudes are working. It is Hive's own page
+`/tv?strip` in a see-through WebView, so it changes with normal Hive deploys.
+It hides when Hive TV is on screen and never takes the remote.
+
+It needs Android's "display over other apps" permission. A Fire TV has no
+screen for it, so grant it once from a computer with ADB:
+
+    adb shell appops set com.flyingdoublemranch.hivetv SYSTEM_ALERT_WINDOW allow
+
+Then open Hive TV once, and press Home. Without the permission the strip is
+simply off. Not on Vega OS sticks (they don't run Android apps).
+
+Testing before a release: `./gradlew assembleRelease -PtvUrl=https://dev--fridge-board-7u23.netlify.app/tv`
+builds an app that opens the dev deploy (`public/tv/hive-tv-dev.apk`, served at
+`/tv/hive-tv-dev.apk`). It signs in on its own (pair it again from Hive's
+Household screen settings) and uses versionCode 3; the app on `main` must be
+rebuilt with a higher `GITHUB_RUN_NUMBER` than any test build you installed.
+
 Remote: **Menu** reloads the page, **Back** leaves the app.
 
 ## Build
