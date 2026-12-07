@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMap, defaultCollapsed, visible, neighbors, trailSteps, clusterNames } from './mindMapModel.js';
+import { buildMap, layoutMap, neighbors, searchNodes, shownIds, trailSteps, clusterNames } from './mindMapModel.js';
 import { claudeNotes, graphInfo, mindInfo, streamLines } from './workshopModel.js';
 
 const entry = (slug, date, text) => ({ slug, date, text, sources: [], id: `${slug}${date}` });
@@ -40,31 +40,54 @@ test('the trail is Wren’s own links in time order, and neighbors say what led 
   assert.deepEqual(neighbors(map, 'want:w1').to.map((e) => e.id), ['e3']);
 });
 
-test('collapsing folds a cluster into one node, merges and hides edges, and expands back', () => {
-  const map = buildMap({ studies, mind, ideas, graph });
-  const open = visible(map);
-  const folded = visible(map, { collapsed: new Set(['Science / Nature']) });
-  assert.ok(folded.nodes.find((n) => n.id === 'cl:Science / Nature' && n.count === 3));   // the interest and its two notes
-  assert.ok(!folded.nodes.some((n) => n.id === 'interest:cicadas'));
-  assert.ok(folded.edges.some((e) => e.a === 'cl:Science / Nature' || e.b === 'cl:Science / Nature'));
-  assert.ok(!folded.edges.some((e) => e.a === e.b));
-  assert.ok(open.nodes.length > folded.nodes.length);
-  assert.equal(visible(map, { kinds: new Set(['interest']) }).nodes.every((n) => n.kind === 'interest'), true);
-});
-
-test('walking the trail in time shows only what existed by then', () => {
+test('kinds, range and replay decide what is shown, and links follow their ends', () => {
   const map = buildMap({ studies, mind, ideas, graph, now: t0 + 86400000 });
-  const early = visible(map, { until: t0 + 1e6 + 1, structure: false });
-  assert.ok(early.edges.some((e) => e.edgeId === 'e2')); assert.ok(!early.edges.some((e) => e.edgeId === 'e3'));
-  assert.ok(!early.nodes.some((n) => n.id === 'mood:1'));
+  const all = shownIds(map);
+  assert.equal(all.nodes.size, map.nodes.length);
+  assert.ok(all.edges.has('e1') && all.edges.has('e3'));
+  const onlyInterests = shownIds(map, { kinds: new Set(['interest']) });
+  assert.ok([...onlyInterests.nodes].every((id) => id.startsWith('interest:')));
+  assert.ok(!onlyInterests.edges.has('e2'));                                  // its end is hidden
+  const early = shownIds(map, { until: t0 + 1e6 + 1 });
+  assert.ok(early.edges.has('e2')); assert.ok(!early.edges.has('e3')); assert.ok(!early.nodes.has('mood:1'));
+  const recent = shownIds(map, { since: t0 + 1.5e6 });
+  assert.ok(recent.nodes.has('mood:1') && recent.nodes.has('want:w1'));      // want:w1 is touched by a link recorded since
+  assert.ok(!recent.edges.has('e1'));
 });
 
-test('a big map starts folded except around the newest thing; a small one starts open', () => {
-  assert.equal(defaultCollapsed(buildMap({ studies, mind, ideas, graph })).size, 0);
-  const many = Array.from({ length: 70 }, (_, i) => ({ slug: `s${i}`, name: `S ${i}`, level: 1, category: i % 2 ? 'Tech' : 'Science', sub: i % 2 ? '' : 'Nature', updated: '2026-12-01', entries: [] }));
-  const big = buildMap({ studies: many, mind: null, ideas: [], graph: { edges: [], moods: [] } });
-  const shut = defaultCollapsed(big);
-  assert.equal(shut.size, 1); assert.ok(clusterNames(big).includes('Tech'));
+test('search needs every word, ranks names first, and looks inside reasons and notes', () => {
+  const map = buildMap({ studies, mind, ideas, graph });
+  assert.equal(searchNodes(map, '').length, 0);
+  assert.equal(searchNodes(map, 'prime numbers')[0].id, 'interest:primes');
+  assert.ok(searchNodes(map, 'prime').some((n) => n.id === 'want:w1'));
+  assert.ok(searchNodes(map, 'hiding bug').some((n) => n.id === 'interest:cicadas'));   // from its reason
+  assert.equal(searchNodes(map, 'zzzz').length, 0);
+});
+
+test('the layout puts every node somewhere, groups apart, notes by their interest, and ignores filters', () => {
+  const map = buildMap({ studies, mind, ideas, graph });
+  const a = layoutMap(map); const b = layoutMap(map);
+  assert.equal(a.pos.size, map.nodes.length);
+  assert.deepEqual([...a.pos], [...b.pos]);                                   // same picture every time
+  for (const p of a.pos.values()) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
+  for (let i = 0; i < a.halos.length; i++) for (let j = i + 1; j < a.halos.length; j++) {
+    const h = a.halos[i]; const k = a.halos[j];
+    assert.ok(Math.hypot(h.x - k.x, h.y - k.y) >= h.r + k.r, `${h.cluster} and ${k.cluster} do not overlap`);
+  }
+  const d = (x, y) => Math.hypot(a.pos.get(x).x - a.pos.get(y).x, a.pos.get(x).y - a.pos.get(y).y);
+  assert.ok(d('note:cicadas:2026-12-04', 'interest:cicadas') < 120);
+  const ids = [...a.pos.keys()];
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) assert.ok(d(ids[i], ids[j]) > 30, `${ids[i]} and ${ids[j]} are apart`);
+});
+
+test('a big map still lays out apart and inside its groups', () => {
+  const many = Array.from({ length: 90 }, (_, i) => ({ slug: `s${i}`, name: `S ${i}`, level: 1, category: ['Tech', 'Science', 'Farm'][i % 3], sub: i % 2 ? '' : 'Nature', updated: '2026-12-01', entries: [{ slug: `s${i}`, date: '2026-12-01', text: 't', sources: [] }, { slug: `s${i}`, date: '2026-12-02', text: 't', sources: [] }] }));
+  const map = buildMap({ studies: many, mind: null, ideas: [], graph: { edges: [], moods: [] } });
+  const { pos, halos } = layoutMap(map);
+  assert.equal(pos.size, map.nodes.length);
+  const byCluster = new Map(halos.map((h) => [h.cluster, h]));
+  for (const n of map.nodes) { const h = byCluster.get(n.cluster); const p = pos.get(n.id); assert.ok(Math.hypot(p.x - h.x, p.y - h.y) <= h.r, `${n.id} inside ${n.cluster}`); }
+  assert.ok(clusterNames(map).includes('Tech'));
 });
 
 test('the graph facts are read whole from every month and merged by id', () => {

@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.07',
     date: 'December 2026',
     items: [
+      'Wren’s mind map is rebuilt to be readable: things sit in labeled groups instead of a tangle, names appear as you zoom in, and tapping anything fades the rest and shows why it is there. Search, filters by kind and time, a replay of its trains of thought, full screen, and a details sheet that keeps the map in view on a phone.',
       'Hive TV: while you watch something else, a thin strip along the bottom of the screen keeps showing notices, who needs you and how many Claudes are working. Needs the new Hive TV app and a one-time permission.',
       'Fridge board: Coming up now shows your Hive Tasks along with Google Tasks, and a task that lives in both shows once. Tick one on the board and it is done in Hive Tasks.',
       'Fridge board: LearnLeaf tasks no longer show in Coming up. They stay in LearnLeaf.',

@@ -34,7 +34,7 @@ test('Claude’s notes are read from claude.* facts, newest journal first, super
   assert.deepEqual(n.interests, ['cattle genetics', 'kitchen timers']);
   assert.deepEqual(n.unfinished, ['journal page']);
   assert.deepEqual(n.journal.map((j) => j.date), ['2026-12-03', '2026-12-02']);
-  assert.deepEqual(claudeNotes([]), { note: '', thinking: '', interests: [], studies: [], unfinished: [], stream: [], spend: null, mind: null, sleep: null, journal: [], journalEntries: [] });
+  assert.deepEqual(claudeNotes([]), { note: '', thinking: '', interests: [], studies: [], unfinished: [], stream: [], spend: null, mind: null, sleep: null, graph: { edges: [], moods: [] }, journal: [], journalEntries: [] });
 });
 
 test('latestIdea is the newest added one; ideasToday counts since local midnight', () => {

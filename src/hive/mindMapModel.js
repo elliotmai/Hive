@@ -48,46 +48,92 @@ export function buildMap({ studies = [], mind = null, ideas = [], graph = { edge
   return { nodes: [...nodes.values()], byId: nodes, edges, trail: mine.slice().sort((a, b) => a.at - b.at) };
 }
 
-/** Which clusters start folded: with a small map, none; with a big one every cluster of more than 6 nodes, except the one holding the newest thing. */
-export function defaultCollapsed(map) {
-  if (map.nodes.length <= 60) return new Set();
-  const size = new Map();
-  for (const n of map.nodes) size.set(n.cluster, (size.get(n.cluster) || 0) + 1);
-  const newest = [...map.nodes].sort((a, b) => b.at - a.at)[0];
-  return new Set([...size].filter(([c, k]) => k > 6 && c !== newest?.cluster).map(([c]) => c));
-}
+/** The ranges the map can be narrowed to, in milliseconds back from now (null = all time). */
+export const RANGES = [{ id: 'all', label: 'All time', ms: null }, { id: 'week', label: 'Past week', ms: 7 * 86400000 }, { id: 'day', label: 'Past day', ms: 86400000 }];
 
 /**
- * What to draw. `kinds` is the set of node kinds shown; `collapsed` the clusters folded into one node; `until` (ms) hides anything
- * newer, so the map can be walked in time order. Edges follow their ends: an edge between two folded clusters becomes one edge
- * (with a count); an edge inside one folded cluster disappears.
+ * What is on screen. `kinds` is the set of node kinds shown; `since` (ms) keeps only things from then on (or touched by a link
+ * recorded since); `until` (ms) hides anything newer, so the map can be walked in time order. Positions never depend on this
+ * (see layoutMap), so filtering and replay never make things jump. Returns the shown node ids and shown edge ids.
  */
-export function visible(map, { kinds = new Set(KIND_ORDER), collapsed = new Set(), until = null, structure = true } = {}) {
-  // Walking the trail: a thing is there once it existed, or once a link I recorded touches it.
-  const touched = new Set(until == null ? [] : map.trail.filter((e) => e.at <= until).flatMap((e) => [e.a, e.b]));
-  const shown = map.nodes.filter((n) => kinds.has(n.kind) && (until == null || n.at <= until || touched.has(n.id)));
-  const ids = new Set(shown.map((n) => n.id));
-  const rep = new Map(); const clusters = new Map();
-  for (const n of shown) {
-    if (collapsed.has(n.cluster)) {
-      const cid = `cl:${n.cluster}`; rep.set(n.id, cid);
-      if (!clusters.has(cid)) clusters.set(cid, { id: cid, kind: 'cluster', label: n.cluster, full: n.cluster, cluster: n.cluster, count: 0, at: n.at, kinds: {} });
-      const c = clusters.get(cid); c.count++; c.at = Math.max(c.at, n.at); c.kinds[n.kind] = (c.kinds[n.kind] || 0) + 1;
-    } else rep.set(n.id, n.id);
+export function shownIds(map, { kinds = new Set(KIND_ORDER), since = null, until = null } = {}) {
+  const touch = (from, to) => new Set(map.trail.filter((e) => (from == null || e.at >= from) && (to == null || e.at <= to)).flatMap((e) => [e.a, e.b]));
+  const late = since == null ? null : touch(since, null);
+  const early = until == null ? null : touch(null, until);
+  const nodes = new Set(map.nodes.filter((n) => kinds.has(n.kind)
+    && (since == null || n.at >= since || late.has(n.id))
+    && (until == null || n.at <= until || early.has(n.id))).map((n) => n.id));
+  const edges = new Set(map.edges.filter((e) => nodes.has(e.a) && nodes.has(e.b)
+    && (e.structural || ((since == null || e.at >= since) && (until == null || e.at <= until)))).map((e) => e.id));
+  return { nodes, edges };
+}
+
+/** Things matching what was typed: every word must appear somewhere in the name, reason, notes or group; names that start with it rank first. */
+export function searchNodes(map, query, limit = 8) {
+  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const out = [];
+  for (const n of map.nodes) {
+    const name = `${n.full} ${n.label}`.toLowerCase();
+    const rest = `${n.cluster || ''} ${n.why || ''} ${n.known || ''} ${n.next || ''} ${n.text || ''} ${n.note || ''}`.toLowerCase();
+    if (!words.every((w) => name.includes(w) || rest.includes(w))) continue;
+    const score = words.reduce((t, w) => t + (name.startsWith(w) ? 4 : name.includes(w) ? 3 : 1), 0);
+    out.push({ n, score });
   }
-  const outNodes = [...shown.filter((n) => !collapsed.has(n.cluster)), ...clusters.values()];
-  const seen = new Map();
-  for (const e of map.edges) {
-    if (!ids.has(e.a) || !ids.has(e.b)) continue;
-    if (e.structural && (!structure || e.at && until != null && e.at > until)) continue;
-    if (!e.structural && until != null && e.at > until) continue;
-    const a = rep.get(e.a); const b = rep.get(e.b);
-    if (a === b) continue;
-    const key = `${a}>${b}${e.structural ? 's' : ''}`;
-    const old = seen.get(key);
-    if (old) old.count++; else seen.set(key, { id: key, a, b, count: 1, structural: !!e.structural, kind: e.kind, why: e.why, edgeId: e.id });
+  return out.sort((a, b) => b.score - a.score || b.n.at - a.n.at).slice(0, limit).map((x) => x.n);
+}
+
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+const sunflower = (count, spacing) => Array.from({ length: count }, (_, i) => { const r = spacing * Math.sqrt(i + 0.5); return { x: r * Math.cos(i * GOLDEN), y: r * Math.sin(i * GOLDEN) }; });
+
+/**
+ * Where everything sits: a fixed picture that does not depend on any filter. Every group is a round region; inside it the
+ * interests lie in a sunflower spiral (even spacing, no overlaps) and each interest's notes fan out around it, away from the
+ * middle; the regions are packed together biggest first. Returns { pos: Map id -> {x,y}, halos: [{ cluster, x, y, r, count }] }.
+ */
+export function layoutMap(map, { gap = 44 } = {}) {
+  const deg = new Map();
+  for (const e of map.trail) { deg.set(e.a, (deg.get(e.a) || 0) + 1); deg.set(e.b, (deg.get(e.b) || 0) + 1); }
+  const groups = new Map();
+  for (const n of map.nodes) { if (!groups.has(n.cluster)) groups.set(n.cluster, []); groups.get(n.cluster).push(n); }
+  const local = [];
+  for (const [cluster, list] of groups) {
+    const ids = new Set(list.map((n) => n.id));
+    const notesOf = new Map();
+    const lead = [];
+    for (const n of list) {
+      if (n.kind === 'note' && ids.has(`interest:${n.slug}`)) { const k = `interest:${n.slug}`; if (!notesOf.has(k)) notesOf.set(k, []); notesOf.get(k).push(n); } else lead.push(n);
+    }
+    lead.sort((a, b) => (b.kind === 'interest') - (a.kind === 'interest') || (deg.get(b.id) || 0) - (deg.get(a.id) || 0) || b.at - a.at);
+    const spacing = lead.some((n) => n.kind === 'interest') ? 104 : lead.every((n) => n.kind === 'mood') ? 54 : 100;
+    const pts = sunflower(lead.length, spacing);
+    const pos = new Map(); let extent = 0;
+    lead.forEach((n, i) => { pos.set(n.id, pts[i]); extent = Math.max(extent, Math.hypot(pts[i].x, pts[i].y)); });
+    for (const [owner, notes] of notesOf) {
+      const o = pos.get(owner); const out = Math.atan2(o.y, o.x);
+      notes.sort((a, b) => a.at - b.at).forEach((n, i) => {
+        const ring = Math.floor(i / 5); const inRing = Math.min(5, notes.length - ring * 5); const k = i - ring * 5;
+        const ang = out + (k - (inRing - 1) / 2) * 0.62; const rad = 70 + ring * 42;
+        const p = { x: o.x + rad * Math.cos(ang), y: o.y + rad * Math.sin(ang) };
+        pos.set(n.id, p); extent = Math.max(extent, Math.hypot(p.x, p.y));
+      });
+    }
+    local.push({ cluster, pos, r: extent + 92, count: list.length });
   }
-  return { nodes: outNodes, edges: [...seen.values()] };
+  local.sort((a, b) => b.r - a.r || a.cluster.localeCompare(b.cluster));
+  const placed = [];
+  for (const c of local) {
+    if (!placed.length) { c.x = 0; c.y = 0; } else {
+      for (let s = 1; s < 40000; s++) {
+        const d = 6 * Math.sqrt(s) * 3; const x = d * Math.cos(s * GOLDEN); const y = d * Math.sin(s * GOLDEN);
+        if (placed.every((q) => Math.hypot(q.x - x, q.y - y) >= q.r + c.r + gap)) { c.x = x; c.y = y; break; }
+      }
+    }
+    placed.push(c);
+  }
+  const pos = new Map();
+  for (const c of local) for (const [id, p] of c.pos) pos.set(id, { x: c.x + p.x, y: c.y + p.y });
+  return { pos, halos: local.map((c) => ({ cluster: c.cluster, x: c.x, y: c.y, r: c.r, count: c.count })) };
 }
 
 /** What led to this node and what it led to (Wren's own links only), oldest first. */
