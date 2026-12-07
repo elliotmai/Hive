@@ -17,8 +17,8 @@ const PROJECTS = {
     key: 'sb_publishable_fZo1FUg_j4O1EHH-W2Jr1A_4P8W3o2S',
   },
   dev: {
-    url: 'https://qhnpylohyxtxlcmzxtss.supabase.co',
-    key: 'sb_publishable_657XRx6ZUmVWJkcbBy6y-g_SasaIk5-',
+    url: 'https://tlnexcgdobbgqmlgvujg.supabase.co',
+    key: 'sb_publishable_sQF-X7NXiKpI4-7Rq5EyPw_QYkP-NEu',
   },
 };
 
