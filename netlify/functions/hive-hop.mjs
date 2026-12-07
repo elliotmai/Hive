@@ -23,7 +23,7 @@
  */
 import { createServerClient } from '@supabase/ssr';
 import { CATALOG } from '../../src/config/catalog.js';
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, sessionCookieOptions } from '../../src/config/supabase.js';
+import { projectForHost, sessionCookieOptions } from '../../src/config/supabase.js';
 import { signPass } from '../lib/hiveAssertion.mjs';
 import { env } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
@@ -75,7 +75,9 @@ export async function userFromCookie(req, { verify = verifySupabaseToken, client
   const options = sessionCookieOptions(HIVE_HOST);
   if (!jar.some((c) => c.name === options.name || c.name.startsWith(`${options.name}.`))) return { user: null, cookies: [] };
   const cookies = [];
-  const sb = client(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  // Dev and sandbox Hive sign in against the dev database branch (src/config/supabase.js).
+  const project = projectForHost(new URL(req.url).hostname);
+  const sb = client(project.url, project.key, {
     cookieOptions: options,
     cookies: {
       getAll: () => jar,
@@ -86,7 +88,7 @@ export async function userFromCookie(req, { verify = verifySupabaseToken, client
   const { data } = await sb.auth.getSession(); // refreshes an expired session and hands back the new cookies
   const token = data?.session?.access_token;
   if (!token) return { user: null, cookies };
-  return { user: await verify(token), cookies };
+  return { user: await verify(token, { url: project.url }), cookies };
 }
 
 export default async (req) => {

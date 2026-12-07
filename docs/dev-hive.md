@@ -14,15 +14,15 @@ An app with no branch deploy keeps its production address and says so: **AeroLog
 - The browser tab says `Hive (dev)`.
 - Do not install the dev Hive as an app on a phone or the fridge tablet.
 
-## The data is real
+## The data (Hive's database is a separate dev branch)
 
-Dev and sandbox apps run different **code** on the same **data**. Every app's databases (Hive's Supabase, GalaxyFarm's, the apps that still have their own Firebase) and sign-ins are the production ones. Anything added, changed, deleted or sent from the dev Hive is saved for real. That includes the phone notifications an app sends through Hive notify (the notify keys are the same on every deploy). What differs:
+The dev and sandbox Hive use a **Supabase branch** of Hive's project (`develop`, ref `qhnpylohyxtxlcmzxtss`): the same schema, built from `supabase/migrations`, with fake data and its own sign-ins. Nothing done on the dev Hive touches real Hive data. `src/config/supabase.js` picks the project from the address (`projectFor`, `projectForHost`), so it needs no env var. It costs about $10 a month while it exists.
 
-- **Usage tracking is off** on dev: `hive-track.js` records nothing on a `dev--`/`sandbox--` address, and the dev Hive forwards no usage batches. Insights stays about real use.
-- **Scheduled functions and crons only run on production deploys** (Netlify never runs them on branch deploys), so dev does not double any timer.
-- A dev migration still touches the one real database. Run migrations on the usual rules (backup first, CI green), not "to try it on dev".
-
-If a change must not touch real data, test it against a copy of the data first; there is deliberately no second database.
+- Keep it in step: apply each new migration to the branch too (`apply_migration` on the branch ref), or the dev Hive will miss the new tables.
+- The branch has no real accounts. Sign in with the dev test account (see Signing in), or sign up on the dev Hive.
+- Still real: **apps with their own databases** (GalaxyFarm, cattle-graph, the Firebase apps) and the Netlify functions that use the service-role key (`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` have no branch scope, so they point at production). Anything saved through those, including phone notifications through Hive notify, is real.
+- **Usage tracking is off** on dev, and **crons only run on production deploys**.
+- Run migrations on the usual rules (backup first, CI green) against production; the branch is where to try them first.
 
 ## Signing in
 
