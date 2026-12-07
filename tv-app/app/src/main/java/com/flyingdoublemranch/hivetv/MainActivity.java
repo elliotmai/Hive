@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Toast;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
@@ -86,6 +87,7 @@ public class MainActivity extends Activity {
      * without it the strip is simply off and nothing else changes.
      */
     private void startStrip() {
+        if (!StripService.enabled(this)) return;   // Eli switched it off (Play/Pause on the remote)
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return;
         try {
             Intent i = new Intent(this, StripService.class);
@@ -142,7 +144,17 @@ public class MainActivity extends Activity {
         // Menu reloads the page (handy after a deploy); Back leaves the app.
         if (code == KeyEvent.KEYCODE_MENU && web != null) { web.reload(); return true; }
         if (code == KeyEvent.KEYCODE_BACK && web != null && web.canGoBack()) { web.goBack(); return true; }
+        // Play/Pause switches the notice strip over other apps off and on (remembered).
+        if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && e.getRepeatCount() == 0) { toggleStrip(); return true; }
         return super.onKeyDown(code, e);
+    }
+
+    private void toggleStrip() {
+        boolean on = !StripService.enabled(this);
+        StripService.setEnabled(this, on);
+        if (on) startStrip(); else stopService(new Intent(this, StripService.class));
+        Toast.makeText(this, on ? "Notice strip on. It shows when you leave Hive TV."
+                : "Notice strip off. Press Play/Pause to turn it back on.", Toast.LENGTH_LONG).show();
     }
 
     @Override
