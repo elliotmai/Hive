@@ -29,7 +29,9 @@ While Hive TV is in the background (you left it to watch something), the app
 draws a thin strip along the bottom of the screen with Hive's notices, how many
 asks need you and how many Claudes are working. It is Hive's own page
 `/tv?strip` in a see-through WebView, so it changes with normal Hive deploys.
-It hides when Hive TV is on screen and never takes the remote.
+It hides when Hive TV is on screen and never takes the remote. Press **Play/Pause**
+on the remote while Hive TV is on screen to switch the strip off or back on
+(remembered; a message on screen says which).
 
 It needs Android's "display over other apps" permission. A Fire TV has no
 screen for it, so grant it once from a computer with ADB:

@@ -5,6 +5,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -34,7 +35,14 @@ public class StripService extends Service {
     private static final String STRIP_URL = BuildConfig.TV_URL + "?strip=1";
     private static final long SETTLE_MS = 2500;   // let the page load its data before showing
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final String PREFS = "hivetv";
+    private static final String KEY_ON = "strip_on";
     private static StripService live;
+
+    /** Is the strip switched on? Default yes; Play/Pause in Hive TV flips it. */
+    public static boolean enabled(Context c) { return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ON, true); }
+
+    public static void setEnabled(Context c, boolean on) { c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply(); }
 
     private WindowManager wm;
     private WebView web;
