@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AddressBook, Archive, CalendarBlank, Cake, CaretLeft, Check, Gift, Heart, MagnifyingGlass, Note, PencilSimple, PhoneCall, Plus, Trash, X,
+  AddressBook, Archive, ArrowsClockwise, CalendarBlank, Cake, CaretLeft, Check, Gift, Heart, MagnifyingGlass, Note, PencilSimple, PhoneCall, Plus, Trash, X,
 } from '@phosphor-icons/react';
 import '@/styles/folks.css';
 import { callApi } from '@/data/api';
@@ -20,6 +20,8 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage may be blocked */ } },
 };
 const CACHE_KEY = 'hive.folks.cache';
+const SYNC_KEY = 'hive.folks.birthdaySync';
+const SYNC_EVERY = 6 * 3600 * 1000;
 const cacheRead = () => { try { return JSON.parse(store.get(CACHE_KEY) || 'null'); } catch { return null; } };
 const tzNow = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago'; } catch { return 'America/Chicago'; } };
 
@@ -59,6 +61,24 @@ export function Folks({ onHome, signedIn }) {
     } else setState((s) => ({ ...s, loading: false, error: r.data?.error || 'Folks couldn’t load. Try again.' }));
   }, []);
   useEffect(() => { if (signedIn) load(); }, [signedIn, load]);
+
+  /** Birthdays on your calendars into Folks. Quiet on its own when opened (at most every 6 hours); the button always says what happened. */
+  const [syncing, setSyncing] = useState(false);
+  const syncBirthdays = useCallback(async (loud) => {
+    setSyncing(true);
+    const r = await callApi('/api/folks/sync', { method: 'POST', body: {} });
+    if (!live.current) return;
+    setSyncing(false);
+    if (!r.ok) { if (loud) setNote(r.data?.error || 'Couldn’t read your calendars. Try again.'); return; }
+    store.set(SYNC_KEY, String(Date.now()));
+    const d = r.data;
+    const added = d.addedPeople.length + d.addedDates.length;
+    if (added) { await load(); setNote(`Added ${d.addedPeople.length ? `${d.addedPeople.length} new ${d.addedPeople.length === 1 ? 'person' : 'people'}` : ''}${d.addedPeople.length && d.addedDates.length ? ' and ' : ''}${d.addedDates.length ? `${d.addedDates.length} ${d.addedDates.length === 1 ? 'birthday' : 'birthdays'} for people you had` : ''} from your calendar.`); }
+    else if (loud) setNote(d.problems?.length ? d.problems[0] : d.found ? 'Your calendar birthdays are all in Folks already.' : d.accounts ? 'No birthdays found on your calendars.' : 'Link a Google account in Settings to read birthdays from your calendar.');
+  }, [load]);
+  useEffect(() => {
+    if (signedIn && Date.now() - Number(store.get(SYNC_KEY) || 0) > SYNC_EVERY) syncBirthdays(false);
+  }, [signedIn, syncBirthdays]);
 
   const people = useMemo(() => state.people || [], [state.people]);
   const dates = useMemo(() => state.dates || [], [state.dates]);
@@ -121,6 +141,9 @@ export function Folks({ onHome, signedIn }) {
                   <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'is-on' : ''} onClick={() => setTab(id)}>{label}</button>
                 ))}
               </div>
+              <button type="button" className="fk-chip fk-sync" disabled={syncing} onClick={() => syncBirthdays(true)}>
+                <ArrowsClockwise weight="bold" className={syncing ? 'is-spin' : ''} aria-hidden="true" />{syncing ? 'Reading your calendar…' : 'Sync birthdays from calendar'}
+              </button>
               {note && <div className="fk-note" role="status"><span>{note}</span><button type="button" onClick={() => setNote(null)} aria-label="Dismiss"><X weight="bold" aria-hidden="true" /></button></div>}
               {state.error && !people.length && <div className="fk-empty"><h2>Folks couldn’t load</h2><p>{state.error}</p></div>}
               {state.loading && !people.length && !state.error && <p className="fk-quiet">Loading…</p>}
