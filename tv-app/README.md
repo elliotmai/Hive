@@ -39,6 +39,12 @@ screen for it, so grant it once from a computer with ADB:
 Then open Hive TV once, and press Home. Without the permission the strip is
 simply off. Not on Vega OS sticks (they don't run Android apps).
 
+Testing before a release: `./gradlew assembleRelease -PtvUrl=https://dev--fridge-board-7u23.netlify.app/tv`
+builds an app that opens the dev deploy (`public/tv/hive-tv-dev.apk`, served at
+`/tv/hive-tv-dev.apk`). It signs in on its own (pair it again from Hive's
+Household screen settings) and uses versionCode 3; the app on `main` must be
+rebuilt with a higher `GITHUB_RUN_NUMBER` than any test build you installed.
+
 Remote: **Menu** reloads the page, **Back** leaves the app.
 
 ## Build

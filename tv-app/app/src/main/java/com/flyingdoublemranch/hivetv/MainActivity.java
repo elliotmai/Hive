@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 // Stay on Hive; anything else (a link out) is ignored on a TV.
                 Uri u = req.getUrl();
-                return u == null || !"hive.flyingdoublemranch.com".equals(u.getHost());
+                return u == null || !Uri.parse(BuildConfig.TV_URL).getHost().equals(u.getHost());
             }
 
             @Override
