@@ -34,7 +34,9 @@
 import { env, getJson, json, SourceError, urls } from '../lib/shared.mjs';
 import { asUser, passHeader } from '../lib/hiveUser.mjs';
 import { admin, adminRead, boardGate, screenPeople } from '../lib/household.mjs';
-import { bothView, isScreen, mergeGoogle, mergeLearnleaf, mergeWander } from '../lib/screens.mjs';
+import { bothView, isScreen, mergeGoogle, mergeHiveTasks, mergeLearnleaf, mergeWander } from '../lib/screens.mjs';
+import { contextFor } from '../lib/actions/index.mjs';
+import { readOwner } from '../lib/hiveTasks.mjs';
 import { GOOGLE_NOT_CONNECTED } from '../../src/config/google.js';
 
 // Travel is looked up for every trip starting this soon (or under way): it decides
@@ -160,6 +162,15 @@ async function google(where, user) {
   }
   const d = await res.json();
   return { status: 'live', data: { events: d.events || [], tasks: d.tasks || [] } };
+}
+
+/* ---------------------------------------------------------- Hive Tasks --- */
+// The person's own Hive Tasks (netlify/lib/hiveTasks.mjs): open ones, read as them
+// with their own row security. Needs a person: a signed-out board has none.
+async function hiveTasks(user) {
+  if (!user) return { status: 'unconfigured', reason: 'Sign in to Hive to see your tasks' };
+  const rows = await readOwner(contextFor(user), { name: user.name || '', me: true });
+  return { status: 'live', data: { tasks: rows.filter((t) => !t.done).map((t) => ({ id: t.id, title: t.title, due: t.due || null, account: t.account || '' })) } };
 }
 
 // As the signed-in Hive user (a pass) when there is one; LEARNLEAF_TOKEN otherwise.
@@ -292,15 +303,17 @@ export default async (req) => {
   // GalaxyFarm first: it owns the home location the others need.
   const gf = await settle('galaxyfarm', () => galaxyfarm(user));
   const where = resolveHome(gf);
-  const [w, kh, ll, wa, z, g] = await Promise.all([
+  const [w, kh, ll, wa, z, g, ht] = await Promise.all([
     settle('weather', () => weather(where)),
     settle('kitchenhub', () => kitchenhub(user)),
     settle('learnleaf', () => personal('learnleaf', learnleaf, mergeLearnleaf)),
     settle('wander', () => personal('wander', (u) => wander(where, u), mergeWander)),
     settle('znt', () => znt(where, gate.household)),
     settle('google', () => personal('google', (u) => google(where, u), mergeGoogle)),
+    // A screen's Both view follows the Google Calendar & Tasks switch (Tasks sync with Google).
+    settle('hivetasks', () => personal('google', hiveTasks, mergeHiveTasks)),
   ]);
-  const sources = { galaxyfarm: gf, weather: w, kitchenhub: kh, learnleaf: ll, wander: wa, znt: z, google: g };
+  const sources = { galaxyfarm: gf, weather: w, kitchenhub: kh, learnleaf: ll, wander: wa, znt: z, google: g, hivetasks: ht };
   // One line per request, so the log says what each widget got and why.
   console.log(`[board] ${people ? `screen (${people.length} people)` : user ? 'signed in' : gate.expired ? 'expired sign-in' : 'signed out'}${gate.viaKey ? ', key' : ''}: ${Object.entries(sources).map(([k, v]) => `${k}=${v.status}${v.status === 'live' ? '' : ` (${v.reason})`}`).join(', ')}`);
   return json(200, {

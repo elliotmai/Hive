@@ -7,6 +7,7 @@
  *   POST /api/shopping       { name, section? } → KitchenHub POST /shopping
  *   POST /api/shopping/:id   { bought }   → KitchenHub POST /shopping/:id
  *   POST /api/todos/learnleaf/:id     { done } → LearnLeaf PATCH /api/tasks/:id
+ *   POST /api/todos/hive/:id          { done } → Hive Tasks (netlify/lib/hiveTasks.mjs), as that person
  *   POST /api/todos/google/:list/:id  { done } → Our Den POST /api/board/google/tasks/:list/:id
  *                                    (as the signed-in Hive user, with a pass)
  *
@@ -16,6 +17,8 @@ import { bearer, json, urls } from '../lib/shared.mjs';
 import { asUser, passHeader } from '../lib/hiveUser.mjs';
 import { boardGate, screenPeople } from '../lib/household.mjs';
 import { asPerson, isScreen, personFor } from '../lib/screens.mjs';
+import { contextFor } from '../lib/actions/index.mjs';
+import { TaskError, changeTask } from '../lib/hiveTasks.mjs';
 
 async function forward(url, token, body, { method = 'POST', headers } = {}) {
   const res = await fetch(url, {
@@ -51,6 +54,21 @@ export default async (req, context) => {
   try {
     if (path.startsWith('/api/todos/')) {
       if (typeof body.done !== 'boolean') return json(400, { error: 'done must be true or false' });
+      if (path.startsWith('/api/todos/hive/')) {
+        let as = user, taskId = id;
+        if (isScreen(user)) {
+          const hit = personFor(await screenPeople(gate.household), id, 'google');
+          if (!hit) return json(403, { error: 'That isn’t shown on this screen' });
+          as = asPerson(hit.person);
+          taskId = hit.id;
+        }
+        if (!as) return json(401, { error: 'Sign in to Hive first' });
+        try { await changeTask(contextFor(as), { id: taskId, done: body.done }); } catch (e) {
+          if (e instanceof TaskError) return json(e.status, { error: e.message });
+          throw e;
+        }
+        return json(200, { ok: true });
+      }
       const app = path.startsWith('/api/todos/learnleaf/') ? 'learnleaf' : 'google';
       let as = user, list = context.params?.list;
       // On a household screen, a to-do is someone's: its id says whose (`<uid>~<id>`).
@@ -91,4 +109,4 @@ export default async (req, context) => {
   }
 };
 
-export const config = { path: ['/api/chores/:id', '/api/eggs', '/api/shopping', '/api/shopping/:id', '/api/todos/learnleaf/:id', '/api/todos/google/:list/:id'] };
+export const config = { path: ['/api/chores/:id', '/api/eggs', '/api/shopping', '/api/shopping/:id', '/api/todos/learnleaf/:id', '/api/todos/hive/:id', '/api/todos/google/:list/:id'] };

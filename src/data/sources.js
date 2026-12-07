@@ -59,6 +59,7 @@ export async function loadBoard() {
   const learnleaf = pick(feed, 'learnleaf', { sample: { tasks: sample.TASKS, subjects: sample.SUBJECTS }, empty: { tasks: [], subjects: {} } }, ctx);
   const wander = pick(feed, 'wander', { sample: { trips: sample.TRIPS }, empty: { trips: [] } }, ctx);
   const znt = pick(feed, 'znt', { sample: { sessions: sample.SESSIONS }, empty: { sessions: [] } }, ctx);
+  const hivetasks = pick(feed, 'hivetasks', { sample: { tasks: [] }, empty: { tasks: [] } }, ctx);
   const google = pick(feed, 'google', { sample: { events: sample.EVENTS, tasks: sample.GTASKS }, empty: { events: [], tasks: [] } }, ctx);
 
   // KitchenHub dates → days from today, which is what the meal components use.
@@ -83,6 +84,7 @@ export async function loadBoard() {
     sessions: znt.data.sessions,
     events: google.data.events,
     gtasks: google.data.tasks,
+    hivetasks: hivetasks.data.tasks,
     chores: gf.data.chores,
     sitter: gf.data.sitter,
     meals,
@@ -92,7 +94,7 @@ export async function loadBoard() {
     quick: sample.QUICK,
     status: {
       weather: meta(weather), tasks: meta(learnleaf), trips: meta(wander), breeding: meta(znt),
-      calendar: meta(google), gtasks: meta(google),
+      calendar: meta(google), gtasks: meta(google), hivetasks: meta(hivetasks),
       chores: meta(gf), sitter: meta(gf), meals: meta(kh), shopping: meta(kh),
     },
   };

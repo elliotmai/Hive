@@ -78,6 +78,7 @@ export function viewFor(data, person) {
     ...data,
     tasks: mine(data.tasks),
     gtasks: mine(data.gtasks),
+    hivetasks: mine(data.hivetasks),
     events: mine(data.events),
     trips: mine(data.trips).map((t) => ({ ...t, items: mine(t.items) })),
   };

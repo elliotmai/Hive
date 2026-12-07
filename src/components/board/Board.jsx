@@ -216,18 +216,18 @@ export function Board({ onHome, faces: shared, onTeaching }) {
   };
   const reset = () => { setLocalDone([]); setLocalBought([]); setLocalTodos([]); setCleared([]); setExtra([]); toast('Cleared ticks and added items on this device'); };
   const saveKey = async (k) => { setKey(k); const d = await reload(); if (!d.locked) toast('Board unlocked'); return !d.locked; };
-  // To do: LearnLeaf + Google Tasks in one list. Ticks go to the app that owns
-  // the task; in sample mode they stay on this device.
-  const todos = mergeTodos({ learnleaf: shown.tasks, subjects: data.subjects, google: shown.gtasks }, now);
-  const liveTodo = (t) => (t.source === 'google' ? data.status.gtasks : data.status.tasks).status === 'live';
+  // To do: Hive Tasks + Google Tasks in one list (LearnLeaf has its own app and stays off the
+  // board). Ticks go to the app that owns the task; in sample mode they stay on this device.
+  const todos = mergeTodos({ google: shown.gtasks, hive: shown.hivetasks }, now);
+  const liveTodo = (t) => (t.source === 'google' ? data.status.gtasks : data.status.hivetasks).status === 'live';
   const todoKey = (t) => `todo:${t.key}`;
   const todoDone = todos.filter((t) => (liveTodo(t) ? overrides[todoKey(t)] ?? false : localTodos.includes(t.key))).map((t) => t.key);
   const setTodo = (t, value) => {
     if (!liveTodo(t)) { setLocalTodos((d) => (value ? [...new Set([...d, t.key])] : d.filter((x) => x !== t.key))); return true; }
     const path = t.source === 'google'
       ? `/api/todos/google/${encodeURIComponent(t.list)}/${encodeURIComponent(t.id)}`
-      : `/api/todos/learnleaf/${encodeURIComponent(t.id)}`;
-    return sendLive(todoKey(t), path, { done: value }, `Couldn't update ${t.name} in ${t.source === 'google' ? 'Google Tasks' : 'LearnLeaf'}`);
+      : `/api/todos/hive/${encodeURIComponent(t.id)}`;
+    return sendLive(todoKey(t), path, { done: value }, `Couldn't update ${t.name} in ${t.source === 'google' ? 'Google Tasks' : 'Hive Tasks'}`);
   };
   const toggleTodo = async (t) => {
     const was = todoDone.includes(t.key);

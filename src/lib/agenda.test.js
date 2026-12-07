@@ -149,3 +149,12 @@ test('on a household screen, each to-do keeps whose it is', () => {
   assert.equal(rows[0].tag, 'English');
   assert.equal(rows[1].list, 'u2~L', 'the tagged list goes back with a tick');
 });
+
+test('mergeTodos shows Hive Tasks, and a Google copy of one only once', () => {
+  const now = new Date(2026, 11, 7, 9);
+  const todos = mergeTodos({
+    hive: [{ id: 'h1', title: 'Clean kitchen', due: '2026-12-07' }],
+    google: [{ id: 'g1', list: 'l', title: 'clean kitchen', due: '2026-12-07T00:00:00.000Z' }, { id: 'g2', list: 'l', title: 'Other', due: '2026-12-07' }],
+  }, now);
+  assert.deepEqual(todos.map((t) => `${t.source}:${t.name}`), ['hive:Clean kitchen', 'google:Other']);
+});

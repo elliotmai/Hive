@@ -246,6 +246,13 @@ export function mergeLearnleaf(results) {
   return { tasks, subjects };
 }
 
+/** Hive Tasks for several people: each task tagged with its owner, so a tick lands on theirs. */
+export function mergeHiveTasks(results) {
+  const tasks = [];
+  for (const { person: p, data } of results) for (const t of data.tasks || []) tasks.push({ ...t, id: tagId(p.uid, t.id), ...whoOf(p) });
+  return { tasks };
+}
+
 /** Wander for several people: a shared trip once, carrying both and each one's own travel. */
 export function mergeWander(results) {
   const trips = new Map();
