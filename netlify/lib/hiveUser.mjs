@@ -4,7 +4,7 @@
  * Null when nobody is signed in or the token is bad.
  */
 import { signPass } from './hiveAssertion.mjs';
-import { env } from './shared.mjs';
+import { env, passSigningKey } from './shared.mjs';
 import { verifySupabaseToken } from './supabaseToken.mjs';
 import { isScreen, screenPass } from './screens.mjs';
 
@@ -32,7 +32,7 @@ export async function hiveSession(req, { verify = verifySupabaseToken } = {}) {
  */
 export function passHeader(user, app) {
   if (!user) throw Object.assign(new Error('Sign in to Hive to see this'), { unconfigured: true });
-  const key = env('HIVE_SIGNING_KEY');
+  const key = passSigningKey();
   // A household screen: only household apps, as the household (netlify/lib/screens.mjs).
   if (isScreen(user)) {
     if (!key) throw Object.assign(new Error('Hive sign-in is not set up'), { unconfigured: true });
@@ -51,10 +51,10 @@ export function passHeader(user, app) {
  */
 export function appAuth(user, app, tokenEnv) {
   const token = tokenEnv && !user?.keyless && env(tokenEnv);
-  if (isScreen(user) && env('HIVE_SIGNING_KEY')) {
+  if (isScreen(user) && passSigningKey()) {
     // A screen with the board key may still use the old token where it has no pass.
     try { return passHeader(user, app); } catch (e) { if (!token || !e.screenRefused) throw e; }
-  } else if (user?.email_verified && env('HIVE_SIGNING_KEY')) return passHeader(user, app);
+  } else if (user?.email_verified && passSigningKey()) return passHeader(user, app);
   if (token) return { authorization: `Bearer ${token}` };
   throw Object.assign(new Error(isScreen(user) ? 'Hive sign-in is not set up' : user ? 'Confirm your Hive email to see this' : 'Sign in to Hive to see this'), { unconfigured: true });
 }

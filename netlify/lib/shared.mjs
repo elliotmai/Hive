@@ -69,3 +69,10 @@ export async function getJson(url, init = {}, timeoutMs = 8000) {
 }
 
 export const bearer = (token, extra = {}) => ({ headers: { authorization: `Bearer ${token}`, ...extra } });
+
+/**
+ * The key that signs app passes. Production has HIVE_SIGNING_KEY; Netlify gives branch deploys (the dev and
+ * sandbox Hive, docs/dev-hive.md) only HIVE_DEV_SIGNING_KEY, a separate key whose public half the apps' dev
+ * deploys trust (HIVE_PUBLIC_KEY in their branch-deploy environment). Never used for anything but passes.
+ */
+export const passSigningKey = () => env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY');

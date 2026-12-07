@@ -12,7 +12,7 @@
  */
 import { CATALOG } from '../../src/config/catalog.js';
 import { PASS_SECONDS, signPass } from '../lib/hiveAssertion.mjs';
-import { env, json, isAppOrigin } from '../lib/shared.mjs';
+import { env, json, isAppOrigin, passSigningKey } from '../lib/shared.mjs';
 import { projectForHost } from '../../src/config/supabase.js';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 import { admin } from '../lib/household.mjs';
@@ -40,7 +40,7 @@ export default async (req) => {
 
 async function handle(req) {
   if (req.method !== 'POST') return json(405, { error: 'POST only' });
-  const signingKey = env('HIVE_SIGNING_KEY');
+  const signingKey = passSigningKey();
   if (!signingKey) return json(503, { error: 'Hive sign-in is not set up', missing: ['HIVE_SIGNING_KEY'] });
 
   let app = '';

@@ -38,7 +38,7 @@ The dev and sandbox Hive use a **Supabase branch** of Hive's project (`develop`,
 - Hive's sign-in endpoints (`isAppOrigin` in `netlify/lib/shared.mjs`) accept any `dev--`/`sandbox--` site of an app, and the hop only returns to an app's own address or its branch deploys.
 - `public/hive-chrome.js` and `hive-track.js` are served by the real Hive. On a dev frame, `hive-chrome.js` talks to the preview Hive that framed it. Until a release has put that version on the real Hive, a dev app's own Hive button does not appear and Hive shows its own bar instead.
 - Service workers are per address, so the dev Hive has its own and never touches production's.
-- `HIVE_SIGNING_KEY` must also be available to branch deploys (Netlify: Environment variables, deploy contexts include Branch deploys, scope includes Functions). If it isn't, `/api/hive/pass` answers 503 "Hive sign-in is not set up" on the dev Hive and the pass apps (GalaxyFarm, LearnLeaf, Property Care) show their own sign-in.
+- Pass apps (GalaxyFarm, LearnLeaf, Property Care) on the dev Hive: production's `HIVE_SIGNING_KEY` is production-only (a secret can't be copied to branch deploys), so branch deploys sign passes with a separate **`HIVE_DEV_SIGNING_KEY`** (`passSigningKey()` in `netlify/lib/shared.mjs`), set in the Hive site's Branch deploys context only. The matching public key is each app's `HIVE_PUBLIC_KEY` in its Branch deploys context (the apps read that env var before their built-in key). Make the pair with `node scripts/hive-keys.mjs`. Without it `/api/hive/pass` answers 503 on the dev Hive.
 - Env vars set in Netlify with no branch scope (HIVE_SIGNING_KEY, HIVE_NOTIFY_KEYS, Supabase keys) apply to branch deploys too, which is why signing in and notifications work there.
 
 ## Checking a release
