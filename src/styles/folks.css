@@ -112,3 +112,4 @@
 .fk .fk-sync .is-spin { animation: fk-spin 1s linear infinite; }
 @keyframes fk-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .fk .fk-sync .is-spin { animation: none; } }
+.fk .fk-import { cursor: pointer; }

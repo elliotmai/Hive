@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AddressBook, Archive, ArrowsClockwise, CalendarBlank, Cake, CaretLeft, Check, Gift, Heart, MagnifyingGlass, Note, PencilSimple, PhoneCall, Plus, Trash, X,
+  AddressBook, Archive, ArrowsClockwise, UploadSimple, CalendarBlank, Cake, CaretLeft, Check, Gift, Heart, MagnifyingGlass, Note, PencilSimple, PhoneCall, Plus, Trash, X,
 } from '@phosphor-icons/react';
 import '@/styles/folks.css';
 import { callApi } from '@/data/api';
@@ -76,6 +76,20 @@ export function Folks({ onHome, signedIn }) {
     if (added) { await load(); setNote(`Added ${d.addedPeople.length ? `${d.addedPeople.length} new ${d.addedPeople.length === 1 ? 'person' : 'people'}` : ''}${d.addedPeople.length && d.addedDates.length ? ' and ' : ''}${d.addedDates.length ? `${d.addedDates.length} ${d.addedDates.length === 1 ? 'birthday' : 'birthdays'} for people you had` : ''} from your calendar.`); }
     else if (loud) setNote(d.problems?.length ? d.problems[0] : d.found ? 'Your calendar birthdays are all in Folks already.' : d.accounts ? 'No birthdays found on your calendars.' : 'Link a Google account in Settings to read birthdays from your calendar.');
   }, [load]);
+  /** A contacts file (.vcf) exported from the iPhone or iCloud: its birthdays join Folks. */
+  const importFile = useCallback(async (file) => {
+    if (!file) return;
+    setSyncing(true);
+    const r = await callApi('/api/folks/import', { method: 'POST', body: { vcf: await file.text() } });
+    if (!live.current) return;
+    setSyncing(false);
+    if (!r.ok) { setNote(r.data?.error || 'Couldn’t read that file. Try again.'); return; }
+    const d = r.data;
+    await load();
+    setNote(d.addedPeople.length + d.addedDates.length
+      ? `From your contacts: ${[d.addedPeople.length && `${d.addedPeople.length} new ${d.addedPeople.length === 1 ? 'person' : 'people'}`, d.addedDates.length && `${d.addedDates.length} birthday${d.addedDates.length === 1 ? '' : 's'} for people you had`].filter(Boolean).join(' and ')} added.`
+      : 'Everyone’s birthday from that file is in Folks already.');
+  }, [load]);
   useEffect(() => {
     if (signedIn && Date.now() - Number(store.get(SYNC_KEY) || 0) > SYNC_EVERY) syncBirthdays(false);
   }, [signedIn, syncBirthdays]);
@@ -144,6 +158,10 @@ export function Folks({ onHome, signedIn }) {
               <button type="button" className="fk-chip fk-sync" disabled={syncing} onClick={() => syncBirthdays(true)}>
                 <ArrowsClockwise weight="bold" className={syncing ? 'is-spin' : ''} aria-hidden="true" />{syncing ? 'Reading your calendar…' : 'Sync birthdays from calendar'}
               </button>
+              <label className="fk-chip fk-sync fk-import">
+                <UploadSimple weight="bold" aria-hidden="true" />Import birthdays from contacts file (.vcf)
+                <input type="file" accept=".vcf,text/vcard,text/x-vcard" hidden onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
               {note && <div className="fk-note" role="status"><span>{note}</span><button type="button" onClick={() => setNote(null)} aria-label="Dismiss"><X weight="bold" aria-hidden="true" /></button></div>}
               {state.error && !people.length && <div className="fk-empty"><h2>Folks couldn’t load</h2><p>{state.error}</p></div>}
               {state.loading && !people.length && !state.error && <p className="fk-quiet">Loading…</p>}
