@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claimTexts, claimRows, embed, checkClaims, addClaims } from './wrenClaims.mjs';
+import { claimTexts, claimRows, embed, embedSecret, checkClaims, addClaims } from './wrenClaims.mjs';
 
 const vec = (x) => Array.from({ length: 384 }, () => x);
 const okFetch = (n = 1) => async () => ({ ok: true, json: async () => ({ embeddings: Array.from({ length: n }, () => vec(0.05)) }) });
@@ -19,21 +19,25 @@ test('claimRows drops short text, bad links and out-of-range importance', () => 
   assert.equal(r[0].importance, 10);
 });
 
-test('embed needs its secret and checks the shape', async () => {
-  delete process.env.WREN_EMBED_SECRET;
-  await assert.rejects(embed(['hello there'], okFetch()), /WREN_EMBED_SECRET/);
-  process.env.WREN_EMBED_SECRET = 's';
-  const e = await embed(['hello there'], okFetch());
+test('embed needs a secret and checks the shape', async () => {
+  await assert.rejects(embed(['hello there'], '', okFetch()), /no embedding secret/);
+  const e = await embed(['hello there'], 's', okFetch());
   assert.equal(e[0].length, 384);
-  await assert.rejects(embed(['a', 'b'], okFetch(1)), /unexpected/);
-  await assert.rejects(embed(['a'], async () => ({ ok: false, status: 500 })), /500/);
-  delete process.env.WREN_EMBED_SECRET;
+  await assert.rejects(embed(['a', 'b'], 's', okFetch(1)), /unexpected/);
+  await assert.rejects(embed(['a'], 's', async () => ({ ok: false, status: 500 })), /500/);
+});
+
+test('embedSecret reads the database and caches', async () => {
+  let n = 0;
+  const rpc = async () => { n++; return 'from-db'; };
+  assert.equal(await embedSecret(rpc), 'from-db');
+  assert.equal(await embedSecret(rpc), 'from-db');
+  assert.equal(n, 1);
 });
 
 test('checkClaims and addClaims pass vectors to the database functions', async () => {
-  process.env.WREN_EMBED_SECRET = 's';
   const calls = [];
-  const rpc = async (fn, args) => { calls.push([fn, args]); return fn.endsWith('near') ? [[{ id: 'x', cos: 0.9 }]] : { added: 1, ids: ['i'] }; };
+  const rpc = async (fn, args) => { if (fn === 'wren_embed_secret') return 'from-db'; calls.push([fn, args]); return fn.endsWith('near') ? [[{ id: 'x', cos: 0.9 }]] : { added: 1, ids: ['i'] }; };
   const c = await checkClaims({ claims: ['A claim worth checking'], k: 2 }, rpc, 'hash', okFetch());
   assert.equal(JSON.parse(c.body)[0].near[0].cos, 0.9);
   assert.equal(calls[0][1].p.k, 2);
@@ -42,5 +46,4 @@ test('checkClaims and addClaims pass vectors to the database functions', async (
   assert.equal(JSON.parse(a.body).added, 1);
   assert.equal(calls[1][1].p.claims[0].embedding.length, 384);
   assert.ok((await checkClaims({ claims: [] }, rpc, 'h', okFetch())).error);
-  delete process.env.WREN_EMBED_SECRET;
 });

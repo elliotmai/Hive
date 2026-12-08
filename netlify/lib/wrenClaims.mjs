@@ -3,8 +3,8 @@
  * Claims arrive as plain text; this embeds them with the wren-embed Supabase edge function
  * (built-in gte-small, 384 numbers) and hands the vectors to the database functions
  * brain.key_wren_claims_near / brain.key_wren_claims_add.
- *   WREN_EMBED_SECRET  Secret. Shared with the edge function secret of the same name.
- *   WREN_EMBED_URL     Optional. Default: <SUPABASE_URL>/functions/v1/wren-embed
+ * The shared secret is read from the database (brain.wren_embed_secret(), service role only) and cached for a minute,
+ * so there is nothing to set on Netlify. Optional: WREN_EMBED_URL, default <SUPABASE_URL>/functions/v1/wren-embed
  */
 import { SUPABASE_URL } from '../../src/config/supabase.js';
 
@@ -28,10 +28,19 @@ export function claimRows(list) {
   })).filter((c) => c.text.length >= 8);
 }
 
-export async function embed(texts, fetchImpl = fetch) {
+const cache = { value: '', at: 0 };
+/** The shared secret, from the database. */
+export async function embedSecret(rpc) {
+  if (cache.value && Date.now() - cache.at < 60_000) return cache.value;
+  const v = await rpc('wren_embed_secret', {});
+  if (typeof v !== 'string' || !v) throw new Error('the embedding secret is not set up (run the wren_embed_secret migration)');
+  cache.value = v; cache.at = Date.now();
+  return v;
+}
+
+export async function embed(texts, secret, fetchImpl = fetch) {
   if (!texts.length) return [];
-  const secret = env('WREN_EMBED_SECRET');
-  if (!secret) throw new Error('WREN_EMBED_SECRET is not set on Hive');
+  if (!secret) throw new Error('no embedding secret');
   const url = env('WREN_EMBED_URL', `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/wren-embed`);
   const r = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-wren-secret': secret }, body: JSON.stringify({ texts }) });
   if (!r.ok) throw new Error(`the embedding service answered ${r.status}`);
@@ -45,7 +54,7 @@ export async function checkClaims(a, rpc, h, fetchImpl) {
   const texts = claimTexts(a.claims).filter((t) => t.length >= 8);
   if (!texts.length) return { error: 'wren_claims_check needs claims: a list of statements of at least 8 characters.' };
   const k = Number.isInteger(a.k) ? Math.min(10, Math.max(1, a.k)) : 3;
-  const vecs = await embed(texts, fetchImpl);
+  const vecs = await embed(texts, await embedSecret(rpc), fetchImpl);
   const near = await rpc('key_wren_claims_near', { key_hash: h, p: { k, items: vecs.map((embedding) => ({ embedding })) } });
   return { body: JSON.stringify(texts.map((text, i) => ({ text, near: near?.[i] || [] }))) };
 }
@@ -54,7 +63,7 @@ export async function checkClaims(a, rpc, h, fetchImpl) {
 export async function addClaims(a, rpc, h, fetchImpl) {
   const rows = claimRows(a.claims);
   if (!rows.length) return { error: 'wren_claims_add needs claims, each with text of at least 8 characters.' };
-  const vecs = await embed(rows.map((r) => r.text), fetchImpl);
+  const vecs = await embed(rows.map((r) => r.text), await embedSecret(rpc), fetchImpl);
   const r = await rpc('key_wren_claims_add', { key_hash: h, p: { origin: clip(a.origin, 120), claims: rows.map((c, i) => ({ ...c, embedding: vecs[i] })) } });
   return { body: JSON.stringify(r) };
 }
