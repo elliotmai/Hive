@@ -15,7 +15,7 @@
  */
 import postgres from 'postgres';
 import { brainRpc } from '../brain.mjs';
-import { env } from '../shared.mjs';
+import { env, onProd } from '../shared.mjs';
 
 export class Unconfigured extends Error {}
 
@@ -54,9 +54,11 @@ export async function adminUser(uid) {
 let pool = null;
 
 /** The `hive_actor` connection, one per function instance. */
-export function actorDb(url = env('HIVE_ACTOR_DATABASE_URL')) {
+export function actorDb(url = env(onProd() ? 'HIVE_ACTOR_DATABASE_URL' : 'HIVE_DEV_ACTOR_DATABASE_URL')) {
   if (!url || !/^postgres(ql)?:\/\//.test(url)) {
-    throw new Unconfigured('Set HIVE_ACTOR_DATABASE_URL on the Hive site to let the chatbot read and change the apps.');
+    throw new Unconfigured(onProd()
+      ? 'Set HIVE_ACTOR_DATABASE_URL on the Hive site to let the chatbot read and change the apps.'
+      : 'Set HIVE_DEV_ACTOR_DATABASE_URL (branch deploys only) so the dev chatbot uses the dev database, never production.');
   }
   if (pool?.url !== url) {
     void pool?.sql.end({ timeout: 1 });
