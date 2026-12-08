@@ -229,3 +229,44 @@ class Cycle(unittest.TestCase):
         self.assertTrue(any(e["kind"] == "want" and "50% to 70%" in e["text"] for e in lines))
 
 if __name__ == "__main__": unittest.main()
+
+class StalledWants(unittest.TestCase):
+    def setUp(self):
+        self.now = 1_000_000.0; self.m = mind.ensure(mind.fresh(self.now), self.now)
+        self.w = mind.add_want(self.m, "Find whether any cicada prime cycle model was checked against field data", "study", self.now, p=60)
+
+    def test_handoff_is_not_progress(self):
+        mind.touch_want(self.m, self.w["id"], self.now, "handed off", progress=0)
+        self.assertEqual(self.w["p"], 60)
+
+    def test_dry_studies_fade_then_park(self):
+        for i in range(3): mind.study_result(self.m, self.w["id"], False, self.now + i)
+        self.assertTrue(self.w["parked"]); self.assertLess(self.w["p"], 60 - 2 * mind.DRY_FADE)
+        self.assertEqual(mind.acted(self.m), [])
+        self.assertEqual(mind.pulls(self.m, mind.mood(self.m, self.now), {"study": True}, self.now)["study"] <= 100, True)
+        self.assertEqual(mind.snapshot(self.m, mind.mood(self.m, self.now), [], self.now)["wants"][0]["tier"], "parked")
+
+    def test_parked_want_returns_after_rest(self):
+        for i in range(3): mind.study_result(self.m, self.w["id"], False, self.now)
+        mind.tick(self.m, self.now + 10 * 3600); self.assertTrue(self.w["parked"])
+        mind.tick(self.m, self.now + 49 * 3600); self.assertFalse(self.w["parked"]); self.assertEqual(self.w["dry"], 2)
+        mind.study_result(self.m, self.w["id"], False, self.now + 50 * 3600); self.assertTrue(self.w["parked"])   # one more empty study parks it again
+
+    def test_new_finding_resets(self):
+        mind.study_result(self.m, self.w["id"], False, self.now); mind.study_result(self.m, self.w["id"], True, self.now + 1, "found it")
+        self.assertEqual(self.w["dry"], 0); self.assertGreater(self.w["p"], 60 - mind.DRY_FADE)
+
+    def test_dry_want_does_not_grow_overnight(self):
+        mind.study_result(self.m, self.w["id"], False, self.now); p = self.w["p"]
+        self.w["touched"] = self.now; self.w["scored"] = self.now - 86400
+        mind.rescore_daily(self.m, self.now + 3600)
+        self.assertLessEqual(self.w["p"], p)
+
+    def test_want_for(self):
+        self.assertIs(mind.want_for(self.m, "x", "want:" + self.w["id"]), self.w)
+        self.assertIs(mind.want_for(self.m, "Was any cicada prime cycle model checked against field data?"), self.w)
+        self.assertIsNone(mind.want_for(self.m, "How do anglerfish glow?"))
+
+    def test_calm_wants(self):
+        self.w["p"] = 100.0
+        self.assertEqual(mind.calm_wants(self.m, self.now), [self.w]); self.assertEqual(self.w["p"], 70.0)
