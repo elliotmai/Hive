@@ -17,7 +17,7 @@ Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everyt
 """
 import json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import graph, ledger, mind, questions, sandbox, senses
+import claims, graph, ledger, mind, questions, sandbox, senses
 
 E = os.environ.get
 BRAIN = E("BRAIN_URL", "https://hive.flyingdoublemranch.com/api/brain/mcp")
@@ -706,6 +706,8 @@ def do_sleep(s, now):
     try:
         if backfill_graph(s, m, now): pass
     except Exception as e: log("graph backfill failed:", e)
+    try: write_claims_shadow(s)
+    except Exception as e: log("claims shadow report failed:", e)
     try:
         write_repeats(s, now, True); log_entry("system", "Repeat check: " + questions.report_line(repeats_report(s, now)), ref="claude.repeats")
     except Exception as e: log("repeat report failed:", e)
@@ -1074,6 +1076,7 @@ def collect_study(s):
     only_old = bool(urls) and not fresh   # every source it cites I had already read
     if only_old or is_repeat_note(slug, note):
         record_topic(s, root, False, nowt); finish_question(s, b["id"], "nothing"); study_outcome(s, b, False)
+        claims_shadow(s, slug, note, urls, "nothing", "study:" + b["id"])
         save(s); log_entry("thought", ("My study on %s only went back to papers I had already read" if only_old else "My study on %s only repeated what my notebook already says") % slug + ", so I wrote nothing new down.")
         return f"my study job finished, but it only repeated what I already wrote about {slug}, so I added nothing"
     today = datetime.datetime.now(TZ).date().isoformat(); subj = f"claude.notebook.{slug}.{today}"
@@ -1098,8 +1101,87 @@ def collect_study(s):
             if g2 and slug in {x[0] for x in idx}: join_group(g2, slug)  # only a topic that is not already inside an interest
         except Exception as e: log("grouping check failed:", e)
     record_topic(s, root, True, nowt); finish_question(s, b["id"], "new"); study_outcome(s, b, True, note[:200])
+    claims_shadow(s, slug, note, urls, "new", "study:" + b["id"])
     save(s)
     return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
+
+# ---------- claim store, shadow mode (cognitive pipeline stage 1): what the vectors say next to what the old path decided ----------
+def claim_lines(s):
+    c = s.get("claims_lines") or {}
+    return c.get("high"), c.get("low")
+
+def claims_extract(slug, note, urls):
+    ans = ask_fast(claims.EXTRACT.format(interest=slug, urls=" ".join(urls) or "none", note=note[:6000]), 1800)
+    return claims.parse_claims(ans, urls)
+
+def claims_check_add(s, slug, cl, origin, store=True):
+    """Look each claim up among the stored ones, grade it, then store the ones the store did not already know. Returns the grades."""
+    if not cl: return []
+    checked = json.loads(brain("wren_claims_check", {"claims": [c["text"] for c in cl], "k": 3}) or "[]")
+    hi, lo = claim_lines(s)
+    graded = claims.grade(checked, hi, lo)
+    if store:
+        keep = [dict(c, interest=slug) for c, g in zip(cl, graded) if g["zone"] != "known"]
+        if keep: brain("wren_claims_add", {"origin": origin, "claims": keep})
+    cand = s.setdefault("claims_cand", [])
+    for g in graded:
+        if g["near_text"] and len(cand) < 800: cand.append([g["cos"], g["text"][:300], g["near_text"]])
+    return graded
+
+def claims_shadow(s, slug, note, urls, old_verdict, origin=""):
+    """Never changes a decision. Records old verdict vs vector novelty for this study; stores its claims."""
+    try:
+        cl = claims_extract(slug, note, urls)
+        graded = claims_check_add(s, slug, cl, origin or ("study:" + slug))
+        row = claims.record(slug, old_verdict, graded, time.time())
+        sh = s.setdefault("shadow", []); sh.append(row); del sh[:-claims.KEEP]
+        log_entry("system", "Claim check on %s (old path: %s): %d claims, %d known, %d band, %d new, novelty %.2f." % (slug, old_verdict, row["claims"], row["known"], row["band"], row["new"], row["novelty"]), ref="claude.claims.shadow")
+    except Exception as e: log("claim shadow failed:", e)
+
+def claims_backfill_step(s, per=5):
+    """One slice of the one-time pass that turns every existing notebook into stored claims (oldest first), so there is something to compare against."""
+    if s.get("claims_bf_done") or s["spend"] > TARGET * 0.8 or time.time() < s.get("claims_bf_pause", 0): return
+    try:
+        done = s.setdefault("claims_bf", {})
+        todo = [x for x in list_facts("claude.notebook.") if x not in done]
+        for subj in todo[:per]:
+            body = read_full(subj) or ""
+            urls = ledger.sources(body)
+            slug = subj.split(".")[2] if subj.count(".") >= 3 else subj
+            try:
+                cl = claims_extract(slug, body, urls)
+                g = claims_check_add(s, slug, cl, "backfill:" + subj)
+                done[subj] = len(cl)
+                if cl: sh = s.setdefault("shadow", []); sh.append(dict(claims.record(slug, "new", g, time.time()), backfill=True)); del sh[:-claims.KEEP]
+            except Exception as e:   # the store may not be released yet: wait half an hour; a notebook that fails three times is skipped
+                log("claims backfill failed for", subj, e); fl = s.setdefault("claims_bf_fail", {}); fl[subj] = fl.get(subj, 0) + 1
+                if fl[subj] >= 3: done[subj] = -1
+                else: s["claims_bf_pause"] = time.time() + 1800; break
+        if not [x for x in todo if x not in done]:
+            s["claims_bf_done"] = time.time(); log_entry("system", "I turned my existing notebooks into %d stored claims." % sum(v for v in done.values() if v > 0))
+    except Exception as e: log("claims backfill step failed:", e)
+
+def claims_calibrate(s, n=90):
+    """Once the backfill is done: label a spread of (claim, nearest older claim) pairs with Sonnet, then pick the two cosine lines."""
+    if s.get("claims_cal") or not s.get("claims_bf_done"): return
+    cand = sorted(s.get("claims_cand") or [])
+    if len(cand) < 20: s["claims_cal"] = {"note": "too few pairs", "pairs": len(cand)}; return
+    step = max(1, len(cand) // n); pick = cand[::step][:n]; pairs = []
+    for cos, a, b in pick:
+        try:
+            ans = ask_fast("Claim A: " + a + "\nClaim B: " + b + "\nDoes A say the same thing as B, so that keeping A adds no knowledge beyond B? Answer exactly SAME or DIFFERENT.", 8, JUDGE).upper()
+            pairs.append((cos, ans.startswith("SAME")))
+        except Exception as e: log("calibration label failed:", e)
+    lines = claims.pick_lines(pairs) if pairs else None
+    s["claims_cal"] = {"at": time.time(), "pairs": len(pairs), "lines": {k: lines[k] for k in ("high", "low")} if lines else None}
+    if lines and lines["high"] and lines["low"] is not None and lines["low"] < lines["high"]: s["claims_lines"] = {"high": lines["high"], "low": lines["low"]}
+    t_write("claude.claims.calibration", "Claim store calibration", json.dumps({"lines": s["claims_cal"]["lines"], "pairs": len(pairs), "buckets": lines["buckets"] if lines else []}))
+    log_entry("system", "Claim store calibrated on %d labelled pairs: %s." % (len(pairs), json.dumps(s["claims_cal"]["lines"])), ref="claude.claims.calibration")
+
+def write_claims_shadow(s):
+    rep = claims.shadow_report([r for r in s.get("shadow", []) if not r.get("backfill")])
+    t_write("claude.claims.shadow", "Claim store vs old repeat check", json.dumps(dict(rep, lines=s.get("claims_lines"), backfilled=len(s.get("claims_bf", {})))))
+    log_entry("system", "Claim store (shadow): " + claims.report_line(rep), ref="claude.claims.shadow")
 
 # ---------- trains of thought: links between my interests, wants, notes, ideas and moods ----------
 def G(s): return graph.ensure(s.setdefault("graph", graph.fresh()))
@@ -1466,6 +1548,7 @@ def main():
             send_alerts(s, m, time.time())
             try: fill_reasons(s, m, time.time())
             except Exception as e: log("reasons failed:", e)
+            claims_backfill_step(s); claims_calibrate(s)
             s["thoughts"] += 1
             write_spend(s); write_mind(s, m, time.time(), True); save(s)
             try: write_repeats(s, time.time())
