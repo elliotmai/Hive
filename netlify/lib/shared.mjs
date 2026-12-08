@@ -13,6 +13,12 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 export const env = (k, d) => process.env[k] || d;
 
 /**
+ * True on the production deploy (and in local runs and tests, which have no CONTEXT). Netlify's branch deploys
+ * (dev--, sandbox--) and previews report another CONTEXT: they use the Supabase dev branch, never production's.
+ */
+export const onProd = () => !process.env.CONTEXT || process.env.CONTEXT === 'production';
+
+/**
  * Sites that may call Hive's sign-in endpoints from the browser: every app
  * under the shared domain, and each app's old netlify.app address, which
  * open tabs and installed home-screen apps keep using after the move
