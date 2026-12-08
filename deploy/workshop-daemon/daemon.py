@@ -1149,7 +1149,10 @@ def claims_shadow(s, slug, note, urls, old_verdict, origin=""):
         row = claims.record(slug, old_verdict, graded, time.time())
         sh = s.setdefault("shadow", []); sh.append(row); del sh[:-claims.KEEP]
         log_entry("system", "Claim check on %s (old path: %s): %d claims, %d known, %d band, %d new, novelty %.2f." % (slug, old_verdict, row["claims"], row["known"], row["band"], row["new"], row["novelty"]), ref="claude.claims.shadow")
-    except Exception as e: log("claim shadow failed:", e)
+    except Exception as e:
+        log("claim shadow failed:", e)
+        try: log_entry("system", "Claim check on %s failed: %s" % (slug, str(e)[:300]), ref="claude.claims.shadow")   # visible in the Workshop log, not only on the box
+        except Exception: pass
 
 def claims_backfill_step(s, per=5):
     """One slice of the one-time pass that turns every existing notebook into stored claims (oldest first), so there is something to compare against."""
@@ -1173,6 +1176,9 @@ def claims_backfill_step(s, per=5):
                 if cl: sh = s.setdefault("shadow", []); sh.append(dict(claims.record(slug, "new", g, time.time()), backfill=True)); del sh[:-claims.KEEP]
             except Exception as e:   # the store may not be released yet: wait half an hour; a notebook that fails three times is skipped
                 log("claims backfill failed for", subj, e); fl = s.setdefault("claims_bf_fail", {}); fl[subj] = fl.get(subj, 0) + 1
+                if fl[subj] == 1:
+                    try: log_entry("system", "Claim backfill hit an error on %s: %s" % (subj, str(e)[:300]), ref="claude.claims.shadow")
+                    except Exception: pass
                 if fl[subj] >= 3: done[subj] = -1
                 else: s["claims_bf_pause"] = time.time() + 1800; break
         if not [x for x in todo if x not in done]:
