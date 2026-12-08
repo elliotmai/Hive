@@ -22,6 +22,7 @@
  * Claude Code and other MCP clients can skip OAuth and send the brain key
  * itself as `Authorization: Bearer hb_…`.
  */
+import { checkClaims, addClaims } from './wrenClaims.mjs';
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import { KEY, brainRpc, hashKey, notifyMessage } from './brain.mjs';
 import { withHeadline } from './brainHeadline.mjs';
@@ -545,6 +546,20 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { title: { type: 'string', maxLength: 120 }, body: { type: 'string', maxLength: 600 } }, required: ['body'] },
     annotations: { title: 'Alert about an ask', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
+  {
+    name: 'wren_claims_check',
+    title: "Which stored claims are close to these statements",
+    description: "Wren's claim store: for each short statement, the nearest stored claims by meaning (cosine, 1 is identical), best first. Read-only. Used by the Wren daemon to tell what it already knows from what is new.",
+    inputSchema: { type: 'object', properties: { claims: { type: 'array', maxItems: 40, items: { type: 'string', maxLength: 600 } }, k: { type: 'integer', minimum: 1, maximum: 10 } }, required: ['claims'] },
+    annotations: { title: 'Check claims', readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'wren_claims_add',
+    title: "Store claims in Wren's claim store",
+    description: "Store atomic claims Wren learned, each with its interest, source links and an importance from 1 to 10. A claim with identical text already stored for that interest is skipped. Never include secrets or personal-app contents.",
+    inputSchema: { type: 'object', properties: { origin: { type: 'string', maxLength: 120 }, claims: { type: 'array', maxItems: 40, items: { type: 'object', properties: { text: { type: 'string', maxLength: 600 }, interest: { type: 'string', maxLength: 80 }, urls: { type: 'array', items: { type: 'string' }, maxItems: 5 }, importance: { type: 'integer', minimum: 1, maximum: 10 }, supersedes: { type: 'string' } }, required: ['text'] } } }, required: ['claims'] },
+    annotations: { title: 'Store claims', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
   ...ACTION_TOOLS,
 ];
 
@@ -719,6 +734,16 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
   if (name === 'wren_alert') {
     const ok = await notifyWrenAsk({ title: a.title, body: a.body });
     return ok ? text('Alert sent. It opens the Asks page.') : text('The alert could not be sent.', true);
+  }
+  if (name === 'wren_claims_check' || name === 'wren_claims_add') {
+    try {
+      const run = name === 'wren_claims_check' ? checkClaims : addClaims;
+      const r = await run(a, (fn, args) => rpc(call, fn, args), h);
+      return r.error ? text(r.error, true) : text(r.body);
+    } catch (e) {
+      if (e instanceof Revoked) throw e;
+      return text(`Wren's claim store failed: ${e.message}`, true);
+    }
   }
   if (name === 'workshop_list') {
     try {
