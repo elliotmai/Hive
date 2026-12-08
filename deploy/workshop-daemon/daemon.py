@@ -17,7 +17,7 @@ Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everyt
 """
 import json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import claims, graph, ledger, mind, questions, sandbox, senses
+import claims, curiosity, graph, ledger, mind, questions, sandbox, senses
 
 E = os.environ.get
 BRAIN = E("BRAIN_URL", "https://hive.flyingdoublemranch.com/api/brain/mcp")
@@ -455,6 +455,7 @@ def decide(s, m, md, options, new, now, bored=""):
         if qh: text += "\n\nQUESTIONS I ALREADY ASKED MY STUDY JOB (last 3 days, with how each went; never ask one again in other words): " + questions.recent_text(qh, now)
         if crowd: text += "\nCLOSED FOR TODAY (too many studies, or too many that added nothing): " + "; ".join(crowd) + ". Pick a different subject area entirely."
         text += "\nHOW OFTEN I REPEAT MYSELF: " + questions.report_line(repeats_report(s, now))
+        text += curiosity_text(s, now)
     if bored: text += "\nBORED: " + bored
     text += "\nIf something specific led me to this move (an interest slug from the list above as interest:<slug>, a want as want:<id>), name it in follows.\n\nChoose ONE of the open moves (study needs a specific question; rest needs no focus). If nothing really pulls, rest is a fine choice."
     r = call(FAST, SYSTEM, [dict(CHOOSE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": text}], 900, "choose", 90)
@@ -706,6 +707,8 @@ def do_sleep(s, now):
     try:
         if backfill_graph(s, m, now): pass
     except Exception as e: log("graph backfill failed:", e)
+    try: log_entry("system", "Curiosity: " + curiosity.report_line(curiosity.report(s.get("lp_events") or [], time.time())), ref="claude.repeats")
+    except Exception as e: log("curiosity report failed:", e)
     try: write_claims_shadow(s)
     except Exception as e: log("claims shadow report failed:", e)
     try:
@@ -1075,7 +1078,7 @@ def collect_study(s):
     for u in urls: s["read"].setdefault(u, {"slug": slug, "at": nowt})   # opened once: on the list for good, even when the note is dropped
     only_old = bool(urls) and not fresh   # every source it cites I had already read
     if only_old or is_repeat_note(slug, note):
-        record_topic(s, root, False, nowt); finish_question(s, b["id"], "nothing"); study_outcome(s, b, False)
+        record_topic(s, root, False, nowt); finish_question(s, b["id"], "nothing"); study_outcome(s, b, False); lp_record(s, slug, "nothing")
         claims_shadow(s, slug, note, urls, "nothing", "study:" + b["id"])
         save(s); log_entry("thought", ("My study on %s only went back to papers I had already read" if only_old else "My study on %s only repeated what my notebook already says") % slug + ", so I wrote nothing new down.")
         return f"my study job finished, but it only repeated what I already wrote about {slug}, so I added nothing"
@@ -1100,7 +1103,7 @@ def collect_study(s):
             idx = interest_index(); g2 = pick_group(idx, slug, f("NAME", "PREV_LEVEL") or slug, f("KNOWN", "WHY"))
             if g2 and slug in {x[0] for x in idx}: join_group(g2, slug)  # only a topic that is not already inside an interest
         except Exception as e: log("grouping check failed:", e)
-    record_topic(s, root, True, nowt); finish_question(s, b["id"], "new"); study_outcome(s, b, True, note[:200])
+    record_topic(s, root, True, nowt); finish_question(s, b["id"], "new"); study_outcome(s, b, True, note[:200]); lp_record(s, slug, "new", first=(prev == 0))
     claims_shadow(s, slug, note, urls, "new", "study:" + b["id"])
     save(s)
     return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
@@ -1110,9 +1113,19 @@ def claim_lines(s):
     c = s.get("claims_lines") or {}
     return c.get("high"), c.get("low")
 
+CLAIMS_TOOL = {"name": "record_claims", "description": "Record the atomic claims in the note.",
+    "input_schema": {"type": "object", "properties": {"claims": {"type": "array", "maxItems": 12, "items": {"type": "object", "properties": {
+        "text": {"type": "string", "description": "One self-contained factual statement, at most 40 words."},
+        "importance": {"type": "integer", "minimum": 1, "maximum": 10, "description": "1 is trivia, 10 is a central finding."},
+        "urls": {"type": "array", "items": {"type": "string"}, "description": "Only urls from the cited list that support it."}}, "required": ["text"]}}}, "required": ["claims"]}}
+
 def claims_extract(slug, note, urls):
-    ans = ask_fast(claims.EXTRACT.format(interest=slug, urls=" ".join(urls) or "none", note=note[:6000]), 1800)
-    return claims.parse_claims(ans, urls)
+    """Haiku cuts the note into claims through a forced tool call (a free-text JSON answer came back as zero claims in the first live run)."""
+    r = call(FAST, SYSTEM, [CLAIMS_TOOL], [{"role": "user", "content": claims.EXTRACT.format(interest=slug, urls=" ".join(urls) or "none", note=note[:6000])}], 2500, "record_claims", 90)
+    got = (tool_input(r, "record_claims") or {}).get("claims") or []
+    cl = claims.parse_claims(json.dumps(got), urls)
+    if not cl: log("claim extraction gave nothing; stop_reason=%s, raw=%s" % (r.get("stop_reason"), json.dumps(r.get("content"))[:300]))
+    return cl
 
 def claims_check_add(s, slug, cl, origin, store=True):
     """Look each claim up among the stored ones, grade it, then store the ones the store did not already know. Returns the grades."""
@@ -1177,6 +1190,54 @@ def claims_calibrate(s, n=90):
     if lines and lines["high"] and lines["low"] is not None and lines["low"] < lines["high"]: s["claims_lines"] = {"high": lines["high"], "low": lines["low"]}
     t_write("claude.claims.calibration", "Claim store calibration", json.dumps({"lines": s["claims_cal"]["lines"], "pairs": len(pairs), "buckets": lines["buckets"] if lines else []}))
     log_entry("system", "Claim store calibrated on %d labelled pairs: %s." % (len(pairs), json.dumps(s["claims_cal"]["lines"])), ref="claude.claims.calibration")
+
+# ---------- curiosity (cognitive pipeline stage 2): which follow-up is worth studying, from how much each interest has been teaching me ----------
+def _log_ts(at):
+    try: return datetime.datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+    except ValueError: return 0
+
+def seed_lp(s):
+    """Once: rebuild each interest's study outcomes from my own log (four days), so the first day already knows which interests have gone dry."""
+    if s.get("lp_seeded"): return
+    ev = []
+    for kind in ("study", "thought"):
+        for e in local_entries(kind, limit=400):
+            p = curiosity.parse_log_event(e.get("text", ""))
+            if p and _log_ts(e.get("at", "")): ev.append((_log_ts(e["at"]),) + p)
+    s["lp"] = curiosity.lp_seed(ev)
+    s["lp_events"] = [{"at": at, "slug": sl, "out": o, "first": False} for at, sl, o in sorted(ev)][-curiosity.KEEP:]
+    s["lp_seeded"] = True; save(s); log("learning progress seeded from", len(ev), "study outcomes")
+
+def lp_record(s, slug, outcome, first=False):
+    now = time.time(); curiosity.lp_update(s.setdefault("lp", {}), slug, outcome, now)
+    ev = s.setdefault("lp_events", []); ev.append({"at": now, "slug": slug, "out": outcome, "first": bool(first)}); del ev[:-curiosity.KEEP]
+
+_FRONT = {"at": 0.0, "items": []}
+def frontier_items():
+    """Every interest with the follow-up its last study wrote (`next:`), refreshed at most every 30 minutes."""
+    if time.time() - _FRONT["at"] > 1800:
+        items = []
+        try:
+            for sl, ti, tp in interest_index():
+                body = read_full(f"claude.interest.{sl}")
+                try: lvl = int(re.sub(r"\D", "", _field(body, "level")) or 0)
+                except ValueError: lvl = 0
+                items.append({"slug": sl, "title": ti, "topics": tp, "next": _field(body, "next"), "level": lvl})
+        except Exception as e: log("frontier read failed:", e)
+        _FRONT["items"] = items; _FRONT["at"] = time.time()
+    return _FRONT["items"]
+
+def curiosity_text(s, now):
+    try:
+        top, skipped = curiosity.candidates(frontier_items(), s.get("lp") or {}, qhist(s), now)
+    except Exception as e: log("curiosity ranking failed:", e); return ""
+    t = ""
+    if top: t += "\nWORTH FOLLOWING UP (ranked by code from how much each interest has been teaching me; a suggestion, not an order, a brand-new subject is just as good): " + curiosity.text(top)
+    rest = [x for x, why in skipped if why not in ("repeat", "crowded")][:4]
+    if rest: t += "\nRESTING (their last studies added nothing): " + ", ".join(rest)
+    r = curiosity.report(s.get("lp_events") or [], now)
+    if r.get("n"): t += "\nHOW MY STUDYING SPREADS: " + curiosity.report_line(r)
+    return t
 
 def write_claims_shadow(s):
     rep = claims.shadow_report([r for r in s.get("shadow", []) if not r.get("backfill")])
@@ -1515,6 +1576,8 @@ def main():
         s0 = load(); CUR["s"] = s0; CUR["m"] = mind.ensure(s0["mind"], time.time()); repair_clipped(s0)
         if not s0.get("graph_backfilled") and s0["spend"] < CAP * 0.8: backfill_graph(s0, CUR["m"], time.time()); save(s0)
     except Exception as e: log("startup repair failed:", e)
+    try: s0 = load(); seed_lp(s0)
+    except Exception as e: log("learning progress seed failed:", e)
     try:  # once: remember the last three days of questions, and bring down the wants that study handoffs had pinned at 100 percent
         s0 = load(); seed_questions(s0)
         if not s0.get("calm_v"):
