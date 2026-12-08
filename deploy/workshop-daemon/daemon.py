@@ -17,7 +17,7 @@ Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everyt
 """
 import json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import graph, ledger, mind, sandbox, senses
+import graph, ledger, mind, questions, sandbox, senses
 
 E = os.environ.get
 BRAIN = E("BRAIN_URL", "https://hive.flyingdoublemranch.com/api/brain/mcp")
@@ -407,9 +407,11 @@ def wants_text(m, now):
     """My wants with how badly I want each (percent), strongest first; someday ones kept but not acted on; open asks to Eli."""
     def one(w): return f"{w['id']} [{w['kind']}] {w['text']} ({w['p']:.0f}%, {(now - w['born']) / 86400:.0f}d old" + (f", last: {w['notes'][-1]['n']}" if w["notes"] else "") + ")"
     live = sorted([w for w in m["wants"] if w["status"] == "active" and w["kind"] != "ask"], key=lambda w: -w["p"])
-    go = [w for w in live if w["p"] >= mind.SOMEDAY]; some = [w for w in live if w["p"] < mind.SOMEDAY]
+    go = [w for w in live if w["p"] >= mind.SOMEDAY and not w.get("parked")]; some = [w for w in live if w["p"] < mind.SOMEDAY and not w.get("parked")]
+    parked = [w for w in live if w.get("parked")]
     out = "MY WANTS (percent = how badly I want it; the strongest pulls hardest on my choice; they stay in view until done or faded): " + ("; ".join(one(w) for w in go) or "none yet")
     if some: out += "\nSOMEDAY (under %d%%, kept but not acted on): " % mind.SOMEDAY + "; ".join(one(w) for w in some)
+    if parked: out += "\nPARKED (studies on these came back empty several times; resting until the hours shown, do not study them): " + "; ".join(f"{w['id']} {w['text'][:100]} ({max(0, w.get('parked_until', now) - now) / 3600:.0f}h)" for w in parked)
     oa = mind.open_asks(m)
     if oa: out += "\nMY OPEN ASKS TO ELI (they never block me; he may answer, do it or ignore it; never repeat one): " + "; ".join(f"{w['id']} ({w['p']:.0f}%) {w['ask']['ask']} [waiting on: {w['ask']['blocked']}]" for w in oa)
     done = [w for w in m["wants"] if w["kind"] == "ask" and w.get("ask") and w["ask"]["status"] != "open"][-3:]
@@ -448,6 +450,11 @@ def decide(s, m, md, options, new, now, bored=""):
     if kd and any(o == "study" for o, _ in options): text += "\n\nWHAT I ALREADY KNOW (do not choose to learn these again; pick a new angle, a gap in 'next', or a new subject):\n" + kd
     cd = cooling_text(s, now)
     if cd and any(o == "study" for o, _ in options): text += "\n\n" + cd
+    if any(o == "study" for o, _ in options):
+        qh = qhist(s); crowd = questions.crowded_subjects(qh, now)
+        if qh: text += "\n\nQUESTIONS I ALREADY ASKED MY STUDY JOB (last 3 days, with how each went; never ask one again in other words): " + questions.recent_text(qh, now)
+        if crowd: text += "\nCLOSED FOR TODAY (too many studies, or too many that added nothing): " + "; ".join(crowd) + ". Pick a different subject area entirely."
+        text += "\nHOW OFTEN I REPEAT MYSELF: " + questions.report_line(repeats_report(s, now))
     if bored: text += "\nBORED: " + bored
     text += "\nIf something specific led me to this move (an interest slug from the list above as interest:<slug>, a want as want:<id>), name it in follows.\n\nChoose ONE of the open moves (study needs a specific question; rest needs no focus). If nothing really pulls, rest is a fine choice."
     r = call(FAST, SYSTEM, [dict(CHOOSE, cache_control={"type": "ephemeral"})], [{"role": "user", "content": text}], 900, "choose", 90)
@@ -511,7 +518,7 @@ def speak(s, m, move, focus, ok, account, why, now):
         t_write_fact({"subject": f"claude.journal.{today}", "title": "Journal " + today, "body": f"{datetime.datetime.now(TZ):%H:%M} {j[:8000]}", "append": True})
     wn = sp.get("want_note") if isinstance(sp.get("want_note"), dict) else None
     if wn and wn.get("id"):
-        w = mind.touch_want(m, str(wn["id"]), now, wn.get("note", ""), wn.get("status"), setback=not ok and wn.get("status") not in ("done", "dropped"))
+        w = mind.touch_want(m, str(wn["id"]), now, wn.get("note", ""), wn.get("status"), setback=not ok and wn.get("status") not in ("done", "dropped"), progress=0 if move == "study" and ok else None)
         if w: log_entry("want", "%s: %s%s (%d%%)" % (w["text"], wn.get("note", ""), "" if w["status"] == "active" else " [" + w["status"] + "]", w["p"]), ref=w["id"])
     new_want_and_ask(m, sp.get("new_want"), sp.get("new_ask"), now)
 
@@ -522,10 +529,10 @@ def cycle(s, new, now):
     md = mind.mood(m, now)
     options = mind.open_options(mind.pulls(m, md, gates(s, now), now), m)
     asked = ""; choice = {}
-    for attempt in range(2):
+    for attempt in range(3):
         choice = decide(s, m, md, options, new, now, asked)
         wanted = choice.get("move")
-        if wanted in mind.MOVES and wanted not in dict(options) and attempt == 0:   # asked for a closed move: say why and let it choose again
+        if wanted in mind.MOVES and wanted not in dict(options) and attempt < 2:   # asked for a closed move: say why and let it choose again
             why_closed = closed_reasons(s, now).get(wanted, "it is not one of the open moves")
             asked = f"{wanted} is not open right now ({why_closed}). Choose one of the open moves, or rest."
             log_entry("decision", f"I wanted to {wanted}, but it is closed ({why_closed}); choosing again.")
@@ -540,19 +547,27 @@ def cycle(s, new, now):
                 mind.event(m, now, -1, 0, "too soon")
                 log_entry("decision", f"I almost chose to study '{focus[:120]}', but my last studies of {_TITLES.get('t', {}).get(root, root)} added nothing new, so I leave it for about {left / 3600:.0f} more hours.")
                 asked = f"you proposed studying '{focus[:80]}', but that topic is cooling down (your last studies of it added nothing new). Choose a different subject, or another move."
-                if attempt == 1: move, focus = "rest", ""; choice["why"] = "My usual subjects are cooling down, so I rest."
+                if attempt == 2: move, focus = "rest", ""; choice["why"] = "My usual subjects are cooling down, so I rest."
+                continue
+        if move == "study":
+            qv, qwhy = questions.verdict(focus, qhist(s), now)
+            if qv != "ok":
+                mind.event(m, now, -1, 0, "asked it before")
+                log_entry("decision", f"I almost chose to study '{focus[:120]}', but {qwhy}, so I did not ask it again.")
+                asked = f"you proposed studying '{focus[:80]}', but {qwhy}. Choose a different subject area entirely (not a rewording), or another move."
+                if attempt == 2: move, focus = "rest", ""; choice["why"] = "Every study I could think of repeats one I already asked, so I rest."
                 continue
         if move == "study" and already_covered(focus):
             mind.event(m, now, -1, 0, "already knew it")
             log_entry("decision", f"I almost chose to study '{focus}', but what I already wrote answers it, so I will not learn it again.")
             asked = f"you proposed studying '{focus[:80]}', but your notebooks already answer it. Choose a genuinely new question (a gap in what you listed as 'next', or a new subject), or another move."
-            if attempt == 1: move, focus = "rest", ""; choice["why"] = "Everything I wanted to study I already know, so I rest."
+            if attempt == 2: move, focus = "rest", ""; choice["why"] = "Everything I wanted to study I already know, so I rest."
             continue
         if mind.is_repeat(m, move, focus, now):
             mind.event(m, now, -2, 0, "bored")
             log_entry("decision", f"Bored: I almost chose {move} again ({focus}), too close to what I did lately.")
             asked = f"you just proposed {move}: '{focus[:80]}', which is too close to something you did recently. Choose something genuinely different, or rest."
-            if attempt == 1: move, focus = "rest", ""; choice["why"] = "Everything I could pick repeats what I did lately, so I rest."
+            if attempt == 2: move, focus = "rest", ""; choice["why"] = "Everything I could pick repeats what I did lately, so I rest."
             continue
         break
     else:
@@ -583,7 +598,7 @@ def cycle(s, new, now):
         if ok: mind.event(m, now, {"make": 6, "post": 4, "message": 5}[move], 6, move + " worked")
         if ok and move == "post": m["posted"] = m["n"]
     w = choice.get("want_id")
-    if w and move != "rest": mind.touch_want(m, str(w), now, setback=not ok)
+    if w and move != "rest": mind.touch_want(m, str(w), now, setback=not ok, progress=0 if move == "study" and ok else None)   # a handoff is not progress; the finding is
     cf = choice.get("conflict")
     if isinstance(cf, dict) and mind.note_conflict(m, str(cf.get("a")), str(cf.get("b")), str(cf.get("chose")), cf.get("why", ""), now):
         log_entry("want", "Two wants pulled against each other (%s and %s); I chose %s: %s" % (cf["a"], cf["b"], cf["chose"], str(cf.get("why", ""))))
@@ -670,7 +685,9 @@ def do_sleep(s, now):
     sd = tool_input(r, "sort_day") or {}
     gone = mind.merge_long(m, sd.get("keep") or [], [str(x) for x in (sd.get("forget") or [])], now)
     for w in sd.get("wants") or []:
-        if isinstance(w, dict) and w.get("id"): mind.touch_want(m, str(w["id"]), now, w.get("note", ""), w.get("status") if w.get("status") != "active" else None)
+        if isinstance(w, dict) and w.get("id"):
+            cur = next((x for x in m["wants"] if x["id"] == str(w["id"])), None)
+            mind.touch_want(m, str(w["id"]), now, w.get("note", ""), w.get("status") if w.get("status") != "active" else None, progress=0 if cur and (cur.get("dry") or cur.get("parked")) else None)
     for w in sd.get("new_wants") or []: new_want_and_ask(m, w, None, now)
     for a in sd.get("new_asks") or []: new_want_and_ask(m, None, a, now)
     try: rescore_wants(m, now)
@@ -689,6 +706,9 @@ def do_sleep(s, now):
     try:
         if backfill_graph(s, m, now): pass
     except Exception as e: log("graph backfill failed:", e)
+    try:
+        write_repeats(s, now, True); log_entry("system", "Repeat check: " + questions.report_line(repeats_report(s, now)), ref="claude.repeats")
+    except Exception as e: log("repeat report failed:", e)
     save(s); write_mind(s, m, now, True)
 
 TOPS = ("Science", "Tech", "Farm", "Craft", "Culture", "Other")  # the folder tree, like my notes on GitHub: Science / Nature / Cicadas
@@ -936,6 +956,40 @@ def read_list_for(s, root, n=60):
     mine = [u for u, v in read.items() if v.get("slug") and root_of(v["slug"]) == root] if root else []
     return (mine or list(read))[-n:]
 
+# ---------- every question I hand to my study job, so none comes back in other words ----------
+def qhist(s):
+    return s.setdefault("questions", [])
+
+def seed_questions(s):
+    """Once: the questions of the last three days from my own activity log, so the first day after this fix already remembers them."""
+    if s.get("q_seeded"): return
+    h = qhist(s); now = time.time(); seen = {x.get("id") for x in h}
+    for e in local_entries("study", limit=400):
+        t = e.get("text", "")
+        if not t.startswith("Handed this question to my study job: "): continue
+        try: at = datetime.datetime.strptime(e["at"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+        except ValueError: continue
+        if now - at < 72 * 3600 and e.get("ref") not in seen: h.append({"at": at, "q": t.split(": ", 1)[1], "out": "old", "id": e.get("ref"), "want": ""})
+    h.sort(key=lambda x: x["at"]); s["q_seeded"] = True; save(s); log("question history seeded:", len(h))
+
+def record_question(s, q, bid, want):
+    h = qhist(s); h.append({"at": time.time(), "q": q[:600], "out": "pending", "id": bid, "want": want or ""})
+    s["questions"] = [x for x in h if time.time() - x["at"] < 96 * 3600][-120:]
+
+def finish_question(s, bid, out):
+    for x in qhist(s):
+        if x.get("id") == bid: x["out"] = out
+
+def repeats_report(s, now, window=24 * 3600):
+    return questions.report(qhist(s), now, window)
+
+def write_repeats(s, now, force=False):
+    """How often I repeat myself, as a fact (claude.repeats) the Workshop and Eli can read. At most every 30 minutes."""
+    if not force and now - s.get("repeats_at", 0) < 1800: return
+    s["repeats_at"] = now
+    r = repeats_report(s, now); r["line"] = questions.report_line(r); r["week"] = questions.report(qhist(s), now, 72 * 3600)
+    t_write("claude.repeats", "How often I repeat myself", json.dumps(r))
+
 def submit_study(s, q, origin=None, why=""):
     today = datetime.datetime.now(TZ).date().isoformat()
     if already_covered(q):
@@ -951,7 +1005,8 @@ def submit_study(s, q, origin=None, why=""):
     r = post(API_URL.replace("/messages", "/messages/batches"), {"requests": [{"custom_id": "study", "params": {
         "model": DEEP, "max_tokens": 8000, "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
         "messages": [{"role": "user", "content": STUDY.format(q=q, interests=ints, today=today)}]}}]}, hdr, 60)
-    s.setdefault("batches", []).append({"id": r["id"], "q": q, "at": time.time(), "from": origin, "why": why, "root": root}); s["last_study"] = time.time(); save(s)
+    s.setdefault("batches", []).append({"id": r["id"], "q": q, "at": time.time(), "from": origin, "why": why, "root": root}); s["last_study"] = time.time()
+    wn = mind.want_for(s["mind"], q, origin); record_question(s, q, r["id"], wn["id"] if wn else ""); save(s)
     log("study batch submitted:", r["id"], q); log_entry("study", f"Handed this question to my study job: {q}", ref=r["id"])
 
 def join_group(group, slug):
@@ -969,6 +1024,17 @@ def join_group(group, slug):
     log_entry("action", "Put the topic %s under my interest %s." % (slug, group), ref=gs)
     return True
 
+def study_outcome(s, b, new, note=""):
+    """The result reaches the want the question served: a finding moves it, an empty study fades it and, three times in a row, parks it."""
+    try:
+        mm = s["mind"]; w = mind.want_for(mm, b["q"], b.get("from"))
+        if not w: return
+        was = w.get("parked")
+        mind.study_result(mm, w["id"], new, time.time(), note)
+        if w.get("parked") and not was:
+            log_entry("want", "%s: parked for %d hours, %d studies in a row added nothing. I will come back with a different angle." % (w["text"], mind.PARK_HOURS, w["dry"]), ref=w["id"])
+    except Exception as e: log("study outcome failed:", e)
+
 def collect_study(s):
     """If the pending study batch has ended, write its notebook and interest. Returns a note for the next cycle."""
     if s.get("batch"): s.setdefault("batches", []).append(s["batch"]); s["batch"] = None   # an older single batch joins the queue
@@ -983,7 +1049,7 @@ def collect_study(s):
     s["batches"].remove(b)
     line = get(base + "/results", hdr).splitlines()[0]
     res = json.loads(line)["result"]
-    if res.get("type") != "succeeded": save(s); return f"my study job on '{b['q']}' did not finish ({res.get('type')})"
+    if res.get("type") != "succeeded": finish_question(s, b["id"], "old"); save(s); return f"my study job on '{b['q']}' did not finish ({res.get('type')})"
     m = res["message"]
     s["spend"] += cost(DEEP, m.get("usage", {}), sum(1 for x in m["content"] if x.get("type") == "server_tool_use"), batch=True)
     s["deep_spend"] += cost(DEEP, m.get("usage", {}), 0, batch=True)
@@ -991,7 +1057,7 @@ def collect_study(s):
     f = lambda k, nxt: (re.search(rf"^{k}:\s*(.*?)(?=^(?:{nxt}):|\Z)", text, re.M | re.S) or [None, ""])[1].strip()
     slug = re.sub(r"[^a-z0-9-]+", "-", f("SLUG", "NAME").lower()).strip("-")[:60]
     note = f("NOTEBOOK", "LEVEL")
-    if not slug or not note: save(s); return "my study job came back without a usable notebook entry"
+    if not slug or not note: finish_question(s, b["id"], "nothing"); study_outcome(s, b, False); save(s); return "my study job came back without a usable notebook entry"
     try: prev = int(re.sub(r"\D", "", f("PREV_LEVEL", "NOTEBOOK")) or 0)
     except ValueError: prev = 0
     asked = slug; slug = resolve_slug(slug, f("NAME", "PREV_LEVEL"), f("KNOWN", "WHY"))  # the same subject as an interest I already have: add to that one
@@ -1007,7 +1073,7 @@ def collect_study(s):
     for u in urls: s["read"].setdefault(u, {"slug": slug, "at": nowt})   # opened once: on the list for good, even when the note is dropped
     only_old = bool(urls) and not fresh   # every source it cites I had already read
     if only_old or is_repeat_note(slug, note):
-        record_topic(s, root, False, nowt)
+        record_topic(s, root, False, nowt); finish_question(s, b["id"], "nothing"); study_outcome(s, b, False)
         save(s); log_entry("thought", ("My study on %s only went back to papers I had already read" if only_old else "My study on %s only repeated what my notebook already says") % slug + ", so I wrote nothing new down.")
         return f"my study job finished, but it only repeated what I already wrote about {slug}, so I added nothing"
     today = datetime.datetime.now(TZ).date().isoformat(); subj = f"claude.notebook.{slug}.{today}"
@@ -1031,7 +1097,7 @@ def collect_study(s):
             idx = interest_index(); g2 = pick_group(idx, slug, f("NAME", "PREV_LEVEL") or slug, f("KNOWN", "WHY"))
             if g2 and slug in {x[0] for x in idx}: join_group(g2, slug)  # only a topic that is not already inside an interest
         except Exception as e: log("grouping check failed:", e)
-    record_topic(s, root, True, nowt)
+    record_topic(s, root, True, nowt); finish_question(s, b["id"], "new"); study_outcome(s, b, True, note[:200])
     save(s)
     return f"my study job finished: I wrote a notebook entry on {slug} (level {prev} to {lvl}); read it with read_fact {subj}. It begins: {note[:400]}"
 
@@ -1367,6 +1433,13 @@ def main():
         s0 = load(); CUR["s"] = s0; CUR["m"] = mind.ensure(s0["mind"], time.time()); repair_clipped(s0)
         if not s0.get("graph_backfilled") and s0["spend"] < CAP * 0.8: backfill_graph(s0, CUR["m"], time.time()); save(s0)
     except Exception as e: log("startup repair failed:", e)
+    try:  # once: remember the last three days of questions, and bring down the wants that study handoffs had pinned at 100 percent
+        s0 = load(); seed_questions(s0)
+        if not s0.get("calm_v"):
+            for w in mind.calm_wants(mind.ensure(s0["mind"], time.time()), time.time()): log_entry("want", "%s: it sat at 100%% only because each study handoff counted as progress, so I set it to %d%%." % (w["text"], w["p"]), ref=w["id"])
+            s0["calm_v"] = 1
+        save(s0)
+    except Exception as e: log("question history seed failed:", e)
     while True:
         try:
             s = load()
@@ -1395,6 +1468,8 @@ def main():
             except Exception as e: log("reasons failed:", e)
             s["thoughts"] += 1
             write_spend(s); write_mind(s, m, time.time(), True); save(s)
+            try: write_repeats(s, time.time())
+            except Exception as e: log("repeats write failed:", e)
             used = s["spend"] - before
             acts = [t for t in TRACE if t.split()[0] in ("write_fact", "workshop_post", "save_file", "script_save") and "claude.journal." not in t]
             if acts: log_entry("action", "Updated " + "; ".join(t.split(" ", 1)[1] if " " in t else t for t in acts), cost=used)

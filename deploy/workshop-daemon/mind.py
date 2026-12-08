@@ -56,6 +56,8 @@ def tick(m, now):
         if n == "quiet": m["needs"][n] = clamp(m["needs"][n] + QUIET_REGAIN * dt, 0, 100)
         else: m["needs"][n] = clamp(m["needs"][n] - DRAIN[n] * dt, 0, 100)
     m["events"] = [e for e in m["events"] if now - e["t"] < 48 * 3600][-200:]
+    for w in m["wants"]:   # a parked want comes back after its rest, but still carries its dry count: one more empty study parks it again
+        if w.get("parked") and now >= w.get("parked_until", 0): w["parked"] = False; w["dry"] = max(0, w.get("dry", 0) - 1)
 
 def apply_move(m, move, ok, now, extra=1.0):
     """A move that worked refills its needs; one that failed refills nothing, costs a little rest, and stings."""
@@ -208,7 +210,7 @@ def tier(w):
     return "someday" if w.get("p", 50) < SOMEDAY else "active"
 
 def _live(m): return [w for w in m["wants"] if w["status"] == "active"]
-def acted(m): return [w for w in _live(m) if w["kind"] != "ask" and w.get("p", 50) >= SOMEDAY]
+def acted(m): return [w for w in _live(m) if w["kind"] != "ask" and w.get("p", 50) >= SOMEDAY and not w.get("parked")]
 
 def add_want(m, text, kind, now, p=None, why="the idea pulled at me", because=""):
     text = " ".join(str(text).split())[:600]
@@ -252,7 +254,9 @@ def rescore_daily(m, now):
         old = w["p"]; why = ""; cur = old
         for i in range(n):
             idle = max(0.0, (now - w["touched"]) / 86400.0 - (n - 1 - i))
-            if idle <= 2: d, why = LONGING_PER_DAY, "still unmet, I long for it more"
+            if w.get("parked"): d, why = 0.0, "parked after studies that added nothing"
+            elif idle <= 2 and w.get("dry"): d, why = 0.0, "recent studies added nothing, so it does not grow"
+            elif idle <= 2: d, why = LONGING_PER_DAY, "still unmet, I long for it more"
             else: d, why = -min(8.0, 1 + 0.8 * (idle - 2)), "left alone %d days, it fades" % round(idle)
             cur = clamp(cur + d, 0, 100)
         w["scored"] = now
@@ -272,6 +276,47 @@ def apply_rescore(m, items, now):
         new = clamp(new, w["p"] - MAX_NIGHT_MOVE, w["p"] + MAX_NIGHT_MOVE)
         if abs(new - w["p"]) < 1: continue
         old = w["p"]; _set_p(w, new, now, str(it.get("why", "") or "re-weighed overnight")); out.append((w, old, w["p"], w["trail"][-1]["why"]))
+    return out
+
+# ---------- stalled wants ----------
+# A study that was only handed off is not progress: the want moves when the notebook comes back with something new. A study that
+# comes back empty is a dry attempt: the want fades a little, and after DRY_PARK dry attempts in a row it is parked for PARK_HOURS
+# (kept, not acted on) so it cannot pin the same questions at 100 percent forever.
+DRY_PARK, PARK_HOURS, DRY_FADE = 3, 48, 8.0
+
+def want_for(m, text, origin=None):
+    """The want a study question served: the one named in its origin (want:w3), else the best word match over 0.2, else None."""
+    o = str(origin or "")
+    if o.startswith("want:"):
+        w = next((w for w in _live(m) if w["id"] == o[5:]), None)
+        if w: return w
+    best, score = None, 0.2
+    for w in _live(m):
+        if w["kind"] == "ask": continue
+        sc = similarity(w["text"], text)
+        if sc > score: best, score = w, sc
+    return best
+
+def study_result(m, wid, new, now, note=""):
+    """A study for this want came back. New: progress (and the dry count resets). Nothing new: it fades a little; parked after DRY_PARK in a row."""
+    w = next((w for w in _live(m) if w["id"] == str(wid)), None)
+    if not w: return None
+    if new:
+        w["dry"] = 0; w["parked"] = False
+        return touch_want(m, w["id"], now, note or "a study found something new", progress=PROGRESS)
+    w["dry"] = w.get("dry", 0) + 1; w["touched"] = now
+    _set_p(w, w["p"] - DRY_FADE, now, "a study came back with nothing new (%d in a row)" % w["dry"])
+    if w["dry"] >= DRY_PARK and not w.get("parked"):
+        w["parked"], w["parked_until"] = True, now + PARK_HOURS * 3600
+        w["trail"] = (w.get("trail", []) + [{"t": now, "p": round(w["p"], 1), "why": "parked for %d hours: %d studies in a row added nothing" % (PARK_HOURS, w["dry"])}])[-TRAIL_KEEP:]
+    return w
+
+def calm_wants(m, now, ceiling=70.0):
+    """Once, on the day this fix lands: wants that handoffs had pinned at 95+ percent come down to `ceiling`."""
+    out = []
+    for w in _live(m):
+        if w["kind"] != "ask" and w.get("p", 0) >= 95:
+            old = w["p"]; _set_p(w, ceiling, now, "it sat at %d%% only because every study handoff counted as progress; recalibrated" % old); out.append(w)
     return out
 
 def note_conflict(m, a, b, chose, why, now):
@@ -374,7 +419,7 @@ def after_sleep(m, now):
 # ---------- what the UI reads ----------
 def _want_row(w, now):
     a = w.get("ask")
-    row = {"id": w["id"], "text": w["text"], "kind": w["kind"], "status": w["status"], "days": round((now - w["born"]) / 86400.0, 1), "p": round(w.get("p", 50)), "tier": tier(w), "why": w.get("why", ""),
+    row = {"id": w["id"], "text": w["text"], "kind": w["kind"], "status": w["status"], "days": round((now - w["born"]) / 86400.0, 1), "p": round(w.get("p", 50)), "tier": "parked" if w.get("parked") else tier(w), "why": w.get("why", ""),
            "note": (w["notes"][-1]["n"] if w["notes"] else ""), "trail": [{"t": round(e["t"]), "p": round(e["p"]), "why": e["why"]} for e in w.get("trail", [])[-8:]]}
     if w["status"] != "active": row["closed"] = round(w.get("closed", now))
     if a: row["ask"] = {k: a[k] for k in ("type", "ask", "blocked", "status", "asked", "answer", "answered", "did")}
