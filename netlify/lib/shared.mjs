@@ -13,6 +13,13 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 export const env = (k, d) => process.env[k] || d;
 
 /**
+ * True on the production deploy (and in local runs and tests). Netlify's branch deploys (dev--, sandbox--) and
+ * previews use the Supabase dev branch, never production's. Netlify's CONTEXT is not reliably visible to functions
+ * at runtime, so those deploys also carry HIVE_CHANNEL=dev (set for branch-deploy and deploy-preview only).
+ */
+export const onProd = () => (!process.env.CONTEXT || process.env.CONTEXT === 'production') && (!process.env.HIVE_CHANNEL || process.env.HIVE_CHANNEL === 'prod');
+
+/**
  * Sites that may call Hive's sign-in endpoints from the browser: every app
  * under the shared domain, and each app's old netlify.app address, which
  * open tabs and installed home-screen apps keep using after the move
@@ -69,3 +76,10 @@ export async function getJson(url, init = {}, timeoutMs = 8000) {
 }
 
 export const bearer = (token, extra = {}) => ({ headers: { authorization: `Bearer ${token}`, ...extra } });
+
+/**
+ * The key that signs app passes. Production has HIVE_SIGNING_KEY; Netlify gives branch deploys (the dev and
+ * sandbox Hive, docs/dev-hive.md) only HIVE_DEV_SIGNING_KEY, a separate key whose public half the apps' dev
+ * deploys trust (HIVE_PUBLIC_KEY in their branch-deploy environment). Never used for anything but passes.
+ */
+export const passSigningKey = () => env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY');

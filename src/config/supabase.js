@@ -3,8 +3,33 @@
  * (docs/supabase-migration-plan.md). Both values are public by design; the
  * database's row-level security is what protects the data.
  */
-export const SUPABASE_URL = 'https://fcjiummxpacwriwopcho.supabase.co';
-export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_fZo1FUg_j4O1EHH-W2Jr1A_4P8W3o2S';
+import { channelOf, CHANNEL } from './channel.js';
+
+/**
+ * Production's project, and the dev branch of it (a Supabase branch of the same
+ * project: same schema from supabase/migrations, fake data, its own sign-ins).
+ * The dev and sandbox Hive (dev--/sandbox--fridge-board-7u23.netlify.app) both
+ * use the branch, so nothing tried there touches real data. docs/dev-hive.md.
+ */
+const PROJECTS = {
+  prod: {
+    url: 'https://fcjiummxpacwriwopcho.supabase.co',
+    key: 'sb_publishable_fZo1FUg_j4O1EHH-W2Jr1A_4P8W3o2S',
+  },
+  dev: {
+    url: 'https://tlnexcgdobbgqmlgvujg.supabase.co',
+    key: 'sb_publishable_sQF-X7NXiKpI4-7Rq5EyPw_QYkP-NEu',
+  },
+};
+
+/** The project for a channel: dev and sandbox share the branch. */
+export const projectFor = (channel) => (channel === 'prod' ? PROJECTS.prod : PROJECTS.dev);
+
+/** The project a request to this host belongs to (functions have no `location`). */
+export const projectForHost = (host) => projectFor(channelOf(host));
+
+export const SUPABASE_URL = projectFor(CHANNEL).url;
+export const SUPABASE_PUBLISHABLE_KEY = projectFor(CHANNEL).key;
 
 /**
  * One sign-in for every app under the shared domain: the Supabase session is

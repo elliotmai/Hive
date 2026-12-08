@@ -8,11 +8,14 @@
  *
  * Environment (Netlify → Project configuration → Environment variables):
  *   HIVE_SIGNING_KEY   the private half of HIVE_PUBLIC_KEY (src/config/hive.js). Secret.
+ *   HIVE_DEV_SIGNING_KEY  the same for branch deploys (the dev and sandbox Hive): its public half is each app's
+ *                      HIVE_PUBLIC_KEY in Branch deploys. Used only when HIVE_SIGNING_KEY is absent.
  * Hive's Supabase project comes from src/config/supabase.js.
  */
 import { CATALOG } from '../../src/config/catalog.js';
 import { PASS_SECONDS, signPass } from '../lib/hiveAssertion.mjs';
-import { env, json, isAppOrigin } from '../lib/shared.mjs';
+import { env, json, isAppOrigin, passSigningKey } from '../lib/shared.mjs';
+import { projectForHost } from '../../src/config/supabase.js';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 import { admin } from '../lib/household.mjs';
 import { isScreen, screenPass, withMembers } from '../lib/screens.mjs';
@@ -39,7 +42,7 @@ export default async (req) => {
 
 async function handle(req) {
   if (req.method !== 'POST') return json(405, { error: 'POST only' });
-  const signingKey = env('HIVE_SIGNING_KEY');
+  const signingKey = passSigningKey();
   if (!signingKey) return json(503, { error: 'Hive sign-in is not set up', missing: ['HIVE_SIGNING_KEY'] });
 
   let app = '';
@@ -49,7 +52,7 @@ async function handle(req) {
   const idToken = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let user;
   try {
-    user = await verifySupabaseToken(idToken);
+    user = await verifySupabaseToken(idToken, { url: projectForHost(new URL(req.url).hostname).url });
   } catch (e) {
     console.warn('[hive-pass] refused:', e.message);
     return json(401, { error: 'Unauthorized' });

@@ -8,12 +8,16 @@
  * one; Google accounts carry user_metadata.email_verified.
  */
 import { createPublicKey, verify } from 'node:crypto';
-import { SUPABASE_URL } from '../../src/config/supabase.js';
+import { SUPABASE_URL, projectFor } from '../../src/config/supabase.js';
+import { onProd } from './shared.mjs';
+
+// Branch deploys (dev--, sandbox--) sign people in against the Supabase dev branch, so that is who signs their tokens.
+const projectUrl = () => (onProd() ? SUPABASE_URL : projectFor('dev').url);
 
 let jwksCache = { at: 0, keys: null };
 const JWKS_TTL = 10 * 60 * 1000;
 
-async function projectKeys(url = SUPABASE_URL) {
+async function projectKeys(url = projectUrl()) {
   if (jwksCache.keys && Date.now() - jwksCache.at < JWKS_TTL) return jwksCache.keys;
   const res = await fetch(`${url}/auth/v1/.well-known/jwks.json`, { signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`Supabase signing keys answered ${res.status}`);
@@ -28,7 +32,7 @@ const b64url = (part) => Buffer.from(part, 'base64url');
  * throws otherwise. `screen` is the household id when the account is a
  * household screen (app_metadata, which only the server can set), else null.
  */
-export async function verifySupabaseToken(token, { url = SUPABASE_URL, keys = () => projectKeys(url), now = Date.now() } = {}) {
+export async function verifySupabaseToken(token, { url = projectUrl(), keys = () => projectKeys(url), now = Date.now() } = {}) {
   const parts = String(token).split('.');
   if (parts.length !== 3) throw new Error('malformed token');
   let header, claims;

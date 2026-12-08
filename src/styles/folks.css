@@ -106,3 +106,10 @@
 .fk .fk-err { margin: 0; color: var(--late); font-size: var(--t-sm); }
 .fk .fk-sheet footer { display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 .fk .fk-sheet footer .fk-btn:first-child:not(.is-primary) { margin-right: auto; }
+
+.fk .fk-sync { justify-self: start; width: fit-content; color: var(--muted, inherit); }
+.fk .fk-sync:disabled { opacity: .7; }
+.fk .fk-sync .is-spin { animation: fk-spin 1s linear infinite; }
+@keyframes fk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fk .fk-sync .is-spin { animation: none; } }
+.fk .fk-import { cursor: pointer; }
