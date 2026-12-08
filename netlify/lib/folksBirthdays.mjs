@@ -122,13 +122,11 @@ export async function readBirthdays(ctx, { today, f = fetch, den } = {}) {
   return { found, sources: [...new Set(sources)], problems: [...new Set(problems)], accounts: accounts.length };
 }
 
-/** Read the calendars, then add what's missing to Folks. Returns counts and the names touched. */
-export async function syncBirthdays(ctx, { load, today, f = fetch, den } = {}) {
-  const read = await readBirthdays(ctx, { today, f, den });
+/** Add what's missing to Folks from found birthdays. Returns counts and the names touched. */
+export async function applyBirthdays(ctx, found, { load }) {
   const { people, dates } = await load(ctx);
-  const steps = plan(read.found, people, dates);
-  const out = { addedPeople: [], addedDates: [], unchanged: 0, sources: read.sources, problems: read.problems, accounts: read.accounts, found: read.found.length };
-  for (const s of steps) {
+  const out = { addedPeople: [], addedDates: [], unchanged: 0, found: found.length };
+  for (const s of plan(found, people, dates)) {
     if (s.do === 'skip') { out.unchanged += 1; continue; }
     let id = s.person?.id;
     if (s.do === 'person') {
@@ -138,4 +136,38 @@ export async function syncBirthdays(ctx, { load, today, f = fetch, den } = {}) {
     await create(ctx, { what: 'date', person_id: id, kind: 'birthday', month: s.month, day: s.day });
   }
   return out;
+}
+
+/** Read the calendars, then add what's missing to Folks. */
+export async function syncBirthdays(ctx, { load, today, f = fetch, den } = {}) {
+  const read = await readBirthdays(ctx, { today, f, den });
+  const out = await applyBirthdays(ctx, read.found, { load });
+  return { ...out, sources: read.sources, problems: read.problems, accounts: read.accounts };
+}
+
+/** Birthdays in a .vcf file (an iPhone or iCloud contacts export): [{ name, month, day }]. */
+export function birthdaysFromVcf(text) {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+  const out = new Map();
+  let card = null;
+  const done = () => {
+    if (!card?.name || !card.bday) return;
+    const m = /^(?:\d{4}-?|--)(\d{2})-?(\d{2})/.exec(card.bday.trim());
+    if (!m) return;
+    const month = Number(m[1]), day = Number(m[2]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return;
+    out.set(`${fold(card.name)}|${month}|${day}`, { name: card.name, month, day });
+  };
+  for (const line of lines) {
+    const [head, ...rest] = line.split(':');
+    const key = head.split(';')[0].toUpperCase();
+    const val = rest.join(':').trim();
+    if (key === 'BEGIN' && val.toUpperCase() === 'VCARD') card = {};
+    else if (key === 'END' && val.toUpperCase() === 'VCARD') { done(); card = null; }
+    else if (!card) continue;
+    else if (key === 'FN' && val) card.name = val.replace(/\\,/g, ',').slice(0, 120);
+    else if (key === 'N' && !card.name) { const [last, first] = val.split(';'); card.name = [first, last].filter(Boolean).join(' ').trim(); }
+    else if (key === 'BDAY') card.bday = val;
+  }
+  return [...out.values()];
 }

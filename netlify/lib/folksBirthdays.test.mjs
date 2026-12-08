@@ -48,3 +48,11 @@ test('plan: a first name alone matches the one person with it', () => {
   const two = plan([{ name: 'Sam', month: 3, day: 4 }], [{ id: 'p1', name: 'Sam Lee' }, { id: 'p2', name: 'Sam Roe' }], []);
   assert.equal(two[0].do, 'person');
 });
+
+test('vcf: birthdays with and without a year, folded lines', async () => {
+  const { birthdaysFromVcf } = await import('./folksBirthdays.mjs');
+  const vcf = ['BEGIN:VCARD', 'VERSION:3.0', 'N:Lee;Sam;;;', 'FN:Sam Lee', 'BDAY:1990-03-04', 'END:VCARD',
+    'BEGIN:VCARD', 'FN:Ana', ' Ruiz', 'BDAY;value=date:--0506', 'END:VCARD',
+    'BEGIN:VCARD', 'FN:No Day', 'END:VCARD'].join('\r\n');
+  assert.deepEqual(birthdaysFromVcf(vcf), [{ name: 'Sam Lee', month: 3, day: 4 }, { name: 'AnaRuiz', month: 5, day: 6 }]);
+});
