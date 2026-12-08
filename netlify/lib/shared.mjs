@@ -13,10 +13,11 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 export const env = (k, d) => process.env[k] || d;
 
 /**
- * True on the production deploy (and in local runs and tests, which have no CONTEXT). Netlify's branch deploys
- * (dev--, sandbox--) and previews report another CONTEXT: they use the Supabase dev branch, never production's.
+ * True on the production deploy (and in local runs and tests). Netlify's branch deploys (dev--, sandbox--) and
+ * previews use the Supabase dev branch, never production's. Netlify's CONTEXT is not reliably visible to functions
+ * at runtime, so those deploys also carry HIVE_CHANNEL=dev (set for branch-deploy and deploy-preview only).
  */
-export const onProd = () => !process.env.CONTEXT || process.env.CONTEXT === 'production';
+export const onProd = () => (!process.env.CONTEXT || process.env.CONTEXT === 'production') && (!process.env.HIVE_CHANNEL || process.env.HIVE_CHANNEL === 'prod');
 
 /**
  * Sites that may call Hive's sign-in endpoints from the browser: every app

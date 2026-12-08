@@ -21,6 +21,11 @@ test('production and local runs count as prod; branch deploys and previews do no
   assert.equal(withContext('deploy-preview', onProd), false);
 });
 
+test('HIVE_CHANNEL=dev marks a branch deploy even when CONTEXT is not visible', () => {
+  process.env.HIVE_CHANNEL = 'dev';
+  try { assert.equal(withContext(undefined, onProd), false); } finally { delete process.env.HIVE_CHANNEL; }
+});
+
 test('a branch deploy never falls back to production\'s actor database', () => {
   assert.throws(() => withContext('branch-deploy', () => actorDb()), /HIVE_DEV_ACTOR_DATABASE_URL/);
 });
