@@ -31,7 +31,7 @@ const IDLE_MS = 120000;
 const toggleIn = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 /** `onHome` (from Hive) adds a button back to the home screen. */
-export function Board({ onHome, faces: shared, onTeaching }) {
+export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
   const { toast, clear: clearToasts } = useToast();
   const phone = useIsPhone();
   const [data, setData] = useState(null);
@@ -247,7 +247,7 @@ export function Board({ onHome, faces: shared, onTeaching }) {
       <Header now={now} weather={data.weather} weatherStatus={data.status.weather} sitter={sitter} onToggleSitter={toggleSitter} onOpenSettings={() => setDrawer(true)} onHome={onHome} phone={phone}
         onDrinks={data.signedIn && !sitter ? () => setDrinks(true) : null} />
       <Greeting person={faces.person} now={now} />
-      {data.locked && <LockBanner reason={data.locked} onSave={saveKey} signedIn={data.signedIn} />}
+      {data.locked && <LockBanner reason={data.locked} onSave={saveKey} signedIn={data.signedIn} onScreenCode={onScreenCode} />}
       <AwayBanner trip={ts.away} sitter={sitter} onTurnOff={toggleSitter} />
       <main className={`board ${sitter ? 'sitter' : ''}`}>
         <Farm chores={data.chores} done={done} onToggle={toggleChore} now={now} folds={folds} onFold={fold} phone={phone} sitter={sitter} status={data.status.chores} />
