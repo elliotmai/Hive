@@ -183,7 +183,10 @@ export async function signInWithGoogle() {
 
 export async function signOut() {
   const sb = await supabase();
-  await sb.auth.signOut();
+  // This device only: a household screen account can be signed in on several devices
+  // (a regenerated code signs in as the same screen), so a global sign-out would
+  // kick every other screen out too.
+  await sb.auth.signOut({ scope: 'local' });
 }
 
 /**
