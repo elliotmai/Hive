@@ -465,8 +465,8 @@ export function Hive() {
       {boardOpened && (
         <div className={`hive-view board-view${paneOf('board') ? ` pane-${paneOf('board')}` : ''}`} data-app-view="board" hidden={!onBoard && side !== 'board'}>
           {phone
-            ? <><PullToRefresh><Board onHome={goHome} faces={faces} onTeaching={setTeaching} /></PullToRefresh><Footer /></>
-            : <Board onHome={toolHome('board')} faces={faces} onTeaching={setTeaching} />}
+            ? <><PullToRefresh><Board onHome={goHome} faces={faces} onTeaching={setTeaching} onScreenCode={() => toSheet('settings')} /></PullToRefresh><Footer /></>
+            : <Board onHome={toolHome('board')} faces={faces} onTeaching={setTeaching} onScreenCode={() => toSheet('settings')} />}
         </div>
       )}
 

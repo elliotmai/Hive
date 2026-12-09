@@ -5,7 +5,7 @@ import { useState } from 'react';
  * signed-in household member). Signed in, nothing is shown in place of your
  * data, so it only says why.
  */
-export function LockBanner({ reason, onSave, signedIn }) {
+export function LockBanner({ reason, onSave, signedIn, onScreenCode }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const [wrong, setWrong] = useState(false);
@@ -20,7 +20,8 @@ export function LockBanner({ reason, onSave, signedIn }) {
   return (
     <div className="lock">
       <div className="lock-row">
-        <span>{signedIn ? <strong>{reason}.</strong> : <strong>Showing sample data.</strong>} {signedIn ? 'Or enter this board’s key.' : notSet ? 'Set BOARD_ACCESS_KEY on the Fridge Board site in Netlify to turn on your data.' : 'Enter this board’s key to show your data.'}</span>
+        <span>{signedIn ? <strong>{reason}.</strong> : <strong>Showing sample data.</strong>} {signedIn ? 'Or enter this board’s key.' : notSet ? 'Set BOARD_ACCESS_KEY on the Fridge Board site in Netlify to turn on your data.' : 'Use a screen code from an owner (Settings), or enter this board’s key.'}</span>
+        {onScreenCode && <button className="lock-btn" onClick={onScreenCode}>Use a screen code</button>}
         {!notSet && !open && <button className="lock-btn" onClick={() => setOpen(true)}>Enter key</button>}
       </div>
       {open && (
