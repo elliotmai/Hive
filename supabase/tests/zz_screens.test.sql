@@ -92,3 +92,21 @@ set role service_role;
 do $$ begin assert (select count(*) from core.claim_screen_code((select code from sc2))) = 0, 'maker must still own it'; end $$;
 reset role;
 \echo screens: all checks passed
+
+-- Regenerate: a new code for an existing screen signs in as that same screen.
+update core.household_members set role = 'owner' where user_id = '13131313-0000-0000-0000-000000000001';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '13131313-0000-0000-0000-000000000001', false);
+create temp table sc3 as select * from core.create_screen_code((select id from sh), 'ignored', '13131313-0000-0000-0000-000000000009');
+grant select on sc3 to authenticated, service_role;
+do $$ begin
+  perform core.create_screen_code((select id from sh), 'x', '13131313-0000-0000-0000-000000000002');
+  raise exception 'only real screens of the household can be regenerated';
+exception when insufficient_privilege then null; end $$;
+reset role;
+set role service_role;
+do $$ begin
+  assert (select screen_id from core.claim_screen_code((select code from sc3))) = '13131313-0000-0000-0000-000000000009', 'it names the same screen';
+end $$;
+reset role;
+\echo screens regenerate: all checks passed

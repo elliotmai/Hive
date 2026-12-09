@@ -637,6 +637,7 @@ function Screens({ h, onChange }) {
             </div>
           ) : (
             <Row key={s.id} icon="screen" title={s.name} sub={`Signed in as ${h.name}`}>
+              {owner && <button className="pill" disabled={busy} onClick={async () => { const r = await run(() => screenCode(h.id, s.name, s.id), householdMessage); if (r) { setAdding(false); setMade({ ...r, name: s.name }); } }}>New code</button>}
               {owner && <button className="pill" disabled={busy} onClick={() => setConfirm(s.id)}>Remove</button>}
             </Row>
           )
@@ -644,7 +645,7 @@ function Screens({ h, onChange }) {
         {!h.screens.length && <Row title="No screens yet" sub="Add one for the tablet on the fridge" />}
         {owner && (made ? (
           <div className="set-item set-form col">
-            <p className="set-help">On the screen, open Hive, then Settings, Household screen, and enter this code. It works once, for {left || 'less than a'} minute{left === 1 ? '' : 's'}.</p>
+            <p className="set-help">{made.name ? <>New code for <b>{made.name}</b>: it keeps its name and settings, and only needs this code to sign in again. </> : null}On the screen, open Hive, then Settings, Household screen, and enter this code. It works once, for {left || 'less than a'} minute{left === 1 ? '' : 's'}.</p>
             <b className="code-big set-code">{showCode(made.code)}</b>
             <button className="pill wide" onClick={() => { setMade(null); setAdding(false); onChange(); }}>Done</button>
           </div>

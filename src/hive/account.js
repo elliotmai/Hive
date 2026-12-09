@@ -268,9 +268,9 @@ export async function myHousehold() {
  * household's screen: signed in as the household, not as a person
  * (netlify/lib/screens.mjs). { code, expiresAt }.
  */
-export async function screenCode(householdId, name) {
+export async function screenCode(householdId, name, screenId = null) {
   const sb = await supabase();
-  const rows = must(await sb.schema('core').rpc('create_screen_code', { hid: householdId, screen_name: String(name || '').trim() }));
+  const rows = must(await sb.schema('core').rpc('create_screen_code', { hid: householdId, screen_name: String(name || '').trim(), for_screen: screenId }));
   const r = Array.isArray(rows) ? rows[0] : rows;
   return { code: r.code, expiresAt: new Date(r.expires_at) };
 }
