@@ -125,6 +125,15 @@ export async function claimScreen(raw, { call, random = () => crypto.randomUUID(
   const rows = await rpc(call, 'claim_screen_code', { raw: normalizeCode(raw) });
   const claim = Array.isArray(rows) ? rows[0] : null;
   if (!claim?.household_id) return null;
+  if (claim.screen_id) {
+    // A regenerated code: sign in as the screen that already exists (nothing is made or removed).
+    const u = await call(`/auth/v1/admin/users/${claim.screen_id}`);
+    if (!u?.email || u.app_metadata?.hive_screen !== claim.household_id) return null;
+    const link = await call('/auth/v1/admin/generate_link', { method: 'POST', body: JSON.stringify({ type: 'magiclink', email: u.email }) });
+    const token = link?.hashed_token || link?.properties?.hashed_token;
+    if (!token) throw new Error('Supabase gave no sign-in token for the screen');
+    return { token, name: claim.name, household: claim.household_id };
+  }
   const email = `screen-${random()}@${SCREEN_EMAIL_DOMAIN}`;
   const made = await call('/auth/v1/admin/users', {
     method: 'POST',

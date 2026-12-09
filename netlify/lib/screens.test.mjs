@@ -87,6 +87,27 @@ test('claiming a code makes the screen and hands back a sign-in token', async ()
   assert.deepEqual(calls[2].body, { uid: SCREEN.uid, hid: HID, screen_name: 'Fridge', made_by: 'owner-1' });
 });
 
+test('a regenerated code signs in as the screen that already exists', async () => {
+  const { call, calls } = fakeSupabase({
+    '/rest/v1/rpc/claim_screen_code': [{ household_id: HID, name: 'Fridge', created_by: 'owner-1', screen_id: SCREEN.uid }],
+    '/auth/v1/admin/users/': { id: SCREEN.uid, email: SCREEN.email, app_metadata: { hive_screen: HID } },
+    '/auth/v1/admin/generate_link': { properties: { hashed_token: 'tok2' } },
+  });
+  const r = await claimScreen('abcd-ef23', { call });
+  assert.deepEqual(r, { token: 'tok2', name: 'Fridge', household: HID });
+  assert.ok(!calls.some((c) => c.method === 'POST' && c.path.endsWith('/admin/users')), 'no new account');
+  assert.ok(!calls.some((c) => c.path.includes('attach_screen')));
+  assert.equal(calls.at(-1).body.email, SCREEN.email);
+});
+
+test('a regenerated code for a screen that is not this household’s refuses', async () => {
+  const { call } = fakeSupabase({
+    '/rest/v1/rpc/claim_screen_code': [{ household_id: HID, name: 'Fridge', created_by: 'o', screen_id: SCREEN.uid }],
+    '/auth/v1/admin/users/': { id: SCREEN.uid, email: SCREEN.email, app_metadata: { hive_screen: 'other' } },
+  });
+  assert.equal(await claimScreen('ABCDEF23', { call }), null);
+});
+
 test('a code that does not work makes nothing', async () => {
   const { call, calls } = fakeSupabase({ '/rest/v1/rpc/claim_screen_code': [] });
   assert.equal(await claimScreen('ABCDEF23', { call }), null);
