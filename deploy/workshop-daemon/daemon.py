@@ -17,7 +17,7 @@ Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everyt
 """
 import json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import claims, curiosity, graph, ledger, mind, questions, sandbox, senses
+import claims, curiosity, graph, ledger, mind, questions, reflect, sandbox, senses
 
 E = os.environ.get
 BRAIN = E("BRAIN_URL", "https://hive.flyingdoublemranch.com/api/brain/mcp")
@@ -1080,6 +1080,7 @@ def collect_study(s):
     if only_old or is_repeat_note(slug, note):
         record_topic(s, root, False, nowt); finish_question(s, b["id"], "nothing"); study_outcome(s, b, False); lp_record(s, slug, "nothing")
         claims_shadow(s, slug, note, urls, "nothing", "study:" + b["id"])
+        dry_lesson(s, slug, b.get("q", ""), "it only went back to papers I had already read" if only_old else "it only repeated my notebook", note)
         save(s); log_entry("thought", ("My study on %s only went back to papers I had already read" if only_old else "My study on %s only repeated what my notebook already says") % slug + ", so I wrote nothing new down.")
         return f"my study job finished, but it only repeated what I already wrote about {slug}, so I added nothing"
     today = datetime.datetime.now(TZ).date().isoformat(); subj = f"claude.notebook.{slug}.{today}"
@@ -1135,7 +1136,10 @@ def claims_check_add(s, slug, cl, origin, store=True):
     graded = claims.grade(checked, hi, lo)
     if store:
         keep = [dict(c, interest=slug) for c, g in zip(cl, graded) if g["zone"] != "known"]
-        if keep: brain("wren_claims_add", {"origin": origin, "claims": keep})
+        if keep:
+            brain("wren_claims_add", {"origin": origin, "claims": keep})
+            try: s["refl_pending"] = s.get("refl_pending", 0) + reflect.note_claims(s.setdefault("refl_buf", []), slug, keep, time.time())
+            except Exception as e: log("reflection note failed:", e)
     cand = s.setdefault("claims_cand", [])
     for g in graded:
         if g["near_text"] and len(cand) < 800: cand.append([g["cos"], g["text"][:300], g["near_text"]])
@@ -1248,7 +1252,29 @@ def curiosity_text(s, now):
     if rest: t += "\nRESTING (their last studies added nothing): " + ", ".join(rest)
     r = curiosity.report(s.get("lp_events") or [], now)
     if r.get("n"): t += "\nHOW MY STUDYING SPREADS: " + curiosity.report_line(r)
+    t += reflect.lessons_text(s.get("lessons") or [], now) + reflect.insight_text(s.get("insights") or [], now)
     return t
+
+def dry_lesson(s, slug, q, why, note=""):
+    """Reflexion: a study that added nothing leaves one short lesson that the next decide step sees. A failure here never blocks the study result."""
+    try:
+        txt = ask_fast(reflect.LESSON_PROMPT.format(slug=slug, q=q[:300], why=why) + ("\nWhat the note said: " + note[:600] if note else ""), 120)
+        s["lessons"] = reflect.add_lesson(s.get("lessons") or [], slug, txt, time.time())
+    except Exception as e: log("dry lesson failed:", e)
+
+def reflect_step(s, now):
+    """Importance-triggered reflection: once enough important new claims have piled up, Sonnet looks for connections between interests."""
+    if not reflect.due(s.get("refl_pending", 0), s.get("refl_at", 0), now) or s["spend"] > TARGET * 0.85: return
+    known = {x[0] for x in interest_index()} | {k for k, (ti, tp) in interest_map().items()}
+    r = call(DEEP, SYSTEM, [reflect.INSIGHTS_TOOL], [{"role": "user", "content": reflect.REFLECT_PROMPT.format(claims=reflect.claims_block(s.get("refl_buf") or []))}], 1500, "record_insights", 120)
+    got = reflect.clean_insights((tool_input(r, "record_insights") or {}).get("insights"), known)
+    s["refl_at"] = now; s["refl_pending"] = 0; s["refl_buf"] = []
+    s["insights"] = reflect.add_insights(s.get("insights") or [], got, now)
+    if got:
+        t_write("claude.insights", "My cross-interest insights", json.dumps(s["insights"]))
+        for g in got: log_entry("thought", "Insight linking %s: %s%s" % (" and ".join(g["interests"][:3]), g["text"], (" To check: " + g["check"]) if g["check"] else ""), ref="claude.insights")
+    else: log_entry("system", "I looked across my newest claims for connections between interests and found none worth keeping.", ref="claude.insights")
+    save(s)
 
 def write_claims_shadow(s):
     rep = claims.shadow_report([r for r in s.get("shadow", []) if not r.get("backfill")])
@@ -1623,6 +1649,8 @@ def main():
             try: fill_reasons(s, m, time.time())
             except Exception as e: log("reasons failed:", e)
             claims_backfill_step(s); claims_calibrate(s)
+            try: reflect_step(s, time.time())
+            except Exception as e: log("reflection failed:", e)
             s["thoughts"] += 1
             write_spend(s); write_mind(s, m, time.time(), True); save(s)
             try: write_repeats(s, time.time())
