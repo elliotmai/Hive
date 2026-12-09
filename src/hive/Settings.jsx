@@ -41,13 +41,18 @@ export function Settings({ start = null, user, recovering, account, settings, se
   useEffect(() => { setName(user?.name || ''); }, [user?.name]);
 
   const ref = useRef(null);
+  // onClose is a new function on every Hive render (the board refreshes and the
+  // clock ticks), so it is read through a ref: depending on it re-ran this effect
+  // and pulled focus off whatever field you were typing in, closing the keyboard.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const prev = document.activeElement;
     ref.current?.querySelector('.set-close')?.focus();
-    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    const esc = (e) => { if (e.key === 'Escape') closeRef.current(); };
     window.addEventListener('keydown', esc);
     return () => { window.removeEventListener('keydown', esc); prev?.focus?.(); };
-  }, [onClose]);
+  }, []);
   // A new page puts focus on its title, so a screen reader hears where it is.
   const body = useRef(null);
   useEffect(() => { if (page) body.current?.querySelector('h2')?.focus({ preventScroll: true }); body.current?.scrollTo?.(0, 0); }, [page]);
