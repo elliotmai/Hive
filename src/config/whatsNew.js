@@ -6,9 +6,10 @@
  */
 export const WHATS_NEW = [
   {
-    version: '2026.12.08',
+    version: '2026.12.09',
     date: 'December 2026',
     items: [
+      'Household screens: Settings, Household screen has a New code button on each screen, for signing that screen in again on its tablet without removing it and starting over. It keeps its name and settings.',
       'Folks: import birthdays from a contacts file (.vcf) exported from your iPhone or iCloud. People you already have keep their own dates.',
       'Folks: birthdays on your calendars (Google’s Birthdays calendar, one called NH, or any event that says “birthday”) now fill in Folks on their own, and there is a Sync birthdays button. People you already have keep their own dates.',
       'Hive TV: press Play/Pause on the remote while Hive TV is on screen to turn the notice strip off or back on. Needs the new Hive TV app.',
