@@ -140,7 +140,25 @@ class Sand(unittest.TestCase):
     def test_env_is_empty(self):
         os.environ["SECRET_X"] = "1"; self.assertEqual(sandbox.run("print(1)")[1], "1\n")
 
+    def test_module_walks_are_refused(self):
+        for bad in ("import random\nrandom._os", "import io\nio.open('/etc/passwd')", "import dataclasses\ndataclasses.sys.modules", "import json\njson.decoder.re.enum.sys"):
+            self.assertFalse(sandbox.run(bad)[0], bad)
+    def test_emit_collects_files_and_refuses_bad_names(self):
+        ok, out, files = sandbox.run_files('import struct, zlib\nemit("a-1.svg", "<svg/>")\nemit("b.png", b"\\x89PNG")\nprint("hi")')
+        self.assertTrue(ok); self.assertEqual(out, "hi\n"); self.assertEqual(files, {"a-1.svg": b"<svg/>", "b.png": b"\x89PNG"})
+        for bad in ('emit("../x.svg","a")', 'emit("a.exe","a")', 'emit("A.svg","a")', 'emit("a.svg","x"*100000)'):
+            self.assertFalse(sandbox.run_files(bad)[0], bad)
+        self.assertFalse(sandbox.run_files("for i in range(7): emit('f%d.txt' % i, 'x')")[0])
+        self.assertFalse(sandbox.run_files("emit.__closure__")[0])
+    def test_bigger_limits(self):
+        self.assertTrue(sandbox.run("s = 0\nfor i in range(3000000): s += i\nprint(s)")[0])
+        self.assertTrue(sandbox.run("x = [0] * 20000000\nprint(len(x))")[0])
+
 class Eyes(unittest.TestCase):
+    def test_data_hosts(self):
+        self.assertTrue(senses.data_host_ok("https://en.wikipedia.org/w/api.php?x=1"))
+        for bad in ("http://en.wikipedia.org/", "https://evil.example.com/", "https://en.wikipedia.org.evil.com/", "https://127.0.0.1/", "https://en.wikipedia.org:8443/"):
+            self.assertFalse(senses.data_host_ok(bad), bad)
     def test_hosts(self):
         self.assertTrue(senses.host_ok("https://upload.wikimedia.org/a.png"))
         for bad in ("http://upload.wikimedia.org/a.png", "https://evil.com/a.png", "https://127.0.0.1/a.png", "https://upload.wikimedia.org.evil.com/a.png", "https://u:p@upload.wikimedia.org/a.png"):
