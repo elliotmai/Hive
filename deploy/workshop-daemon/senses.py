@@ -37,3 +37,30 @@ def fetch(url):
     mt = kind(b)
     if not mt: return None, "that is not a png, jpeg, gif or webp picture"
     return {"type": "image", "source": {"type": "base64", "media_type": mt, "data": base64.b64encode(b).decode()}}, ""
+
+# Text data for scripts: the script itself stays offline; the daemon fetches from this short list and hands it over on stdin.
+DATA_HOSTS = [h.strip().lower() for h in os.environ.get("WREN_DATA_HOSTS", "en.wikipedia.org,raw.githubusercontent.com,export.arxiv.org,data.nasa.gov,api.gbif.org").split(",") if h.strip()]
+DATA_BYTES = 400 * 1024
+
+def data_host_ok(url):
+    p = urllib.parse.urlparse(url)
+    h = (p.hostname or "").lower()
+    return p.scheme == "https" and not p.port and not p.username and bool(h) and not re.fullmatch(r"[\d.:]+", h) and any(h == x or h.endswith("." + x) for x in DATA_HOSTS)
+
+class _DataGuard(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not data_host_ok(newurl): raise ValueError("redirect to a host not on the list")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+def fetch_text(url):
+    """Returns (text, '') or (None, reason). Text only (json, csv, xml, html, plain), 400 KB at most."""
+    if not data_host_ok(url): return None, "scripts may only be given data from: " + ", ".join(DATA_HOSTS)
+    try:
+        op = urllib.request.build_opener(_DataGuard)
+        with op.open(urllib.request.Request(url, headers={"user-agent": "wren-workshop/1"}), timeout=30) as r:
+            ct = (r.headers.get("content-type") or "").lower()
+            b = r.read(DATA_BYTES + 1)
+    except Exception as e: return None, "could not fetch it: %s" % e
+    if len(b) > DATA_BYTES: return None, "that is over 400 KB"
+    if ct and not re.match(r"(text/|application/(json|xml|atom\+xml|csv|geo\+json))", ct): return None, "that is not text data (%s)" % ct.split(";")[0]
+    return b.decode("utf-8", "replace"), ""

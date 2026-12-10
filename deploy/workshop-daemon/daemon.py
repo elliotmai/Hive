@@ -15,7 +15,7 @@ Pacing is by money as a floor: the pause between cycles stretches so spending sp
 While it waits, a free check only looks at the Pause switch. Nothing on Eli's side steers it (no taps).
 Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everything is logged to brain.workshop_log.
 """
-import json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
+import base64, json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import claims, curiosity, graph, ledger, mind, questions, reflect, sandbox, senses
 
@@ -252,6 +252,14 @@ def t_look(a):
 
 def _script_path(name): return os.path.join(SCRIPT_DIR, name + ".py")
 
+SCRIPT_RUNS = {"day": "", "n": 0, "files": 0}  # one day's script budget: runs and files committed
+SCRIPT_RUN_CAP, SCRIPT_FILE_CAP = int(E("WREN_SCRIPT_RUNS", "60")), int(E("WREN_SCRIPT_FILES", "12"))
+
+def _script_budget():
+    d = datetime.datetime.now(TZ).date().isoformat()
+    if SCRIPT_RUNS["day"] != d: SCRIPT_RUNS.update(day=d, n=0, files=0)
+    return SCRIPT_RUNS
+
 def t_script_save(a):
     name = str(a.get("name", "")).strip(); code = str(a.get("code", ""))
     if not sandbox.NAME.match(name): return "refused: name must be lowercase letters, digits and underscores (start with a letter). A name starting with daily_ runs by itself each night."
@@ -260,7 +268,11 @@ def t_script_save(a):
     os.makedirs(SCRIPT_DIR, exist_ok=True)
     open(_script_path(name), "w").write(code)
     log_entry("script", "Saved my script %s (%d bytes)." % (name, len(code)), ref=name)
-    return "Saved script " + name
+    # The sandbox copy lives on my box only. Put the source in my repo too, so it can be read.
+    path = "scripts/%s.py" % name.replace("_", "-")
+    r = brain("wren_commit", {"path": path, "content": code, "message": "Add script %s" % name.replace("_", "-")[:50]})
+    if str(r).startswith("Saved"): log_entry("action", "Saved %s to my repo." % path, ref="wren_commit"); return "Saved script %s and put its source in my repo as %s" % (name, path)
+    return "Saved script %s in the sandbox, but the repo copy failed: %s" % (name, str(r)[:200])
 
 def script_data(source):
     if source == "journal": return "\n".join(e["text"] for e in local_entries("journal", datetime.datetime.now(TZ).date().isoformat()))
@@ -269,11 +281,43 @@ def script_data(source):
     if source == "interests": return "\n".join("%s|%s" % (s_, t_) for s_, t_, _ in interest_index())
     return ""
 
+def publish_files(name, files, who="script"):
+    """Commit what a script made with emit() to my repo under projects/<name>/. Returns lines about each file."""
+    b, lines = _script_budget(), []
+    folder = "projects/" + name.replace("_", "-")
+    for fn, data in sorted(files.items()):
+        if b["files"] >= SCRIPT_FILE_CAP: lines.append("%s: not saved, today's limit of %d files is reached" % (fn, SCRIPT_FILE_CAP)); continue
+        path, binary = "%s/%s" % (folder, fn), fn.endswith(".png")
+        if binary and len(data) > 70000: lines.append("%s: not saved, a png must be under 70 KB" % fn); continue
+        args = {"path": path, "message": ("Add %s from %s" % (fn, name.replace("_", "-")))[:72]}
+        if binary: args.update(content=base64.b64encode(data).decode(), encoding="base64")
+        else: args["content"] = data.decode("utf-8", "replace")
+        r = brain("wren_commit", args)
+        if str(r).startswith("Saved"):
+            b["files"] += 1; url = "https://github.com/elliotmai/wren/blob/main/" + path
+            log_entry("action", "Saved %s to my repo: %s" % (path, url), ref=url); lines.append("%s: saved to my repo (%s)" % (fn, url))
+        else: lines.append("%s: not saved: %s" % (fn, str(r)[:200]))
+    return lines
+
+def run_script(name, stdin, who="script"):
+    """Run a saved script, publish the files it emitted. Returns (ok, text)."""
+    b = _script_budget()
+    if b["n"] >= SCRIPT_RUN_CAP: return False, "I have used today's %d script runs" % SCRIPT_RUN_CAP
+    b["n"] += 1
+    ok, out, files = sandbox.run_files(open(_script_path(name)).read(), stdin)
+    pub = publish_files(name, files) if files else []
+    return ok, out + (("\n" + "\n".join(pub)) if pub else "")
+
 def t_script_run(a):
     name = str(a.get("name", "")).strip()
     if not sandbox.NAME.match(name) or not os.path.exists(_script_path(name)): return "no such script; script_list shows mine"
-    stdin = script_data(str(a.get("data", ""))) if a.get("data") in ("journal", "activity", "spend", "interests") else str(a.get("input", ""))
-    ok, out = sandbox.run(open(_script_path(name)).read(), stdin)
+    url = str(a.get("fetch", "")).strip()
+    if a.get("data") in ("journal", "activity", "spend", "interests"): stdin = script_data(str(a.get("data")))
+    elif url:
+        stdin, why = senses.fetch_text(url)
+        if stdin is None: return "could not get the data: " + why
+    else: stdin = str(a.get("input", ""))
+    ok, out = run_script(name, stdin)
     log_entry("script", "Ran %s: %s" % (name, out[:300].replace("\n", " ")), ref=name)
     return out if ok else "error: " + out
 
@@ -311,8 +355,8 @@ TOOLS = {
  "write_fact": (t_write_fact, "Write a Brain fact. Subject must start with claude. (claude.note, claude.interest.<slug>, claude.notebook.<slug>.YYYY-MM-DD, claude.journal.YYYY-MM-DD). A plain write REPLACES the old body, so read it first with read_fact; for a new journal or notebook entry set append=true and give only the new text.",
               {"subject": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "append": {"type": "boolean"}}, ["subject", "body"]),
  "look": (t_look, "Look at one picture (https only; hosts: hive, Wikimedia, GitHub raw). It comes back as an image I can see. Form my own honest opinion of it.", {"url": {"type": "string"}}, ["url"]),
- "script_save": (t_script_save, "Save a small Python script for one of my own chores (standard library only: math, json, re, statistics, datetime, collections, itertools, textwrap, csv...; no files, no network, no os/sys). It reads its data with input()/stdin and prints its answer. A name starting daily_ also runs each night while I sleep.", {"name": {"type": "string"}, "code": {"type": "string"}}, ["name", "code"]),
- "script_run": (t_script_run, "Run one of my saved scripts in the sandbox. data: journal, activity, spend or interests feeds it that text on stdin; or give input directly.", {"name": {"type": "string"}, "data": {"type": "string"}, "input": {"type": "string"}}, ["name"]),
+ "script_save": (t_script_save, "Save a Python script (standard library only: math, json, re, statistics, datetime, collections, itertools, textwrap, csv, struct, zlib, base64, random...; no open(), no network, no os/sys; up to 32 KB, 30 CPU seconds, 768 MB). It reads its data with input()/stdin and prints its answer. To make something I can look at, call emit(\"name.svg\", text) (also .html .csv .json .txt .md, or .png with bytes under 70 KB; up to 6 files); script_run then puts those files in my repo under projects/<script-name>/ and tells me the link. A plain print is only a log line: nobody can open it. The script source goes to my repo as scripts/<name>.py. A name starting daily_ also runs each night.", {"name": {"type": "string"}, "code": {"type": "string"}}, ["name", "code"]),
+ "script_run": (t_script_run, "Run one of my saved scripts in the sandbox (60 runs a day, 12 files committed a day). Data on stdin: data=journal, activity, spend or interests; or fetch=an https address on the data list (en.wikipedia.org, raw.githubusercontent.com, export.arxiv.org, data.nasa.gov, api.gbif.org; text up to 400 KB); or input=text. The script has no network of its own. Replies with the output and a link for each file it emitted.", {"name": {"type": "string"}, "data": {"type": "string"}, "input": {"type": "string"}, "fetch": {"type": "string"}}, ["name"]),
  "script_list": (t_script_list, "My saved scripts.", {}, []),
  "send_message": (t_send_message, "Leave a short note for a housemate about something of MINE I learned or made, or put one of my open asks to them (give its ask_id). Rare: about once every couple of days at most.", {"body": {"type": "string"}, "ask_id": {"type": "string", "description": "The id of one of my open asks, when the note is that ask."}}, ["body"]),
 }
@@ -674,7 +718,7 @@ def do_sleep(s, now):
     try:
         for fn in sorted(os.listdir(SCRIPT_DIR)):
             if fn.startswith("daily_") and fn.endswith(".py"):
-                ok, out = sandbox.run(open(os.path.join(SCRIPT_DIR, fn)).read(), script_data("activity"))
+                ok, out = run_script(fn[:-3], script_data("activity"))
                 chores.append(f"{fn[:-3]}: {out[:400]}"); log_entry("script", f"Nightly chore {fn[:-3]}: {out[:300]}".replace("\n", " "), ref=fn[:-3])
     except OSError: pass
     setbacks = [e["why"] for e in m["events"] if e["v"] < 0]
@@ -1599,7 +1643,14 @@ def wait(seconds, s):
             if paused(): return None
     return ""
 
+def _hide_from_scripts():
+    """Scripts run as this same user; a non-dumpable process keeps /proc/<me>/environ (the keys) out of their reach."""
+    try:
+        import ctypes; ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0)
+    except Exception as e: log("could not set non-dumpable:", e)
+
 def main():
+    _hide_from_scripts()
     if not (API_KEY and BRAIN_KEY): sys.exit("ANTHROPIC_API_KEY and MUSTER_BRAIN_KEY are required")
     log("workshop loop up; target $%.2f/day, cap $%.2f, fast %s, study %s (batch)" % (TARGET, CAP, FAST, DEEP))
     new = ""
