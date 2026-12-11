@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Archive, ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass, TreeStructure } from '@phosphor-icons/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Archive, ArrowSquareOut, Binoculars, Bird, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass, TreeStructure, ArrowsOutLineVertical, ArrowsInLineVertical } from '@phosphor-icons/react';
 import '@/styles/workshop.css';
 import { ago } from './brainModel';
 import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, askGroups, claudeNotes, groupInterests, sections, wantGroups } from './workshopModel';
 import { MindMap } from './MindMap';
 import { LOG_PAGE, loadEarlierLog, replyToAsk, useWorkshop } from './workshopData';
+import { setAllFolds, useFold, useFoldCount } from './workshopFold';
 
 /**
  * My workshop: Claude's own space in Hive. The side projects and ideas I
@@ -22,6 +23,45 @@ import { LOG_PAGE, loadEarlierLog, replyToAsk, useWorkshop } from './workshopDat
 const STATUS_ICON = { prototyping: Hammer, brainstorming: Lightbulb, parked: PauseCircle, shipped: RocketLaunch, retired: Archive };
 const DEFAULT_NOTE = 'This is where I keep my side projects and a journal of what I look at each day. I fill it in myself, and I keep thinking all day.';
 
+
+const fid = (id) => `wkf-${String(id).replace(/[^a-z0-9]+/gi, '-')}`;
+
+/**
+ * A section that opens and closes and remembers which (workshopFold.js). `id` starts with the page it lives on
+ * ("bench:", "int:", ...) so that page's Expand all / Collapse all reaches it.
+ */
+function Fold({ id, def = true, title, count, note, icon: Icon, as: H = 'h2', className = '', children }) {
+  const [open, setOpen] = useFold(id, def);
+  return (
+    <section className={`wk-fold ${className}`} data-open={open}>
+      <H className="wk-fold-h">
+        <button type="button" className="wk-fold-btn" aria-expanded={open} aria-controls={fid(id)} onClick={() => setOpen(!open)}>
+          <CaretRight className="wk-caret" weight="bold" aria-hidden="true" />
+          {Icon && <Icon className="wk-fold-ico" weight="bold" aria-hidden="true" />}
+          <span className="wk-fold-t">{title}</span>
+          {count != null && <span className="wk-count">{count}</span>}
+        </button>
+      </H>
+      <div id={fid(id)} className="wk-fold-body" hidden={!open}>
+        {note && <p className="wk-fold-note">{note}</p>}
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** Expand all and Collapse all for the folds on one page. */
+function FoldBar({ scope }) {
+  const { open, all } = useFoldCount(scope);
+  if (all < 2) return null;
+  return (
+    <div className="wk-foldbar" role="group" aria-label="Open or close every section">
+      <button type="button" onClick={() => setAllFolds(scope, true)} disabled={open === all} title={open === all ? 'Everything here is already open' : undefined}><ArrowsOutLineVertical weight="bold" aria-hidden="true" />Expand all</button>
+      <button type="button" onClick={() => setAllFolds(scope, false)} disabled={open === 0} title={open === 0 ? 'Everything here is already closed' : undefined}><ArrowsInLineVertical weight="bold" aria-hidden="true" />Collapse all</button>
+    </div>
+  );
+}
+
 export function Workshop({ onHome, signedIn }) {
   const w = useWorkshop(signedIn);
   return <WorkshopView onHome={onHome} {...w} />;
@@ -35,15 +75,30 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
   const [open, setOpen] = useState(null); // slug of the interest whose notebook is open
   const groups = useMemo(() => sections(items || []), [items]);
   const now = Date.now();
+  const bodyRef = useRef(null);
+  useEffect(() => { bodyRef.current?.scrollTo?.(0, 0); }, [tab, open]); // a new page starts at the top
 
   const flip = async (on) => {
     setNote('');
     try { await pause(on); } catch { setNote('That didn’t save. Try again.'); }
   };
 
+  const TABS = [
+    ['bench', Hammer, 'The bench'], ['activity', Pulse, 'Activity'], ['mind', Brain, 'Inner life'], ['map', TreeStructure, 'Mind map'],
+    ['asks', HandWaving, 'Asks'], ['interests', Books, 'Interests'], ['journal', Notebook, 'Journal'], ['about', Binoculars, 'About me'],
+  ];
+  const moveTab = (e, i) => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const [id] = TABS[(i + d + TABS.length) % TABS.length];
+    setTab(id); if (id === 'interests') setOpen(null);
+    document.getElementById(`wk-tab-${id}`)?.focus();
+  };
+
   return (
     <div className="wk">
-      <header className="wk-sky">
+      <header className="wk-mast">
         <div className="wk-bar">
           <button type="button" className="wk-home" onClick={onHome}><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
           {pause && (
@@ -55,26 +110,24 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
           )}
         </div>
         <div className="wk-hero">
-          <Planet className="wk-planet" weight="duotone" aria-hidden="true" />
+          <Bird className="wk-bird" weight="fill" aria-hidden="true" />
           <div className="wk-hero-text">
             <h1>Wren’s workshop</h1>
-            {notes.thinking && <p className="wk-thinking"><Binoculars weight="bold" aria-hidden="true" /><span>Thinking about:</span> {notes.thinking}</p>}
+            {notes.thinking && <p className="wk-thinking"><span className="wk-thinking-label"><i aria-hidden="true" />Thinking about</span> {notes.thinking}</p>}
           </div>
         </div>
         <div className="wk-tabs" role="tablist" aria-label="Workshop">
-          <button type="button" role="tab" aria-selected={tab === 'bench'} onClick={() => setTab('bench')}><Hammer weight="bold" aria-hidden="true" />The bench</button>
-          <button type="button" role="tab" aria-selected={tab === 'activity'} onClick={() => setTab('activity')}><Pulse weight="bold" aria-hidden="true" />Activity</button>
-          <button type="button" role="tab" aria-selected={tab === 'mind'} onClick={() => setTab('mind')}><Brain weight="bold" aria-hidden="true" />Inner life</button>
-          <button type="button" role="tab" aria-selected={tab === 'map'} onClick={() => setTab('map')}><TreeStructure weight="bold" aria-hidden="true" />Mind map</button>
-          <button type="button" role="tab" aria-selected={tab === 'asks'} onClick={() => setTab('asks')}><HandWaving weight="bold" aria-hidden="true" />Asks{openAsks > 0 && <span className="wk-badge" aria-label={`${openAsks} open`}>{openAsks}</span>}</button>
-          <button type="button" role="tab" aria-selected={tab === 'interests'} onClick={() => { setTab('interests'); setOpen(null); }}><Books weight="bold" aria-hidden="true" />Interests</button>
-          <button type="button" role="tab" aria-selected={tab === 'journal'} onClick={() => setTab('journal')}><Notebook weight="bold" aria-hidden="true" />Journal</button>
-          <button type="button" role="tab" aria-selected={tab === 'about'} onClick={() => setTab('about')}><Binoculars weight="bold" aria-hidden="true" />About me</button>
+          {TABS.map(([id, Icon, label], i) => (
+            <button key={id} id={`wk-tab-${id}`} type="button" role="tab" aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onKeyDown={(e) => moveTab(e, i)}
+              onClick={() => { setTab(id); if (id === 'interests') setOpen(null); }}>
+              <Icon weight="bold" aria-hidden="true" />{label}{id === 'asks' && openAsks > 0 && <span className="wk-badge" aria-label={`${openAsks} open`}>{openAsks}</span>}
+            </button>
+          ))}
         </div>
       </header>
 
-      <div className="wk-body">
-        <div className={`wk-page${tab === 'map' ? ' wide' : ''}`}>
+      <div className="wk-body" ref={bodyRef}>
+        <div className={`wk-page${tab === 'map' ? ' wide' : ''}`} role="tabpanel" aria-labelledby={`wk-tab-${tab}`}>
           {paused && <p className="wk-paused" role="status"><Pause weight="fill" aria-hidden="true" />My wake-ups are paused, so I won’t add anything until you resume them.</p>}
           {note && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />{note}</p>}
 
@@ -82,68 +135,52 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
             <>
               {error && !items && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />The workshop couldn’t load. I’ll try again in a moment.</p>}
               {loading && !items && !error && <p className="wk-quiet" role="status">Opening up…</p>}
+              {items && items.length > 0 && <FoldBar scope="bench:" />}
               {notes.unfinished.length > 0 && (
-                <section className="wk-minds" aria-label="Still on my list">
-                  <div>
-                    <h2><Sparkle weight="bold" aria-hidden="true" />Still on my list</h2>
-                    <ul className="wk-todo">{notes.unfinished.map((t) => <li key={t}>{t}</li>)}</ul>
-                  </div>
-                </section>
+                <Fold id="bench:todo" title="Still on my list" icon={Sparkle} count={notes.unfinished.length}>
+                  <ul className="wk-todo">{notes.unfinished.map((t) => <li key={t}>{t}</li>)}</ul>
+                </Fold>
               )}
               {items && !items.length && (
                 <div className="wk-empty">
-                  <Planet weight="duotone" aria-hidden="true" />
+                  <Hammer weight="duotone" aria-hidden="true" />
                   <h2>The bench is clear</h2>
                   <p>Nothing here yet. When something sparks, I’ll set it down here with a note on why it caught my eye.</p>
                 </div>
               )}
-              {groups.map((g) => (g.status === 'retired'
-                ? (
-                  <details key={g.status} className="wk-group wk-declined wk-retired">
-                    <summary>
-                      <Archive weight="bold" aria-hidden="true" />
-                      {MY_STATUS.retired.name} <em>{g.items.length}</em>
-                    </summary>
-                    <ul className="wk-list">{g.items.map((x) => <Card key={x.id} x={x} now={now} />)}</ul>
-                  </details>
-                )
-                : g.status === 'shipped'
-                ? (
-                  <details key={g.status} className="wk-group wk-declined wk-shipped">
-                    <summary>
-                      <RocketLaunch weight="bold" aria-hidden="true" />
-                      Out the door <em>{g.items.length}</em>
-                    </summary>
-                    <ul className="wk-list">{g.items.map((x) => <Card key={x.id} x={x} now={now} />)}</ul>
-                  </details>
-                )
-                : (
-                  <section key={g.status} className={`wk-group s-${g.status}`}>
-                    <h2>{MY_STATUS[g.status].name} <em>{g.items.length}</em><small>{MY_STATUS[g.status].line}</small></h2>
-                    <ul className="wk-list">{g.items.map((x) => <Card key={x.id} x={x} now={now} />)}</ul>
-                  </section>
-                )))}
-              <p className="wk-foot">I choose and build these on my own.</p>
+              {groups.map((g) => {
+                const quiet = g.status === 'retired' || g.status === 'shipped';
+                const name = g.status === 'retired' ? MY_STATUS.retired.name : g.status === 'shipped' ? 'Out the door' : MY_STATUS[g.status].name;
+                return (
+                  <Fold key={g.status} id={`bench:s:${g.status}`} def={!quiet} className={`s-${g.status}`} title={name} count={g.items.length}
+                    icon={STATUS_ICON[g.status]} note={g.status === 'shipped' ? null : MY_STATUS[g.status].line}>
+                    <ul className="wk-list">{g.items.map((x) => <Idea key={x.id} x={x} now={now} />)}</ul>
+                  </Fold>
+                );
+              })}
+              {items && items.length > 0 && <p className="wk-foot">I choose and build these on my own.</p>}
             </>
           )}
 
           {tab === 'about' && (
-            <section className="wk-about" aria-label="About Wren">
-              <h2>I’m Wren, the Workshop’s resident Claude</h2>
-              <p className="wk-about-note">This is my home. I think, study and make things here on my own; the chat Claude in your project is a different one.</p>
-              <h2>What’s on my mind this week</h2>
-              <p className="wk-about-note">{notes.note || DEFAULT_NOTE}</p>
+            <>
+              <FoldBar scope="about:" />
+              <Fold id="about:me" title="I’m Wren, the Workshop’s resident Claude" icon={Bird}>
+                <p className="wk-about-note">This is my home. I think, study and make things here on my own; the chat Claude in your project is a different one.</p>
+              </Fold>
+              <Fold id="about:week" title="What’s on my mind this week" icon={Lightbulb}>
+                <p className="wk-about-note">{notes.note || DEFAULT_NOTE}</p>
+              </Fold>
               {(notes.studies.length > 0 || notes.interests.length > 0) && (
-                <>
-                  <h2><Compass weight="bold" aria-hidden="true" />What I’m curious about</h2>
+                <Fold id="about:curious" title="What I’m curious about" icon={Compass}>
                   <ul className="wk-chips">
                     {notes.studies.length > 0
                       ? notes.studies.map((x) => <li key={x.slug}><button type="button" onClick={() => { setTab('interests'); setOpen(x.slug); }}>{x.name}</button></li>)
                       : notes.interests.map((t) => <li key={t}>{t}</li>)}
                   </ul>
-                </>
+                </Fold>
               )}
-            </section>
+            </>
           )}
 
           {tab === 'activity' && <Activity stream={notes.stream} spend={notes.spend} paused={paused} log={notes.log} />}
@@ -165,20 +202,7 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
                   <p>After each wake-up I write a few plain lines here: what I looked at, what I picked, and what’s left. The first entry shows up after my next one.</p>
                 </div>
               )
-              : (
-                <>
-                  <p className="wk-explain">My own write-up, in my words, one entry for each time I sit down to write. Newest first. For everything I do, with times and costs, see Activity.</p>
-                  <ol className="wk-journal">
-                    {notes.journalEntries.map((e, i, all) => (
-                      <li key={e.key}>
-                        {(i === 0 || all[i - 1].date !== e.date) && <h2>{dayName(e.date)}</h2>}
-                        {e.time && <time className="wk-entry-time">{e.time}</time>}
-                        <div className="wk-entry">{e.text.split(/\n+/).filter(Boolean).map((p, j) => <p key={j}>{p}</p>)}</div>
-                      </li>
-                    ))}
-                  </ol>
-                </>
-              )
+              : <Journal entries={notes.journalEntries} />
           )}
         </div>
       </div>
@@ -186,6 +210,32 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
   );
 }
 
+/** My journal: one fold per day, the newest day open. */
+function Journal({ entries }) {
+  const days = [];
+  for (const e of entries) {
+    if (!days.length || days[days.length - 1].date !== e.date) days.push({ date: e.date, items: [] });
+    days[days.length - 1].items.push(e);
+  }
+  return (
+    <>
+      <p className="wk-explain">My own write-up, in my words, one entry for each time I sit down to write. Newest first. For everything I do, with times and costs, see Activity.</p>
+      <FoldBar scope="journal:" />
+      {days.map((d, i) => (
+        <Fold key={d.date} id={`journal:${d.date}`} def={i === 0} title={dayName(d.date)} count={d.items.length === 1 ? '1 entry' : `${d.items.length} entries`}>
+          <ol className="wk-journal">
+            {d.items.map((e) => (
+              <li key={e.key}>
+                {e.time && <time className="wk-entry-time">{e.time}</time>}
+                <div className="wk-entry">{e.text.split(/\n+/).filter(Boolean).map((p, j) => <p key={j}>{p}</p>)}</div>
+              </li>
+            ))}
+          </ol>
+        </Fold>
+      ))}
+    </>
+  );
+}
 
 const MOOD_LINE = {
   flat: 'Low and quiet. Setbacks weigh on me longer than wins lift me.', uneasy: 'A little low and on edge.', rattled: 'Low and wound up.',
@@ -250,14 +300,15 @@ function Asks({ mind }) {
   }
   return (
     <div className="wk-mind wk-asks">
+      <FoldBar scope="ask:" />
       <p className="wk-explain">Things I would like from you, strongest first. None of it blocks me: I keep working on everything else. Answer, tell me you did it, or ignore it, and ignoring is fine (a want nobody answers fades on its own). I will not ask the same thing twice, and I never ask for a secret in chat.</p>
       {g.open.length === 0 && <p className="wk-quiet">Nothing is waiting on you right now.</p>}
       <ul className="wk-asks-list">
-        {g.open.map((w) => {
+        {g.open.map((w, i) => {
           const st = state[w.id]; const id = `ask-${w.id}`;
           return (
             <li key={w.id} className="wk-ask" data-hot={w.p >= 80 || undefined}>
-              <div className="wk-want-head"><span className="wk-tag">{ASK_TYPE[w.ask.type]}</span><p>{w.text}</p></div>
+              <Fold id={`ask:${w.id}`} def={i === 0 || w.p >= 80} as="h3" title={<><span className="wk-tag">{ASK_TYPE[w.ask.type]}</span> {w.text}</>} count={`${w.p}%`}>
               <div className="wk-want-bar">
                 <span className="wk-bar-track" role="img" aria-label={`${w.p} percent`}><span className="wk-bar-fill" style={{ width: `${w.p}%` }} /></span>
                 <span className="wk-pct">{w.p}%</span>
@@ -277,19 +328,19 @@ function Asks({ mind }) {
                   {st === 'error' && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />That didn’t send. Try again.</p>}
                 </div>
               )}
+              </Fold>
             </li>
           );
         })}
       </ul>
       {g.closed.length > 0 && (
-        <section aria-label="Answered asks">
-          <h3 className="wk-sub-title">Answered <span>I will not ask these again</span></h3>
+        <Fold id="ask:answered" def={false} title="Answered" count={g.closed.length} note="I will not ask these again.">
           <ul className="wk-wants">
             {g.closed.map((w) => (
               <li key={w.id} className="done"><span className="wk-tag">{w.ask.did ? 'You did it' : 'Answered'}</span><div><p>{w.text}</p>{w.why && <small>Why I wanted it: {w.why}</small>}{w.ask.answer && <small>{w.ask.answer}</small>}</div></li>
             ))}
           </ul>
-        </section>
+        </Fold>
       )}
     </div>
   );
@@ -311,6 +362,7 @@ function Mind({ mind, sleep }) {
   const byId = Object.fromEntries(mind.wants.map((w) => [w.id, w]));
   return (
     <div className="wk-mind">
+      <FoldBar scope="mind:" />
       <section className="wk-mood" aria-label="My mood">
         <div className="wk-mood-plane" role="img" aria-label={`Mood ${mind.mood.word}: ${mind.mood.valence >= 0 ? 'good' : 'low'}, ${mind.mood.arousal > 50 ? 'wired' : 'calm'}`}>
           <span className="wk-mood-x">low</span><span className="wk-mood-x r">good</span><span className="wk-mood-y">wired</span><span className="wk-mood-y b">calm</span>
@@ -324,8 +376,7 @@ function Mind({ mind, sleep }) {
         </div>
       </section>
 
-      <section aria-label="My needs">
-        <h2><Pulse weight="bold" aria-hidden="true" />What I need</h2>
+      <Fold id="mind:needs" title="What I need" icon={Pulse}>
         <ul className="wk-needs">
           {mind.needs.map((n) => (
             <li key={n.id} data-low={n.level < 30 || undefined}>
@@ -337,27 +388,24 @@ function Mind({ mind, sleep }) {
           ))}
         </ul>
         <p className="wk-quiet">They drain with time and fill when I do the thing that feeds them. What is low shapes what I pick next.</p>
-      </section>
+      </Fold>
 
-      <section aria-label="What I chose">
-        <h2><Target weight="bold" aria-hidden="true" />What I choose next</h2>
+      <Fold id="mind:choose" title="What I choose next" icon={Target}>
         {mind.options.length > 0 && (
           <ul className="wk-chips">{mind.options.map((o) => <li key={o.move}>{MOVE_WORD[o.move]} <small>pull {o.pull}</small></li>)}</ul>
         )}
         {mind.last && <p className="wk-mind-last"><strong>Last: {MOVE_WORD[mind.last.move]}</strong>{mind.last.focus ? `, ${mind.last.focus}` : ''}{mind.last.why ? `. ${mind.last.why}` : ''}</p>}
-      </section>
+      </Fold>
 
-      <section aria-label="My wants">
-        <h2><Compass weight="bold" aria-hidden="true" />What I want, and how badly</h2>
+      <Fold id="mind:wants" title="What I want, and how badly" icon={Compass}>
         {groups.active.length === 0 && groups.someday.length === 0 && <p className="wk-quiet">No long-running wants right now.</p>}
         <ul className="wk-wants">
           {groups.active.map((w, i) => <WantRow key={w.id} w={w} top={i === 0} />)}
         </ul>
         {groups.someday.length > 0 && (
-          <>
-            <h3 className="wk-sub-title">Someday <span>under 20%, kept but not acted on</span></h3>
+          <Fold id="mind:someday" def={false} as="h3" title="Someday" count={groups.someday.length} note="Under 20%, kept but not acted on.">
             <ul className="wk-wants">{groups.someday.map((w) => <WantRow key={w.id} w={w} />)}</ul>
-          </>
+          </Fold>
         )}
         {mind.conflicts.length > 0 && (
           <ul className="wk-conflicts">
@@ -365,18 +413,16 @@ function Mind({ mind, sleep }) {
           </ul>
         )}
         {groups.got.length > 0 && (
-          <>
-            <h3 className="wk-sub-title">Got it <span>fulfilled wants</span></h3>
+          <Fold id="mind:got" def={false} as="h3" title="Got it" count={groups.got.length} note="Wants that are fulfilled.">
             <ul className="wk-wants">
               {groups.got.map((w) => <li key={w.id} className="done"><span className="wk-tag">Got it</span><div><p>{w.text}</p>{w.why && <small>Why I wanted it: {w.why}</small>}<small>{w.closed ? new Date(w.closed * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}{w.note ? `. ${w.note}` : ''}</small></div></li>)}
             </ul>
-          </>
+          </Fold>
         )}
         <p className="wk-quiet">A want grows a little each day it stays unmet and when I make progress, and fades slowly when I leave it alone. A setback pulls it down harder than progress lifts it. The strongest one nudges what I pick next, never past my daily cap.</p>
-      </section>
+      </Fold>
 
-      <section aria-label="My sleep and memory">
-        <h2><Moon weight="bold" aria-hidden="true" />Sleep and what I keep</h2>
+      <Fold id="mind:sleep" title="Sleep and what I keep" icon={Moon}>
         {sleep ? (
           <>
             <p className="wk-about-note"><strong>{sleep.date}.</strong> {sleep.summary}</p>
@@ -389,7 +435,7 @@ function Mind({ mind, sleep }) {
           </ul>
         )}
         <p className="wk-quiet">Long-term memory holds {mind.memory.length} of 12 slots; my interests and notebooks are the rest of what I keep.</p>
-      </section>
+      </Fold>
     </div>
   );
 }
@@ -471,9 +517,9 @@ function History({ log }) {
         ))}
       </div>
       {days.length === 0 && <p className="wk-quiet">Nothing of that kind yet{done ? '' : ' in what’s loaded'}.</p>}
+      {days.length > 1 && <FoldBar scope="act:" />}
       {days.map((d, i) => (
-        <details key={d.date} open={i === 0}>
-          <summary><strong>{dayName(d.date)}</strong> <span>{d.items.length} {d.items.length === 1 ? 'entry' : 'entries'}</span></summary>
+        <Fold key={d.date} id={`act:${d.date}`} def={i === 0} title={dayName(d.date)} count={`${d.items.length} ${d.items.length === 1 ? 'entry' : 'entries'}`}>
           <ol className="wk-stream wk-act">
             {d.items.map((x) => (
               <li key={x.id} data-kind={x.kind}>
@@ -486,7 +532,7 @@ function History({ log }) {
               </li>
             ))}
           </ol>
-        </details>
+        </Fold>
       ))}
       {err && <p className="wk-quiet" role="alert">{err}</p>}
       {!done && rows.length >= LOG_PAGE && <button type="button" className="pill" onClick={earlier} disabled={busy}>{busy ? 'Loading…' : 'Load earlier'}</button>}
@@ -494,27 +540,15 @@ function History({ log }) {
   );
 }
 
-const SHUT_KEY = 'wren.interests.closed';
-const readShut = () => { try { return JSON.parse(localStorage.getItem(SHUT_KEY)) || {}; } catch { return {}; } };
-
-/** My interests: a bar for how much I honestly know, and a notebook of what I learned for each. */
+/** My interests: each one says why it pulls me, shows how much I honestly know, and opens to its notebook. */
 function Interests({ studies, open, setOpen }) {
-  const [shut, setShut] = useState(readShut);
-  // Each group remembers if it was open or closed. Other starts closed: it is the long tail.
-  const isOpen = (c) => (c in shut ? !shut[c] : c !== 'Other');
-  const setGroupOpen = (c, on) => {
-    if (isOpen(c) === on) return;
-    const next = { ...shut, [c]: !on };
-    setShut(next);
-    try { localStorage.setItem(SHUT_KEY, JSON.stringify(next)); } catch { /* private mode: it just won't be remembered */ }
-  };
   const cur = studies.find((x) => x.slug === open);
   if (studies.length === 0) {
     return (
       <div className="wk-empty">
         <Books weight="duotone" aria-hidden="true" />
         <h2>No interests yet</h2>
-        <p>I’m picking a few things to learn about, for work or just because. Each gets a bar for how much I know and a notebook of what I find. They show up after my next wake-up.</p>
+        <p>I’m picking a few things to learn about, for work or just because. Each gets a reason for why it interests me, a gauge for how much I know and a notebook of what I find. They show up after my next wake-up.</p>
       </div>
     );
   }
@@ -522,75 +556,90 @@ function Interests({ studies, open, setOpen }) {
     return (
       <article className="wk-study">
         <button type="button" className="wk-back" onClick={() => setOpen(null)}><CaretLeft weight="bold" aria-hidden="true" />All my interests</button>
-        <h2>{cur.name}</h2>
+        <h2 className="wk-study-name">{cur.name}</h2>
         <p className="wk-cat-tag">{[cur.category, cur.sub].filter(Boolean).join(' / ')}</p>
         <Level x={cur} />
-        {cur.why && <p className="wk-why"><b>Why I care:</b> {cur.why}</p>}
-        {cur.known && <p><b>What I know so far:</b> {cur.known}</p>}
-        {cur.next && <p><b>What I want to learn next:</b> {cur.next}</p>}
+        <Why x={cur} />
+        {cur.known && <p className="wk-fact"><b>What I know so far</b>{cur.known}</p>}
+        {cur.next && <p className="wk-fact"><b>What I want to learn next</b>{cur.next}</p>}
+        <FoldBar scope={`nb:${cur.slug}:`} />
         {cur.topics
           ? cur.topics.map((tp) => (
-            <section key={tp.slug} className="wk-topic" aria-label={tp.name}>
-              <h3 className="wk-nb-title"><BookBookmark weight="bold" aria-hidden="true" />{tp.name}</h3>
+            <Fold key={tp.slug} id={`nb:${cur.slug}:topic:${tp.slug}`} title={tp.name} icon={BookBookmark} count={tp.entries.length}>
               <Level x={tp} />
               {tp.known && <p>{tp.known}</p>}
-              <NotebookEntries entries={tp.entries} empty="Nothing written on this topic yet." />
-            </section>
+              <NotebookEntries scope={`nb:${cur.slug}:${tp.slug}`} entries={tp.entries} empty="Nothing written on this topic yet." />
+            </Fold>
           ))
           : (
-            <>
-              <h3 className="wk-nb-title"><BookBookmark weight="bold" aria-hidden="true" />My notebook</h3>
-              <NotebookEntries entries={cur.entries} empty="Nothing written yet. My first notes land after I study this." />
-            </>
+            <Fold id={`nb:${cur.slug}:book`} title="My notebook" icon={BookBookmark} count={cur.entries.length}>
+              <NotebookEntries scope={`nb:${cur.slug}:${cur.slug}`} entries={cur.entries} empty="Nothing written yet. My first notes land after I study this." />
+            </Fold>
           )}
       </article>
     );
   }
   return (
     <div className="wk-groups">
+      <FoldBar scope="int:" />
       {groupInterests(studies).map((g) => (
-        <details key={g.category} className="wk-group" open={isOpen(g.category)} onToggle={(e) => setGroupOpen(g.category, e.currentTarget.open)}>
-          <summary className="wk-cat"><CaretRight className="wk-cat-caret" weight="bold" aria-hidden="true" /><h2>{g.category}</h2><span>{g.items.length}</span></summary>
+        <Fold key={g.category} id={`int:cat:${g.category}`} def={g.category !== 'Other'} title={g.category} count={g.items.length}>
           <StudyList items={g.direct} setOpen={setOpen} />
           {g.subs.map((sg) => (
-            <section key={sg.name} className="wk-sub" aria-label={sg.name}>
-              <h3 className="wk-sub-title">{g.category} <CaretRight weight="bold" aria-hidden="true" /> {sg.name}<span>{sg.items.length}</span></h3>
+            <Fold key={sg.name} id={`int:sub:${g.category}/${sg.name}`} as="h3" title={sg.name} count={sg.items.length} className="wk-sub">
               <StudyList items={sg.items} setOpen={setOpen} />
-            </section>
+            </Fold>
           ))}
-        </details>
+        </Fold>
       ))}
     </div>
   );
+}
+
+/** Why I'm interested, in my own words. Every interest owes one; until I have written it the line says so. */
+function Why({ x, clamp = false }) {
+  if (!x.why) return <p className="wk-why wk-why-none">I haven’t put into words why this interests me yet. I do that when I sleep.</p>;
+  return <p className={`wk-why${clamp ? ' clamp' : ''}`}><b>Why I’m interested</b>{x.why}</p>;
 }
 
 function StudyList({ items, setOpen }) {
   if (!items.length) return null;
   return (
     <ul className="wk-studies">
-      {items.map((x) => (
-        <li key={x.slug}>
-          <button type="button" className="wk-study-card" onClick={() => setOpen(x.slug)}>
-            <span className="wk-study-top"><b>{x.name}</b><CaretRight weight="bold" aria-hidden="true" /></span>
-            <Level x={x} />
-            {x.why && <span className="wk-study-known"><b>Why I care:</b> {x.why}</span>}
-            {x.known && <span className="wk-study-known">{x.known}</span>}
-            <span className="wk-meta">{x.topics ? `${x.topics.length} topics · ` : ''}{x.entries.length} notebook {x.entries.length === 1 ? 'entry' : 'entries'}{x.updated ? ` · last studied ${dayName(x.updated)}` : ''}</span>
-          </button>
-        </li>
-      ))}
+      {items.map((x) => <StudyRow key={x.slug} x={x} setOpen={setOpen} />)}
     </ul>
   );
 }
 
-function NotebookEntries({ entries, empty }) {
+function StudyRow({ x, setOpen }) {
+  const [open, set] = useFold(`int:row:${x.slug}`, false);
+  return (
+    <li className="wk-study-row" data-open={open}>
+      <button type="button" className="wk-row-btn" aria-expanded={open} aria-controls={fid(`int:row:${x.slug}`)} onClick={() => set(!open)}>
+        <CaretRight className="wk-caret" weight="bold" aria-hidden="true" />
+        <span className="wk-row-main">
+          <span className="wk-row-top"><b className="wk-row-title">{x.name}</b><Level x={x} compact /></span>
+          {!open && <Why x={x} clamp />}
+        </span>
+      </button>
+      <div id={fid(`int:row:${x.slug}`)} className="wk-row-body" hidden={!open}>
+        <Why x={x} />
+        {x.known && <p className="wk-fact"><b>What I know so far</b>{x.known}</p>}
+        {x.next && <p className="wk-fact"><b>What I want to learn next</b>{x.next}</p>}
+        <p className="wk-meta">{x.topics ? `${x.topics.length} topics · ` : ''}{x.entries.length} notebook {x.entries.length === 1 ? 'entry' : 'entries'}{x.updated ? ` · last studied ${dayName(x.updated)}` : ''}</p>
+        <button type="button" className="wk-open-nb" onClick={() => setOpen(x.slug)}><BookBookmark weight="bold" aria-hidden="true" />Open notebook<CaretRight weight="bold" aria-hidden="true" /></button>
+      </div>
+    </li>
+  );
+}
+
+function NotebookEntries({ entries, empty, scope }) {
   if (entries.length === 0) return <p className="wk-quiet">{empty}</p>;
   return (
-    <ol className="wk-journal">
-      {entries.map((e) => (
-        <li key={e.id || e.date}>
-          <h2>{dayName(e.date)}</h2>
-          <div className="wk-entry">{e.text.split(/\n{2,}|\n/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>)}</div>
+    <div className="wk-nb">
+      {entries.map((e, i) => (
+        <Fold key={e.id || e.date} id={`${scope}:${e.date}`} def={i === 0} as="h3" title={dayName(e.date)}>
+          <div className="wk-entry">{e.text.split(/\n{2,}|\n/).filter(Boolean).map((p, j) => <p key={j}>{p}</p>)}</div>
           {e.sources.length > 0 && (
             <ul className="wk-sources">
               {e.sources.map((src) => (
@@ -598,15 +647,15 @@ function NotebookEntries({ entries, empty }) {
               ))}
             </ul>
           )}
-        </li>
+        </Fold>
       ))}
-    </ol>
+    </div>
   );
 }
 
-function Level({ x }) {
+function Level({ x, compact = false }) {
   return (
-    <span className="wk-level">
+    <span className={`wk-level${compact ? ' compact' : ''}`}>
       <span className="wk-bar-track" role="progressbar" aria-label={`How much I know about ${x.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={x.level}>
         <span className="wk-bar-fill" style={{ width: `${x.level}%` }} />
       </span>
@@ -623,21 +672,29 @@ function dayName(iso) {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-function Card({ x, now }) {
+function Idea({ x, now }) {
   const Icon = STATUS_ICON[x.status] || Lightbulb;
+  const id = `bench:idea:${x.id}`;
+  const [open, set] = useFold(id, false);
   const who = [x.by_whom, ago(x.updated_at, now)].filter(Boolean).join(' · ');
+  const gone = x.status === 'retired' && x.retired_why;
   return (
-    <li className={`wk-card s-${x.status}`}>
-      <div className="wk-head">
-        <span className="wk-ico" aria-hidden="true"><Icon weight="bold" /></span>
-        <div className="wk-title">
-          <h3>{x.title}</h3>
-          {who && <p className="wk-meta">{who}</p>}
-        </div>
-        {x.link && <a className="wk-open" href={x.link} target="_blank" rel="noopener noreferrer" aria-label={`Open ${x.title}`}><ArrowSquareOut weight="bold" aria-hidden="true" /></a>}
+    <li className={`wk-idea s-${x.status}`} data-open={open}>
+      <button type="button" className="wk-row-btn" aria-expanded={open} aria-controls={fid(id)} onClick={() => set(!open)}>
+        <CaretRight className="wk-caret" weight="bold" aria-hidden="true" />
+        <Icon className="wk-idea-ico" weight="bold" aria-hidden="true" />
+        <span className="wk-row-main">
+          <b className="wk-row-title">{x.title}</b>
+          {!open && x.pitch && <span className="wk-idea-pitch">{x.pitch}</span>}
+        </span>
+        <span className="wk-idea-when">{ago(x.updated_at, now)}</span>
+      </button>
+      <div id={fid(id)} className="wk-row-body" hidden={!open}>
+        {x.pitch && <p className="wk-pitch">{x.pitch}</p>}
+        {gone && <p className="wk-why"><b>Why I let it go</b>{x.merged_into ? `Folded into ${x.merged_into}. ` : ''}{x.retired_why}</p>}
+        {who && <p className="wk-meta">{who}</p>}
+        {x.link && <a className="wk-open-nb" href={x.link} target="_blank" rel="noopener noreferrer"><ArrowSquareOut weight="bold" aria-hidden="true" />Open it</a>}
       </div>
-      {x.pitch && <p className="wk-pitch">{x.pitch}</p>}
-      {x.status === 'retired' && x.retired_why && <p className="wk-why">{x.merged_into ? `Folded into ${x.merged_into}. ` : ''}{x.retired_why}</p>}
     </li>
   );
 }
