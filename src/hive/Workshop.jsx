@@ -37,8 +37,10 @@ function Fold({ id, def = true, title, count, note, as: H = 'h2', className = ''
       <H className="wk-fold-h">
         <button type="button" className="wk-fold-btn" aria-expanded={open} aria-controls={fid(id)} onClick={() => setOpen(!open)}>
           <CaretRight className="wk-caret" weight="bold" aria-hidden="true" />
-          <span className="wk-fold-t">{title}</span>
-          {count != null && <span className="wk-count">{count}</span>}
+          <span className="wk-plate">
+            <span className="wk-fold-t">{title}</span>
+            {count != null && <span className="wk-count">{count}</span>}
+          </span>
         </button>
       </H>
       <div id={fid(id)} className="wk-fold-body" hidden={!open}>
@@ -112,6 +114,8 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
           <h1>Wren’s workshop</h1>
           {notes.thinking && <p className="wk-lede"><span>On my mind:</span> {notes.thinking}</p>}
         </div>
+      </header>
+      <div className="wk-shelf"><div className="wk-shelf-in">
         <div className="wk-tabs" role="tablist" aria-label="Workshop">
           {TABS.map(([id, label], i) => (
             <button key={id} id={`wk-tab-${id}`} type="button" role="tab" aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onKeyDown={(e) => moveTab(e, i)}
@@ -120,7 +124,7 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
             </button>
           ))}
         </div>
-      </header>
+      </div></div>
 
       <div className="wk-body" ref={bodyRef}>
         <div className={`wk-page${tab === 'map' ? ' wide' : ''}`} role="tabpanel" aria-labelledby={`wk-tab-${tab}`}>
