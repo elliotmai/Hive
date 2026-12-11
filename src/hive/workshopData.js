@@ -14,7 +14,7 @@ import { claudeNotes } from './workshopModel';
  * screen that isn't listening, so the Workshop tool is never more than ~20
  * seconds behind.
  */
-const COLS = 'id,key,title,pitch,status,link,by_whom,created_at,updated_at';
+const COLS = 'id,key,title,pitch,status,link,by_whom,created_at,updated_at,retired_why,merged_into';
 export const LOG_PAGE = 300;
 const LOG_COLS = 'id,at,kind,text,cost,ref';
 const POLL_MS = 20_000;

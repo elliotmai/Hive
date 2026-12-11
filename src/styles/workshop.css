@@ -89,7 +89,7 @@
 
 .wk-group { margin: 0 0 var(--s6); --st: var(--wk); }
 .wk-group.s-prototyping { --st: var(--bench); } .wk-group.s-brainstorming { --st: var(--idea); }
-.wk-group.s-parked { --st: var(--park); } .wk-group.s-shipped { --st: var(--done); }
+.wk-group.s-parked { --st: var(--park); } .wk-group.s-shipped { --st: var(--done); } .wk-group.wk-retired { --st: var(--muted); }
 .wk-group h2, .wk-group summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s2); font-size: var(--t-lg); margin: 0 0 var(--s3); font-weight: 700; color: var(--st); }
 .wk-group h2 em, .wk-group summary em { font-style: normal; color: var(--muted); font-weight: 600; font-size: var(--t-md); font-variant-numeric: tabular-nums; }
 .wk-group h2 small { flex-basis: 100%; font-size: var(--t-sm); color: var(--muted); font-weight: 400; }
@@ -109,6 +109,7 @@
 .wk-open { flex: none; width: 44px; height: 44px; margin: -6px -8px 0 0; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--muted); }
 .wk-open:hover { background: var(--sunken); color: var(--ink); }
 .wk-pitch { margin: 0; line-height: 1.5; }
+.wk-why { margin: 0; line-height: 1.5; font-size: var(--t-sm); color: var(--muted); }
 
 .wk-foot { margin: var(--s5) 0 0; font-size: var(--t-sm); color: var(--muted); text-align: center; }
 

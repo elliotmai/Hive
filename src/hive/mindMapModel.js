@@ -40,7 +40,7 @@ export function buildMap({ studies = [], mind = null, ideas = [], graph = { edge
     const kind = w.kind === 'ask' ? 'ask' : 'want';
     add({ id: `want:${w.id}`, kind, label: short(w.text), full: w.text, cluster: kind === 'ask' ? 'Asks' : 'Wants', at: now - w.days * 86400000, p: w.p, why: w.why || '', status: w.status, note: w.note, trail: w.trail, ask: w.ask, wantKind: w.kind });
   }
-  for (const i of ideas || []) add({ id: `idea:${i.key}`, kind: 'idea', label: short(i.title), full: i.title, cluster: 'Ideas', at: Date.parse(i.created_at) || 0, text: i.pitch || '', status: i.status, link: i.link || '', why: '' });
+  for (const i of (ideas || []).filter((x) => x.status !== 'retired')) add({ id: `idea:${i.key}`, kind: 'idea', label: short(i.title), full: i.title, cluster: 'Ideas', at: Date.parse(i.created_at) || 0, text: i.pitch || '', status: i.status, link: i.link || '', why: '' });
   for (const m of graph.moods || []) add({ id: m.id, kind: 'mood', label: m.word, full: `Feeling ${m.word}`, cluster: 'Moods', at: m.at, why: m.why, valence: m.valence, arousal: m.arousal });
   const have = (id) => nodes.has(id);
   const mine = (graph.edges || []).filter((e) => have(e.a) && have(e.b)).map((e) => ({ ...e, structural: false }));
