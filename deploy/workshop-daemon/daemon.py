@@ -842,6 +842,11 @@ def resolve_slug(slug, name, known=""):
     hit = mind.find_match(slug.replace("-", " ") + " " + str(name), [(x, t) for x, (t, _) in items.items()])
     return hit or semantic_match(slug, name, known) or slug
 
+def keep_why(new, old):
+    """An interest's reason survives a study that did not restate it: a blank WHY must never wipe what I already said."""
+    new = " ".join(str(new or "").split())
+    return new or " ".join(str(old or "").split())
+
 def _field(body, key):
     m = re.search(rf"^{key}:\s*(.*)$", body, re.I | re.M)
     return m.group(1).strip() if m else ""
@@ -1164,7 +1169,7 @@ def collect_study(s):
     own = read_full(f"claude.interest.{slug}")
     keep_topics = next((l for l in own.splitlines() if l.lower().startswith("topics:")), "")  # a study never drops an interest's topics
     t_write(f"claude.interest.{slug}", (load_title(f"claude.interest.{slug}") if slug != asked else "") or f("NAME", "PREV_LEVEL") or slug,
-            f"level: {lvl}\nwhy: {f('WHY', 'NEXT')}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}" + (f"\n{keep_topics}" if keep_topics else ""))
+            f"level: {lvl}\nwhy: {keep_why(f('WHY', 'NEXT'), _field(own, 'why'))}\nknown: {f('KNOWN', 'WHY')}\nnext: {f('NEXT', 'CATEGORY')}\ncategory: {cat}" + (f"\n{keep_topics}" if keep_topics else ""))
     try: record_study_links(s, b, slug, today, f("CONNECTS", "GROUP"), f("KNOWN", "WHY"), f("GROUP", "ZZZ"))
     except Exception as e: log("study links failed:", e)
     group = re.sub(r"[^a-z0-9-]+", "-", f("GROUP", "ZZZ").lower()).strip("-")[:60]
@@ -1505,7 +1510,7 @@ def interests_missing_why(limit=4):
     for slug, title in list(_TITLES.get("t", {}).items()):
         body = read_full(f"claude.interest.{slug}")
         if body and not _field(body, "why"):
-            out.append((f"interest:{slug}", f"{title}. What I know: {_field(body, 'known')}. What I want next: {_field(body, 'next')}. Why does this interest me?"))
+            out.append((f"interest:{slug}", f"My interest in {title}. What I know: {_field(body, 'known') or 'not much yet'}. What I want to learn next: {_field(body, 'next') or 'not decided'}. Say why this interests me: what pulls me to it, in my own words, specific to this subject."))
             if len(out) >= limit: break
     return out
 
@@ -1515,9 +1520,9 @@ def fill_reasons(s, m, now, deep=False):
     if not deep and now - s.get("reasons_at", 0) < 600: return
     s["reasons_at"] = now
     items = reasons_wanted(s, m, now, everything=deep)
-    if deep or now - s.get("interest_why_at", 0) > 3600:
+    if deep or now - s.get("interest_why_at", 0) > 540:   # every interest owes a reason: catch up ten at a time, all of them at night
         s["interest_why_at"] = now
-        try: items += interests_missing_why(12 if deep else 4)
+        try: items += interests_missing_why(60 if deep else 10)
         except Exception as e: log("interest why scan failed:", e)
     if not items: return
     got = {}
