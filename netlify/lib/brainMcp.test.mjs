@@ -324,7 +324,7 @@ test('notifyWrenPush alerts each owner with repo, branch and message, and never 
 
 test('wren layout: paths and commit messages follow the repo rules', async () => {
   const { wrenLayoutProblem: p, wrenMessageProblem: m } = await import('./brainMcp.mjs');
-  for (const ok of ['README.md', 'CONTRIBUTING.md', 'notes/cicadas/prime-cycles-field-data.md', 'projects/bee-cam/README.md', 'projects/bee-cam/src/main.py', 'journal/2026-12-06.md', 'scripts/count-lcm.py']) assert.equal(p(ok), '', ok);
+  for (const ok of ['README.md', 'CONTRIBUTING.md', 'notes/cicadas/prime-cycles-field-data.md', 'projects/bee-cam/README.md', 'projects/bee-cam/src/main.py', 'journal/2026-12-06.md', 'scripts/count-lcm.py', 'projects/phyllotaxis-packing/sunflower-1.svg', 'projects/phyllotaxis-packing/plot.png']) assert.equal(p(ok), '', ok);
   for (const bad of ['notes.md', 'stuff/a.md', 'notes/first-save.md', 'notes/Cicadas/a.md', 'notes/a/b_c.md', 'notes/a/b.exe', 'journal/today.md', 'scripts/x/y.py', 'projects/a.md', 'notes/a/.hidden.md', 'OTHER.md']) assert.notEqual(p(bad), '', bad);
   assert.equal(m('Add note on cicada prime cycles'), '');
   for (const bad of ['Update', 'Test the push alert', 'add lowercase note here', 'Add a note\nwith body', 'Add', 'A'.repeat(73), 'WIP']) assert.notEqual(m(bad), '', bad);

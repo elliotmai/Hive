@@ -493,13 +493,14 @@ export const TOOLS = [
   {
     name: 'wren_commit',
     title: "Save a file to Wren's repo",
-    description: "Wren's own GitHub repository (elliotmai/wren) holds everything Wren makes. Save or update one file there, with a commit message. Layout (enforced): notes/<topic>/<slug>.md for what I learned, projects/<project>/... for things I build, journal/YYYY-MM-DD.md for days, scripts/<name>.py for small scripts; only README.md and CONTRIBUTING.md live in the root. Names are lowercase-with-hyphens. Extend an existing note instead of adding a near copy. Commit message: one line, 12 to 72 characters, starting with a capital verb (Add, Fix, Merge...). Text files only, up to 100 KB. Never include secrets or the contents of personal apps.",
+    description: "Wren's own GitHub repository (elliotmai/wren) holds everything Wren makes. Save or update one file there, with a commit message. Layout (enforced): notes/<topic>/<slug>.md for what I learned, projects/<project>/... for things I build, journal/YYYY-MM-DD.md for days, scripts/<name>.py for small scripts; only README.md and CONTRIBUTING.md live in the root. Names are lowercase-with-hyphens. Extend an existing note instead of adding a near copy. Commit message: one line, 12 to 72 characters, starting with a capital verb (Add, Fix, Merge...). Text files (and svg or png pictures) up to 100 KB; for a png send the bytes base64 and set encoding to base64. Never include secrets or the contents of personal apps.",
     inputSchema: {
       type: 'object',
       properties: {
         path: { type: 'string', maxLength: 200, description: 'File path inside the repo, like notes/bees/hive-temperature.md or projects/idea/index.html.' },
         content: { type: 'string', maxLength: 100000, description: 'The whole file as text.' },
         message: { type: 'string', maxLength: 200, description: 'One-line commit message, 12 to 72 characters, starting with a capital verb, like Add note on bee hive temperature.' },
+        encoding: { type: 'string', enum: ['utf8', 'base64'], description: 'utf8 (default) for text; base64 only for a png.' },
       },
       required: ['path', 'content', 'message'],
     },
@@ -787,6 +788,11 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
   if (name === 'wren_commit') {
     const path = str(a?.path, 200), content = typeof a?.content === 'string' ? a.content : '', message = str(a?.message, 200);
     if (!path || !message || !content.trim()) return text('wren_commit needs a path, content and a commit message.', true);
+    const b64 = a?.encoding === 'base64';
+    if (b64 && !path.endsWith('.png')) return text('Only a .png file may be sent as base64.', true);
+    if (b64 && !/^[A-Za-z0-9+/]+={0,2}$/.test(content.trim())) return text('That is not valid base64.', true);
+    if (b64 && !Buffer.from(content, 'base64').subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return text('That is not a png.', true);
+    if (path.endsWith('.png') && !b64) return text('A .png must be sent with encoding base64.', true);
     if (!/^[A-Za-z0-9._\/-]+$/.test(path) || path.includes('..') || path.startsWith('/') || path.startsWith('.git')) return text('Use a plain relative path like notes/bees/hive-temperature.md.', true);
     const layoutProblem = wrenLayoutProblem(path) || wrenMessageProblem(message);
     if (layoutProblem) return text(layoutProblem, true);
@@ -795,7 +801,7 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
       const url = `/repos/${OWNER}/wren/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
       let sha;
       try { sha = (await gh(url)).sha; } catch (e) { if (e.status !== 404) throw e; }
-      const r = await gh(url, { method: 'PUT', body: { message: `${message}\n\nCommitted by Wren`, content: Buffer.from(content, 'utf8').toString('base64'), ...(sha ? { sha } : {}) } });
+      const r = await gh(url, { method: 'PUT', body: { message: `${message}\n\nCommitted by Wren`, content: b64 ? content.trim() : Buffer.from(content, 'utf8').toString('base64'), ...(sha ? { sha } : {}) } });
       const commitSha = String(r?.commit?.sha || '');
       const short = commitSha.slice(0, 7);
       const commitUrl = /^[0-9a-f]{40}$/.test(commitSha) ? `https://github.com/${OWNER}/wren/commit/${commitSha}` : '';
@@ -833,7 +839,7 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
 
 const WREN_ROOT_FILES = new Set(['README.md', 'CONTRIBUTING.md']);
 const WREN_FOLDERS = new Set(['notes', 'projects', 'journal', 'scripts']);
-const WREN_EXT = new Set(['md', 'txt', 'py', 'js', 'mjs', 'sh', 'json', 'html', 'css', 'csv']);
+const WREN_EXT = new Set(['md', 'txt', 'py', 'js', 'mjs', 'sh', 'json', 'html', 'css', 'csv', 'svg', 'png']);
 const WREN_LAYOUT_HELP = 'Layout: notes/<topic>/<slug>.md, projects/<project>/..., journal/YYYY-MM-DD.md, scripts/<name>.py; only README.md and CONTRIBUTING.md in the root; names lowercase with hyphens.';
 
 /** Wren's repo layout (see CONTRIBUTING.md there). Returns a plain-words problem Wren can fix, or '' when the path fits. */
@@ -845,7 +851,7 @@ export function wrenLayoutProblem(path) {
   if (!WREN_FOLDERS.has(parts[0])) return `${parts[0]}/ is not a folder here. ${WREN_LAYOUT_HELP}`;
   if (parts.some((p) => !p || p.startsWith('.'))) return `Use plain folder and file names. ${WREN_LAYOUT_HELP}`;
   const ext = file.includes('.') ? file.split('.').pop() : '';
-  if (!WREN_EXT.has(ext)) return `File type .${ext || '(none)'} is not allowed (md, txt, py, js, mjs, sh, json, html, css, csv).`;
+  if (!WREN_EXT.has(ext)) return `File type .${ext || '(none)'} is not allowed (md, txt, py, js, mjs, sh, json, html, css, csv, svg, png).`;
   const bad = parts.slice(0, -1).some((p) => !/^[a-z0-9][a-z0-9-]*$/.test(p)) || (file !== 'README.md' && !/^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)*\.[a-z0-9]+$/.test(file));
   if (bad) return `Use lowercase letters, digits and hyphens in names (no spaces, underscores or capitals). ${WREN_LAYOUT_HELP}`;
   if (parts[0] === 'notes' && parts.length < 3) return `Notes go in a topic folder: notes/<topic>/<slug>.md. ${WREN_LAYOUT_HELP}`;
