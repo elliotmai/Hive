@@ -453,7 +453,7 @@ export const TOOLS = [
   {
     name: 'workshop_list',
     title: "Claude's workshop",
-    description: "The household's Workshop: Claude's side projects and ideas, newest change first (it says PAUSED first when the household paused the daily wake-ups), each with its status (brainstorming, prototyping, parked, shipped), one-line pitch and link. Nothing on the household's side steers Claude (no taps, no priorities): Claude chooses entirely on its own. Read it before adding an idea. Read-only.",
+    description: "The household's Workshop: Claude's side projects and ideas, newest change first (it says PAUSED first when the household paused the daily wake-ups), each with its status (brainstorming, prototyping, parked, shipped, retired), one-line pitch and link. Retired ideas come last, with why they were retired. Nothing on the household's side steers Claude (no taps, no priorities): Claude chooses entirely on its own. Read it before adding an idea. Read-only.",
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 100, default: 40 } } },
     annotations: { title: "Claude's workshop", readOnlyHint: true, openWorldHint: false },
   },
@@ -467,7 +467,9 @@ export const TOOLS = [
         key: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$', description: 'A short stable name for the idea, lowercase words with dashes, like tv-night-mode.' },
         title: { type: 'string', maxLength: 120, description: 'What it is, in a few words. Needed for a new idea.' },
         pitch: { type: 'string', maxLength: 4000, description: 'One plain line: what it would do and why it is worth it.' },
-        status: { type: 'string', enum: ['brainstorming', 'prototyping', 'parked', 'shipped'], description: 'Where it stands. A new idea starts as brainstorming.' },
+        status: { type: 'string', enum: ['brainstorming', 'prototyping', 'parked', 'shipped', 'retired'], description: 'Where it stands. A new idea starts as brainstorming. Retired is for an idea let go of or folded into another (give retired_why).' },
+        retired_why: { type: 'string', maxLength: 600, description: 'Why it was retired, one plain line. Only with status retired.' },
+        merged_into: { type: 'string', maxLength: 80, description: 'The key of the idea this one was folded into, if any. Only with status retired.' },
         link: { type: 'string', maxLength: 400, description: 'An https address for the thread, artifact or PR about it. Empty text clears it.' },
         by: { type: 'string', maxLength: 80, description: 'Which thread or chat is working on it, as a short name.' },
       },
@@ -917,9 +919,11 @@ export function workshopFrom(a) {
   if (str(a.title, 120)) p.title = str(a.title, 120);
   if (typeof a.pitch === 'string') p.pitch = a.pitch.trim().slice(0, 4000);
   if (a.status !== undefined) {
-    if (!['brainstorming', 'prototyping', 'parked', 'shipped'].includes(a.status)) return { error: 'status must be brainstorming, prototyping, parked or shipped.' };
+    if (!['brainstorming', 'prototyping', 'parked', 'shipped', 'retired'].includes(a.status)) return { error: 'status must be brainstorming, prototyping, parked, shipped or retired.' };
     p.status = a.status;
   }
+  if (typeof a.retired_why === 'string') p.retired_why = a.retired_why.trim().slice(0, 600);
+  if (typeof a.merged_into === 'string') p.merged_into = a.merged_into.trim().toLowerCase().slice(0, 80);
   if (typeof a.link === 'string') {
     const link = a.link.trim();
     if (link && !/^https:\/\/[^\s]+$/.test(link)) return { error: 'link must be an https address.' };
@@ -955,7 +959,8 @@ export function logFrom(a) {
 export function workshopText(rows, paused = false) {
   const head = paused ? "PAUSED: the household paused Claude's daily wake-ups. A scheduled wake-up must stop here and do nothing else.\n\n" : '';
   if (!rows.length) return `${head}The workshop is empty. Post the first idea with workshop_post.`;
-  return head + rows.map((w) => `- ${w.title} [${w.status}] (${w.key})${w.by_whom ? ` · ${w.by_whom}` : ''}\n  ${w.pitch || 'No pitch yet.'}${w.link ? `\n  ${w.link}` : ''}`).join('\n');
+  const day = (x) => (x ? ` · added ${String(x).slice(0, 10)}` : '');
+  return head + rows.map((w) => `- ${w.title} [${w.status}] (${w.key})${w.by_whom ? ` · ${w.by_whom}` : ''}${day(w.created_at)}\n  ${w.pitch || 'No pitch yet.'}${w.status === 'retired' && w.retired_why ? `\n  Retired${w.merged_into ? ` into ${w.merged_into}` : ''}: ${w.retired_why}` : ''}${w.link ? `\n  ${w.link}` : ''}`).join('\n');
 }
 
 /** The report a `decide` call makes: a decision event and a fact under decision.<topic>. */

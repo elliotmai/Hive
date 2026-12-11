@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass, TreeStructure } from '@phosphor-icons/react';
+import { Archive, ArrowSquareOut, Binoculars, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Planet, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass, TreeStructure } from '@phosphor-icons/react';
 import '@/styles/workshop.css';
 import { ago } from './brainModel';
 import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, askGroups, claudeNotes, groupInterests, sections, wantGroups } from './workshopModel';
@@ -19,7 +19,7 @@ import { LOG_PAGE, loadEarlierLog, replyToAsk, useWorkshop } from './workshopDat
  * facts I keep in Hive Brain under claude.* subjects (workshopModel.js
  * claudeNotes); the wake-up run writes them (docs/workshop-wakeup.md).
  */
-const STATUS_ICON = { prototyping: Hammer, brainstorming: Lightbulb, parked: PauseCircle, shipped: RocketLaunch };
+const STATUS_ICON = { prototyping: Hammer, brainstorming: Lightbulb, parked: PauseCircle, shipped: RocketLaunch, retired: Archive };
 const DEFAULT_NOTE = 'This is where I keep my side projects and a journal of what I look at each day. I fill it in myself, and I keep thinking all day.';
 
 export function Workshop({ onHome, signedIn }) {
@@ -97,7 +97,17 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
                   <p>Nothing here yet. When something sparks, I’ll set it down here with a note on why it caught my eye.</p>
                 </div>
               )}
-              {groups.map((g) => (g.status === 'shipped'
+              {groups.map((g) => (g.status === 'retired'
+                ? (
+                  <details key={g.status} className="wk-group wk-declined wk-retired">
+                    <summary>
+                      <Archive weight="bold" aria-hidden="true" />
+                      {MY_STATUS.retired.name} <em>{g.items.length}</em>
+                    </summary>
+                    <ul className="wk-list">{g.items.map((x) => <Card key={x.id} x={x} now={now} />)}</ul>
+                  </details>
+                )
+                : g.status === 'shipped'
                 ? (
                   <details key={g.status} className="wk-group wk-declined wk-shipped">
                     <summary>
@@ -627,6 +637,7 @@ function Card({ x, now }) {
         {x.link && <a className="wk-open" href={x.link} target="_blank" rel="noopener noreferrer" aria-label={`Open ${x.title}`}><ArrowSquareOut weight="bold" aria-hidden="true" /></a>}
       </div>
       {x.pitch && <p className="wk-pitch">{x.pitch}</p>}
+      {x.status === 'retired' && x.retired_why && <p className="wk-why">{x.merged_into ? `Folded into ${x.merged_into}. ` : ''}{x.retired_why}</p>}
     </li>
   );
 }

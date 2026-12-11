@@ -6,13 +6,14 @@
  */
 
 /** Where an idea stands, in the order the tool shows them. */
-export const STATUSES = ['prototyping', 'brainstorming', 'parked', 'shipped'];
-export const STATUS_LABEL = { prototyping: 'Prototyping', brainstorming: 'Brainstorming', parked: 'Parked', shipped: 'Shipped' };
+export const STATUSES = ['prototyping', 'brainstorming', 'parked', 'shipped', 'retired'];
+export const STATUS_LABEL = { prototyping: 'Prototyping', brainstorming: 'Brainstorming', parked: 'Parked', shipped: 'Shipped', retired: 'Retired' };
 export const STATUS_LINE = {
   prototyping: 'Being built to try out',
   brainstorming: 'Still just an idea',
   parked: 'Set aside for now',
   shipped: 'Done and live',
+  retired: 'Let go or folded into another idea',
 };
 
 const at = (x) => Date.parse(x.updated_at) || 0;
@@ -35,13 +36,13 @@ export function counts(items) {
 /** The newest idea (by when it was added), or null. */
 export function latestIdea(items) {
   const born = (x) => Date.parse(x.created_at) || at(x);
-  return [...(items || [])].sort((a, b) => born(b) - born(a))[0] || null;
+  return [...(items || [])].filter((x) => x.status !== 'retired').sort((a, b) => born(b) - born(a))[0] || null;
 }
 
 /** How many ideas were added since local midnight on the day of `now`. */
 export function ideasToday(items, now = Date.now()) {
   const d = new Date(now); d.setHours(0, 0, 0, 0);
-  return (items || []).filter((x) => (Date.parse(x.created_at) || at(x)) >= d.getTime()).length;
+  return (items || []).filter((x) => x.status !== 'retired' && (Date.parse(x.created_at) || at(x)) >= d.getTime()).length;
 }
 
 /*
@@ -374,4 +375,5 @@ export const MY_STATUS = {
   brainstorming: { name: 'Turning over', line: 'Ideas I’m still shaping' },
   parked: { name: 'Set aside for later', line: 'Not forgotten, just not now' },
   shipped: { name: 'Out the door', line: 'Finished and live' },
+  retired: { name: 'Let go', line: 'Merged into another idea, finished, or gone stale. Kept here with why.' },
 };

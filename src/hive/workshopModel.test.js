@@ -15,6 +15,13 @@ test('sections group by status, newest change first; taps (reaction) change noth
   assert.deepEqual(s[1].items.map((x) => x.key), ['a', 'b', 'c']);
 });
 
+test('retired ideas sit in their own last section and do not count as new', () => {
+  const items = [w('a', 'brainstorming'), w('r', 'retired', { created_at: '2026-12-03T09:00:00Z', retired_why: 'same idea' })];
+  assert.deepEqual(sections(items).map((x) => x.status), ['brainstorming', 'retired']);
+  assert.equal(latestIdea([w('r', 'retired', { created_at: '2026-12-04T09:00:00Z' })]), null);
+  assert.equal(ideasToday([w('r', 'retired', { created_at: new Date(2026, 11, 3, 8).toISOString() })], new Date(2026, 11, 3, 12).getTime()), 0);
+});
+
 test('counts every idea by status', () => {
   const c = counts([w('a', 'parked'), w('b', 'parked', { reaction: 'not_interested' }), w('c', 'shipped'), w('d', 'prototyping')]);
   assert.deepEqual(c, { prototyping: 1, brainstorming: 0, parked: 2, shipped: 1 });

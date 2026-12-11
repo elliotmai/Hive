@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.11',
+    date: 'December 2026',
+    items: [
+      'Workshop: when Wren sleeps it now tidies its bench. Duplicate ideas are merged, stale or finished ones are let go, and only a handful stay active. Let-go ideas are kept in a collapsed Let go list with the reason.',
+    ],
+  },
+  {
     version: '2026.12.09',
     date: 'December 2026',
     items: [

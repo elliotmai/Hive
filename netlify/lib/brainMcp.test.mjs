@@ -283,6 +283,7 @@ test('workshop_post sends only what was given, and refuses bad input', () => {
   assert.deepEqual(workshopFrom({ key: 'a', link: '' }), { key: 'a', link: '' }); // empty clears the link
   assert.match(workshopFrom({ key: 'no spaces' }).error, /key/);
   assert.match(workshopFrom({ key: 'a', status: 'done' }).error, /status/);
+  assert.deepEqual(workshopFrom({ key: 'a', status: 'retired', retired_why: ' same idea ', merged_into: 'B-Card' }), { key: 'a', status: 'retired', retired_why: 'same idea', merged_into: 'b-card' });
   assert.match(workshopFrom({ key: 'a', link: 'http://nope' }).error, /https/);
 });
 
@@ -292,6 +293,9 @@ test('workshop_list reads out the bench and never shows any household tap', () =
   const t = workshopText([{ key: 'tv-night', title: 'Night mode', status: 'prototyping', pitch: 'Dim at night', reaction: 'promote', link: 'https://claude.ai/x' }]);
   assert.match(t, /Night mode \[prototyping\] \(tv-night\)/);
   assert.doesNotMatch(t, /PROMOTE|promote|NOT INTERESTED/);
+  const r = workshopText([{ key: 'old', title: 'Old', status: 'retired', pitch: 'p', retired_why: 'same question', merged_into: 'new', created_at: '2026-12-08T10:00:00Z' }]);
+  assert.match(r, /\[retired\] \(old\) · added 2026-12-08/);
+  assert.match(r, /Retired into new: same question/);
 });
 
 test('workshop_log keeps only good entries and refuses bad ones', () => {

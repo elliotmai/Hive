@@ -17,7 +17,7 @@ Kill switch: Workshop, Pause (workshop_list says PAUSED), or a STOP file. Everyt
 """
 import base64, json, os, sys, time, datetime, hashlib, urllib.request, urllib.error, zoneinfo, traceback, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import claims, curiosity, graph, ledger, mind, questions, reflect, sandbox, senses
+import bench, claims, curiosity, graph, ledger, mind, questions, reflect, sandbox, senses
 
 E = os.environ.get
 BRAIN = E("BRAIN_URL", "https://hive.flyingdoublemranch.com/api/brain/mcp")
@@ -109,6 +109,9 @@ def t_workshop_post(a):
     keep = {k: a[k] for k in ("key", "title", "pitch", "status", "link", "by") if k in a}
     keep["by"] = "Wren"
     twin = bench_twin(keep)
+    if twin and any(c["key"] == twin and c["status"] == "retired" for c in bench.parse(brain("workshop_list", {"limit": 100}))):
+        log_entry("thought", "I was about to put '%s' on the bench, but I already let go of that idea (%s) when I tidied, so I left it." % (str(keep.get("title", ""))[:120], twin))
+        return "Not posted: that idea was retired earlier (%s). Choose something new." % twin
     if twin:
         log_entry("thought", "I was about to put '%s' on the bench, but it is the same idea as %s, so I updated that card instead." % (str(keep.get("title", ""))[:120], twin))
         keep["key"] = twin
@@ -749,6 +752,9 @@ def do_sleep(s, now):
         if merged: log_entry("sleep", "While sleeping I tidied my interests: %d merge(s) of near-duplicates." % merged)
     except Exception as e: log("interest tidy failed:", e)
     try:
+        tidy_bench()
+    except Exception as e: log("bench tidy failed:", e)
+    try:
         if backfill_graph(s, m, now): pass
     except Exception as e: log("graph backfill failed:", e)
     try: log_entry("system", "Curiosity: " + curiosity.report_line(curiosity.report(s.get("lp_events") or [], time.time())), ref="claude.repeats")
@@ -891,6 +897,26 @@ def tidy_interests():
                 if len(sl) >= 2 and merge_cluster(sl, str(g.get("name", "")).strip() or None): n += 1
         except Exception as e: log("interest tidy failed:", e)
     return n
+
+def tidy_bench(dry=False):
+    """Sleep-time housekeeping for the bench: Opus merges duplicate idea cards, retires stale or finished ones and keeps at most bench.CAP
+    active. Nothing is deleted: a retired card keeps its text and gets why (and the card it was folded into). Returns the summary line."""
+    if not API_KEY: return ""
+    cards = bench.parse(brain("workshop_list", {"limit": 100}))
+    act = bench.active(cards)
+    if len(act) < 2: return ""
+    today = datetime.datetime.now(TZ).date().isoformat()
+    known = index_text(interest_index(), known=True)
+    txt = ask_fast(bench.prompt(act, known, today), 6000, TIDY_MODEL)
+    rows = bench.decisions(txt)
+    if not rows: log("bench tidy: no readable answer"); return ""
+    p = bench.plan(cards, rows)
+    line = bench.summary(len(act), p)
+    if dry: return line
+    for x in p["pitch"]: brain("workshop_post", {"key": x["key"], "pitch": x["pitch"]})
+    for x in p["retire"]: brain("workshop_post", {"key": x["key"], "status": "retired", "retired_why": x["why"], "merged_into": x["into"]})
+    log_entry("sleep", "While sleeping I tidied my bench. " + line + " " + " ".join("%s: %s" % (x["key"], x["why"]) for x in p["retire"])[:3000], ref="claude.sleep")
+    return line
 
 def index_text(idx, known=False):
     def line(s_, ti, tp):
