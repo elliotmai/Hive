@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowSquareOut, Binoculars, Bird, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Notebook, Pause, Pulse, PauseCircle, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass, TreeStructure, ArrowsOutLineVertical, ArrowsInLineVertical } from '@phosphor-icons/react';
+import { Archive, ArrowSquareOut, Bird, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Pause, Pulse, PauseCircle, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass } from '@phosphor-icons/react';
 import '@/styles/workshop.css';
 import { ago } from './brainModel';
 import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, askGroups, claudeNotes, groupInterests, sections, wantGroups } from './workshopModel';
@@ -30,14 +30,13 @@ const fid = (id) => `wkf-${String(id).replace(/[^a-z0-9]+/gi, '-')}`;
  * A section that opens and closes and remembers which (workshopFold.js). `id` starts with the page it lives on
  * ("bench:", "int:", ...) so that page's Expand all / Collapse all reaches it.
  */
-function Fold({ id, def = true, title, count, note, icon: Icon, as: H = 'h2', className = '', children }) {
+function Fold({ id, def = true, title, count, note, as: H = 'h2', className = '', children }) {
   const [open, setOpen] = useFold(id, def);
   return (
     <section className={`wk-fold ${className}`} data-open={open}>
       <H className="wk-fold-h">
         <button type="button" className="wk-fold-btn" aria-expanded={open} aria-controls={fid(id)} onClick={() => setOpen(!open)}>
           <CaretRight className="wk-caret" weight="bold" aria-hidden="true" />
-          {Icon && <Icon className="wk-fold-ico" weight="bold" aria-hidden="true" />}
           <span className="wk-fold-t">{title}</span>
           {count != null && <span className="wk-count">{count}</span>}
         </button>
@@ -56,8 +55,8 @@ function FoldBar({ scope }) {
   if (all < 2) return null;
   return (
     <div className="wk-foldbar" role="group" aria-label="Open or close every section">
-      <button type="button" onClick={() => setAllFolds(scope, true)} disabled={open === all} title={open === all ? 'Everything here is already open' : undefined}><ArrowsOutLineVertical weight="bold" aria-hidden="true" />Expand all</button>
-      <button type="button" onClick={() => setAllFolds(scope, false)} disabled={open === 0} title={open === 0 ? 'Everything here is already closed' : undefined}><ArrowsInLineVertical weight="bold" aria-hidden="true" />Collapse all</button>
+      <button type="button" onClick={() => setAllFolds(scope, true)} disabled={open === all} title={open === all ? 'Everything here is already open' : undefined}>Open all</button>
+      <button type="button" onClick={() => setAllFolds(scope, false)} disabled={open === 0} title={open === 0 ? 'Everything here is already closed' : undefined}>Close all</button>
     </div>
   );
 }
@@ -84,8 +83,8 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
   };
 
   const TABS = [
-    ['bench', Hammer, 'The bench'], ['activity', Pulse, 'Activity'], ['mind', Brain, 'Inner life'], ['map', TreeStructure, 'Mind map'],
-    ['asks', HandWaving, 'Asks'], ['interests', Books, 'Interests'], ['journal', Notebook, 'Journal'], ['about', Binoculars, 'About me'],
+    ['bench', 'Bench'], ['interests', 'Interests'], ['journal', 'Journal'], ['activity', 'Activity'],
+    ['mind', 'Inner life'], ['map', 'Mind map'], ['asks', 'Asks'], ['about', 'About'],
   ];
   const moveTab = (e, i) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -110,17 +109,14 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
           )}
         </div>
         <div className="wk-hero">
-          <Bird className="wk-bird" weight="fill" aria-hidden="true" />
-          <div className="wk-hero-text">
-            <h1>Wren’s workshop</h1>
-            {notes.thinking && <p className="wk-thinking"><span className="wk-thinking-label"><i aria-hidden="true" />Thinking about</span> {notes.thinking}</p>}
-          </div>
+          <h1>Wren’s workshop</h1>
+          {notes.thinking && <p className="wk-lede"><span>On my mind:</span> {notes.thinking}</p>}
         </div>
         <div className="wk-tabs" role="tablist" aria-label="Workshop">
-          {TABS.map(([id, Icon, label], i) => (
+          {TABS.map(([id, label], i) => (
             <button key={id} id={`wk-tab-${id}`} type="button" role="tab" aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onKeyDown={(e) => moveTab(e, i)}
               onClick={() => { setTab(id); if (id === 'interests') setOpen(null); }}>
-              <Icon weight="bold" aria-hidden="true" />{label}{id === 'asks' && openAsks > 0 && <span className="wk-badge" aria-label={`${openAsks} open`}>{openAsks}</span>}
+              {label}{id === 'asks' && openAsks > 0 && <sup className="wk-badge" aria-label={`${openAsks} open`}>{openAsks}</sup>}
             </button>
           ))}
         </div>
@@ -673,7 +669,6 @@ function dayName(iso) {
 }
 
 function Idea({ x, now }) {
-  const Icon = STATUS_ICON[x.status] || Lightbulb;
   const id = `bench:idea:${x.id}`;
   const [open, set] = useFold(id, false);
   const who = [x.by_whom, ago(x.updated_at, now)].filter(Boolean).join(' · ');
@@ -682,7 +677,6 @@ function Idea({ x, now }) {
     <li className={`wk-idea s-${x.status}`} data-open={open}>
       <button type="button" className="wk-row-btn" aria-expanded={open} aria-controls={fid(id)} onClick={() => set(!open)}>
         <CaretRight className="wk-caret" weight="bold" aria-hidden="true" />
-        <Icon className="wk-idea-ico" weight="bold" aria-hidden="true" />
         <span className="wk-row-main">
           <b className="wk-row-title">{x.title}</b>
           {!open && x.pitch && <span className="wk-idea-pitch">{x.pitch}</span>}

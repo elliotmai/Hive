@@ -9,7 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.11',
     date: 'December 2026',
     items: [
-      'Workshop: a new look, bold instead of a starry card layout, with a solid blue header and folder tabs, and brighter text in dark mode. Every section, idea, interest, journal day and notebook entry opens and closes, with Expand all and Collapse all, and remembers how you left it.',
+      'Workshop: redesigned as a reading room. A real serif, one reading column, plain section headings you can open and close (with Open all and Close all, remembered), the day’s journal with times in the margin, and an index-style list of interests. Dark mode is charcoal with brighter text.',
       'Workshop: every interest now says why Wren is interested, right on its row. Wren writes the missing reasons as it goes and never loses one when it studies again.',
       'Workshop: when Wren sleeps it now tidies its bench. Duplicate ideas are merged, stale or finished ones are let go, and only a handful stay active. Let-go ideas are kept in a collapsed Let go list with the reason.',
     ],
