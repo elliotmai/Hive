@@ -27,7 +27,7 @@ import { actions as taskActions, commitTask } from './tasks.mjs';
 
 export const ACTIONS = [...wanderActions, ...kitchenActions, ...farmActions, ...learnleafActions, ...calendarActions, ...taskActions, ...folksActions, ...decisionActions];
 const BY_NAME = new Map(ACTIONS.map((a) => [a.name, a]));
-const COMMIT = { trip: commitWander, 'item-change': commitWander, 'item-remove': commitWander, travel: commitWander, stay: commitWander, event: commitWander, idea: commitWander, recipe: commitKitchen, shopping: commitKitchen, 'meal-add': commitKitchen, 'meal-change': commitKitchen, 'meal-remove': commitKitchen, 'shopping-tick': commitKitchen, inventory: commitKitchen, chores: commitFarm, 'farm-write': commitFarmWrite, learnleaf: commitLearnleaf, 'folks-note': commitFolks, 'folks-gift': commitFolks, 'task-write': commitTask };
+const COMMIT = { trip: commitWander, 'item-change': commitWander, 'item-remove': commitWander, travel: commitWander, stay: commitWander, event: commitWander, idea: commitWander, recipe: commitKitchen, shopping: commitKitchen, 'meal-add': commitKitchen, 'meal-change': commitKitchen, 'meal-remove': commitKitchen, 'shopping-tick': commitKitchen, inventory: commitKitchen, 'inventory-remove': commitKitchen, chores: commitFarm, 'farm-write': commitFarmWrite, learnleaf: commitLearnleaf, 'folks-note': commitFolks, 'folks-gift': commitFolks, 'task-write': commitTask };
 
 const DRAFT_NOTE = 'This is only a draft: nothing is saved yet. Show the person exactly what it would do, and call confirm with the draft id only after they say yes. If they want changes, draft again.';
 
