@@ -9,6 +9,11 @@ SEARCH = f"1 facts:\n- Matiyasevich (%s), from Updated, verified 2026-12-05 20:0
 READ = "Title\n\nThe whole notebook body\nline two\n\nIt replaced: old"
 
 class T(unittest.TestCase):
+    def test_a_study_never_wipes_an_interests_reason(self):
+        self.assertEqual(d.keep_why("", "Because bees count."), "Because bees count.")
+        self.assertEqual(d.keep_why("  New   reason ", "old"), "New reason")
+        self.assertEqual(d.keep_why(None, ""), "")
+
     def test_queries_use_subject_words(self):
         q = d._queries(SUBJ)
         self.assertIn("matiyasevich fibonacci diophantine exponential", q)

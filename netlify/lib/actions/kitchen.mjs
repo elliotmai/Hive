@@ -127,6 +127,16 @@ export function inventorySummary(lines, shopping = [], store) {
   ].join('\n');
 }
 
+/** The draft card for taking food out. */
+export function removalSummary(lines, reason) {
+  const row = (l) => {
+    if (l.action === 'none') return null;
+    if (l.action === 'delete') return `- ${l.name}: remove all ${amountOf(l.before, l.unit)}`;
+    return `- ${l.name}: ${amountOf(l.before, l.unit)} → ${amountOf(l.after, l.unit)}${l.kept ? ' (always have, stays on the list at 0)' : ''}`;
+  };
+  return [`Take out of KitchenHub${reason ? ` (${reason})` : ''}:`, ...lines.map(row).filter(Boolean)].join('\n');
+}
+
 export const actions = [
   {
     name: 'kitchen_read_recipe_page',
@@ -316,7 +326,7 @@ export const actions = [
   {
     name: 'kitchen_pantry',
     title: "What's in the kitchen",
-    description: "Check the household's KitchenHub inventory (fridge, freezer, pantry): whether there's something, how much, where, and when it expires. With expiring_within_days, what needs using up. Ids are for kitchen_add_inventory's item_id.",
+    description: "Check the household's KitchenHub inventory (fridge, freezer, pantry): whether there's something, how much, where, and when it expires. With expiring_within_days, what needs using up. Ids are for kitchen_add_inventory's and kitchen_remove_inventory's item_id.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -415,6 +425,61 @@ For a receipt:
         plan: { kind: 'inventory', items, store, shoppingIds: shopping.map((s) => s.id), label: `${lines.length} thing${lines.length === 1 ? '' : 's'} put away` },
         summary: inventorySummary(lines, shopping, store),
         warnings: lines.filter((l) => l.note).map((l) => `${l.itemName || l.name}: ${l.note}.`),
+      };
+    },
+  },
+  {
+    name: 'kitchen_remove_inventory',
+    title: 'Take food out of the kitchen',
+    description: `Draft taking food out of the KitchenHub inventory: something was composted, thrown out, spoiled or used up. Ids come from kitchen_pantry (call it first). Per item give exactly one of:
+- remove: true, the whole item goes (like the Delete button).
+- take: how much comes off what is there, in the item's own unit ("threw out 2 of the 3 squash" is take 2).
+- set_to: what is left now (like the Amount button; "just one celery stalk left" is set_to 1).
+A lower amount comes off the soonest-expiring batch first. An item that reaches 0 is removed, except an "always have" staple, which stays at 0 so it shows as run out. Give a reason (composted, spoiled, used up) when the person says one. For a mistake, tell the person to re-add it with kitchen_add_inventory.`,
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 40,
+          items: {
+            type: 'object',
+            properties: {
+              item_id: { type: 'string', maxLength: 80, description: 'The inventory item, from kitchen_pantry.' },
+              remove: { type: 'boolean', description: 'Take the whole item out.' },
+              take: { type: 'number', minimum: 0.01, maximum: 100000, description: 'How much to take off.' },
+              set_to: { type: 'number', minimum: 0, maximum: 100000, description: 'How much is left now.' },
+            },
+            required: ['item_id'],
+          },
+        },
+        reason: { type: 'string', maxLength: 80, description: 'Like composted, spoiled, used up.' },
+      },
+      required: ['items'],
+    },
+    async prepare(ctx, a) {
+      const items = listOf(a.items).filter((i) => i && typeof i === 'object').slice(0, 40).map((i) => ({
+        itemId: clip(i.item_id, 80),
+        remove: i.remove === true ? true : undefined,
+        take: i.take === undefined || i.take === null ? undefined : Number(i.take),
+        setTo: i.set_to === undefined || i.set_to === null ? undefined : Number(i.set_to),
+      }));
+      if (!items.length) return { error: 'items needs at least one thing to take out.' };
+      const reason = clip(a.reason, 80) || undefined;
+      const r = await kitchen(ctx, '/inventory/remove', { items, reason, dryRun: true });
+      if (r.status === 400) return { error: `KitchenHub refused it: ${r.body?.error}` };
+      if (r.status !== 200) return { error: `KitchenHub didn't answer (${r.status}).` };
+      const lines = r.body?.lines || [];
+      const gone = lines.filter((l) => l.missing).map((l) => l.itemId);
+      if (gone.length) return { error: `Not in the kitchen now: ${gone.join(', ')}. Use kitchen_pantry for the ids.` };
+      const act = lines.filter((l) => l.action !== 'none');
+      if (!act.length) return { error: 'That changes nothing: the amounts are already what you said.' };
+      return {
+        plan: { kind: 'inventory-remove', items: act.map((l) => items.find((i) => i.itemId === l.itemId)), reason, label: `${act.length} thing${act.length === 1 ? '' : 's'} taken out` },
+        summary: removalSummary(lines, reason),
+        warnings: lines.filter((l) => l.action === 'none').map((l) => `${l.name}: already ${l.after}${l.unit ? ` ${l.unit}` : ''}, left alone.`),
       };
     },
   },
@@ -524,6 +589,14 @@ export async function commitKitchen(ctx, plan, key) {
     if (!written) return 'That shop was already put away.';
     const ticked = shopping.length ? ` Ticked off the shopping list: ${shopping.map((x) => x.name).join(', ')}.` : '';
     return `Put away ${written} item${written === 1 ? '' : 's'} in KitchenHub: ${lines.map((l) => l.itemName || l.name).join(', ')}.${ticked} To undo, set the amounts back in KitchenHub.`;
+  }
+  if (plan.kind === 'inventory-remove') {
+    const r = await kitchen(ctx, '/inventory/remove', { items: plan.items, reason: plan.reason, key });
+    if (r.status !== 200) throw new Error(r.body?.error || `KitchenHub answered ${r.status}`);
+    const { lines = [], changed } = r.body;
+    if (!changed) return 'That was already taken out.';
+    const done = lines.filter((l) => l.action !== 'none' && !l.missing);
+    return `Took out of KitchenHub: ${done.map((l) => l.name).join(', ')}.${plan.reason ? ` (${plan.reason})` : ''} To undo, put it back with kitchen_add_inventory.`;
   }
   throw new Error('Not a KitchenHub draft');
 }

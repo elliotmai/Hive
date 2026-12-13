@@ -300,6 +300,37 @@ test('a receipt is drafted, then put away through KitchenHub once', { skip }, as
   assert.equal(calls.length, n);
 });
 
+test('taking food out is drafted, then done through KitchenHub once', { skip }, async () => {
+  await ready;
+  process.env.HIVE_SIGNING_KEY ||= makeKeys().signingKey;
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ path: new URL(url).pathname, body });
+    const lines = [
+      { itemId: 'i1', name: 'Squash', unit: 'pieces', action: 'reduce', before: 3, after: 1 },
+      { itemId: 'i2', name: 'Celery', unit: '', action: 'delete', before: 1, after: 0 },
+    ];
+    return Response.json({ lines, ...(body.dryRun ? {} : { changed: 2 }) });
+  };
+  const eli = person(ELI, 'Eli');
+  const ctx = (p) => contextFor(p, { db: () => actor, fetchImpl });
+  const d = await callAction('kitchen_remove_inventory', { reason: 'composted', items: [{ item_id: 'i1', take: 2 }, { item_id: 'i2', remove: true }] }, { person: eli, context: ctx });
+  const t = d.content[0].text;
+  assert.match(t, /Take out of KitchenHub \(composted\)/);
+  assert.match(t, /Squash: 3 pieces → 1 pieces/);
+  assert.match(t, /Celery: remove all 1/);
+  assert.equal(calls[0].path.endsWith('/inventory/remove'), true);
+  assert.equal(calls[0].body.dryRun, true);
+  const c = await callAction('confirm', { draft_id: draftId(t) }, { person: eli, context: ctx });
+  assert.match(c.content[0].text, /Took out of KitchenHub: Squash, Celery\. \(composted\)/);
+  assert.match(calls.at(-1).body.key, /^[0-9a-f]{20}$/);
+  assert.equal(calls.at(-1).body.dryRun, undefined);
+  const n = calls.length;
+  await callAction('confirm', { draft_id: draftId(t) }, { person: eli, context: ctx });
+  assert.equal(calls.length, n);
+});
+
 test('an emailed receipt becomes an inbox draft, listed for approval, approved once, never read twice', { skip }, async () => {
   await ready;
   process.env.HIVE_SIGNING_KEY ||= makeKeys().signingKey;

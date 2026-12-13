@@ -170,7 +170,7 @@ test('MCP: initialize, list tools, report, search, read, activity', async () => 
   assert.deepEqual(list.result.tools.map((t) => t.name), ['report', 'search', 'read', 'activity', 'needs_you', 'inbox', 'message', 'decide', 'answered', 'workshop_list', 'workshop_post', 'build_request', 'wren_commit', 'workshop_log', 'wren_replies', 'wren_alert', 'wren_claims_check', 'wren_claims_add',
     'wander_trips', 'wander_trip', 'wander_trip_summary', 'wander_change', 'wander_add_travel', 'wander_add_stay', 'wander_add_event', 'wander_create_trip', 'wander_add_idea',
     'kitchen_read_recipe_page', 'kitchen_add_recipe', 'kitchen_add_shopping', 'kitchen_find_recipes',
-    'kitchen_meal_plan', 'kitchen_plan_meal', 'kitchen_change_meal', 'kitchen_pantry', 'kitchen_add_inventory', 'kitchen_shopping_list', 'kitchen_tick_shopping',
+    'kitchen_meal_plan', 'kitchen_plan_meal', 'kitchen_change_meal', 'kitchen_pantry', 'kitchen_add_inventory', 'kitchen_remove_inventory', 'kitchen_shopping_list', 'kitchen_tick_shopping',
     'farm_chores', 'farm_tick_chores', 'farm_chore_list', 'farm_add_chore', 'farm_change_chore', 'farm_delete_chores', 'farm_groups', 'farm_sires', 'farm_tank', 'farm_tank_matches', 'farm_tank_link', 'farm_group_add_owner', 'farm_new_group', 'farm_group_add_our_cows', 'farm_log_breeding',
     'learnleaf_summary', 'learnleaf_tasks', 'learnleaf_task', 'learnleaf_subjects', 'learnleaf_projects', 'learnleaf_add_task', 'learnleaf_change_task', 'learnleaf_set_task_status', 'learnleaf_delete_tasks', 'learnleaf_add_subject', 'learnleaf_change_subject', 'learnleaf_add_project', 'learnleaf_change_project',
     'calendar_events', 'calendar_free_together', 'task_list', 'task_add', 'task_change', 'folks_people', 'folks_add_note', 'folks_add_gift_idea', 'decisions', 'confirm']);
@@ -283,6 +283,7 @@ test('workshop_post sends only what was given, and refuses bad input', () => {
   assert.deepEqual(workshopFrom({ key: 'a', link: '' }), { key: 'a', link: '' }); // empty clears the link
   assert.match(workshopFrom({ key: 'no spaces' }).error, /key/);
   assert.match(workshopFrom({ key: 'a', status: 'done' }).error, /status/);
+  assert.deepEqual(workshopFrom({ key: 'a', status: 'retired', retired_why: ' same idea ', merged_into: 'B-Card' }), { key: 'a', status: 'retired', retired_why: 'same idea', merged_into: 'b-card' });
   assert.match(workshopFrom({ key: 'a', link: 'http://nope' }).error, /https/);
 });
 
@@ -292,6 +293,9 @@ test('workshop_list reads out the bench and never shows any household tap', () =
   const t = workshopText([{ key: 'tv-night', title: 'Night mode', status: 'prototyping', pitch: 'Dim at night', reaction: 'promote', link: 'https://claude.ai/x' }]);
   assert.match(t, /Night mode \[prototyping\] \(tv-night\)/);
   assert.doesNotMatch(t, /PROMOTE|promote|NOT INTERESTED/);
+  const r = workshopText([{ key: 'old', title: 'Old', status: 'retired', pitch: 'p', retired_why: 'same question', merged_into: 'new', created_at: '2026-12-08T10:00:00Z' }]);
+  assert.match(r, /\[retired\] \(old\) · added 2026-12-08/);
+  assert.match(r, /Retired into new: same question/);
 });
 
 test('workshop_log keeps only good entries and refuses bad ones', () => {

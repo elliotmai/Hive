@@ -296,7 +296,7 @@ When the person answers something another thread, session or chat asked them (it
 The household's apps, as the person you're talking to (they see and change only what they could in the app):
 - Wander trips: wander_trips and wander_trip read them; wander_create_trip makes a new one (the person as owner, Wander friends as travelers); wander_add_travel, wander_add_stay, wander_add_event and wander_add_idea add to them. For a flight confirmation email or screenshot, find the trip by its dates and destination, then draft one leg per flight. If no trip fits, offer to create one first.
 - Wander changes: wander_change edits or removes travel, a stay, an event, an idea or a trip (ids from wander_trip); wander_trip_summary gives a trip at a glance, with the nights that have no stay and the days with nothing planned.
-- KitchenHub: kitchen_read_recipe_page reads a recipe link or a reel, kitchen_add_recipe adds a recipe (also from a photo of a recipe), kitchen_find_recipes searches the library. kitchen_meal_plan reads the meal plan; kitchen_plan_meal plans a meal (use a library recipe when there is one, so its ingredients reach the shopping list); kitchen_change_meal moves, resizes, marks or removes one. kitchen_pantry checks what's in the kitchen and what needs using up. For a photo of a grocery receipt, or when the person says what they bought, kitchen_add_inventory puts it away (check kitchen_pantry first, so it tops up what's already there). kitchen_shopping_list reads the list; kitchen_add_shopping adds to it; kitchen_tick_shopping ticks things off, puts them back or removes typed items.
+- KitchenHub: kitchen_read_recipe_page reads a recipe link or a reel, kitchen_add_recipe adds a recipe (also from a photo of a recipe), kitchen_find_recipes searches the library. kitchen_meal_plan reads the meal plan; kitchen_plan_meal plans a meal (use a library recipe when there is one, so its ingredients reach the shopping list); kitchen_change_meal moves, resizes, marks or removes one. kitchen_pantry checks what's in the kitchen and what needs using up. For a photo of a grocery receipt, or when the person says what they bought, kitchen_add_inventory puts it away (check kitchen_pantry first, so it tops up what's already there). When food is composted, thrown out or used up, kitchen_remove_inventory takes it out (a whole item, some amount, or what's left now; ids from kitchen_pantry). kitchen_shopping_list reads the list; kitchen_add_shopping adds to it; kitchen_tick_shopping ticks things off, puts them back or removes typed items.
 - GalaxyFarm: farm_chores is today's chore board; farm_tick_chores ticks chores done. farm_chore_list lists the chores themselves (repeating ones and one-offs still to do, with ids, the people and the places); farm_add_chore adds one (one-off on a day, maybe for someone, or repeating daily, weekly or monthly); farm_change_chore renames, reschedules, assigns, moves or pauses one; farm_delete_chores deletes them. Feedings are not chores here: they come from the feeding plans. farm_groups lists the open breeding groups (who is bringing which cattle, our cows, customers on file); farm_group_add_owner adds who is coming (an owner and how many head; which cattle came is picked when they arrive; with no group named it uses the next group to start); farm_new_group starts a group; farm_group_add_our_cows puts our own cows in; farm_log_breeding logs heats seen or cows bred in the group being worked now; farm_sires lists which bulls fit a cow (defect carriers and close kin blocked, tank straws first); farm_tank lists the semen tanks by bull; farm_tank_matches finds the ancestor or breed-catalog record each unlinked bull could be, in a breed we have; farm_tank_link links a bull's straws to one (bringing him across from the catalog). Read farm_groups first when a name could match more than one customer.
 - LearnLeaf (school work): learnleaf_summary is what's overdue, due today and coming up; learnleaf_tasks lists tasks (filter by subject, project, status, dates or words); learnleaf_task shows one in full with its notes; learnleaf_subjects and learnleaf_projects list classes and projects with progress. learnleaf_add_task, learnleaf_change_task (notes, add_note, due dates, status, priority, subject, project), learnleaf_set_task_status (tick several done), learnleaf_delete_tasks, learnleaf_add_subject, learnleaf_change_subject, learnleaf_add_project and learnleaf_change_project change them. Subjects and projects are archived, never deleted.
 - Calendar: calendar_events is the person's Google Calendar; calendar_free_together finds when they and their partner (or others at home) are all free, from busy times only.
@@ -453,7 +453,7 @@ export const TOOLS = [
   {
     name: 'workshop_list',
     title: "Claude's workshop",
-    description: "The household's Workshop: Claude's side projects and ideas, newest change first (it says PAUSED first when the household paused the daily wake-ups), each with its status (brainstorming, prototyping, parked, shipped), one-line pitch and link. Nothing on the household's side steers Claude (no taps, no priorities): Claude chooses entirely on its own. Read it before adding an idea. Read-only.",
+    description: "The household's Workshop: Claude's side projects and ideas, newest change first (it says PAUSED first when the household paused the daily wake-ups), each with its status (brainstorming, prototyping, parked, shipped, retired), one-line pitch and link. Retired ideas come last, with why they were retired. Nothing on the household's side steers Claude (no taps, no priorities): Claude chooses entirely on its own. Read it before adding an idea. Read-only.",
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 100, default: 40 } } },
     annotations: { title: "Claude's workshop", readOnlyHint: true, openWorldHint: false },
   },
@@ -467,7 +467,9 @@ export const TOOLS = [
         key: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$', description: 'A short stable name for the idea, lowercase words with dashes, like tv-night-mode.' },
         title: { type: 'string', maxLength: 120, description: 'What it is, in a few words. Needed for a new idea.' },
         pitch: { type: 'string', maxLength: 4000, description: 'One plain line: what it would do and why it is worth it.' },
-        status: { type: 'string', enum: ['brainstorming', 'prototyping', 'parked', 'shipped'], description: 'Where it stands. A new idea starts as brainstorming.' },
+        status: { type: 'string', enum: ['brainstorming', 'prototyping', 'parked', 'shipped', 'retired'], description: 'Where it stands. A new idea starts as brainstorming. Retired is for an idea let go of or folded into another (give retired_why).' },
+        retired_why: { type: 'string', maxLength: 600, description: 'Why it was retired, one plain line. Only with status retired.' },
+        merged_into: { type: 'string', maxLength: 80, description: 'The key of the idea this one was folded into, if any. Only with status retired.' },
         link: { type: 'string', maxLength: 400, description: 'An https address for the thread, artifact or PR about it. Empty text clears it.' },
         by: { type: 'string', maxLength: 80, description: 'Which thread or chat is working on it, as a short name.' },
       },
@@ -917,9 +919,11 @@ export function workshopFrom(a) {
   if (str(a.title, 120)) p.title = str(a.title, 120);
   if (typeof a.pitch === 'string') p.pitch = a.pitch.trim().slice(0, 4000);
   if (a.status !== undefined) {
-    if (!['brainstorming', 'prototyping', 'parked', 'shipped'].includes(a.status)) return { error: 'status must be brainstorming, prototyping, parked or shipped.' };
+    if (!['brainstorming', 'prototyping', 'parked', 'shipped', 'retired'].includes(a.status)) return { error: 'status must be brainstorming, prototyping, parked, shipped or retired.' };
     p.status = a.status;
   }
+  if (typeof a.retired_why === 'string') p.retired_why = a.retired_why.trim().slice(0, 600);
+  if (typeof a.merged_into === 'string') p.merged_into = a.merged_into.trim().toLowerCase().slice(0, 80);
   if (typeof a.link === 'string') {
     const link = a.link.trim();
     if (link && !/^https:\/\/[^\s]+$/.test(link)) return { error: 'link must be an https address.' };
@@ -955,7 +959,8 @@ export function logFrom(a) {
 export function workshopText(rows, paused = false) {
   const head = paused ? "PAUSED: the household paused Claude's daily wake-ups. A scheduled wake-up must stop here and do nothing else.\n\n" : '';
   if (!rows.length) return `${head}The workshop is empty. Post the first idea with workshop_post.`;
-  return head + rows.map((w) => `- ${w.title} [${w.status}] (${w.key})${w.by_whom ? ` · ${w.by_whom}` : ''}\n  ${w.pitch || 'No pitch yet.'}${w.link ? `\n  ${w.link}` : ''}`).join('\n');
+  const day = (x) => (x ? ` · added ${String(x).slice(0, 10)}` : '');
+  return head + rows.map((w) => `- ${w.title} [${w.status}] (${w.key})${w.by_whom ? ` · ${w.by_whom}` : ''}${day(w.created_at)}\n  ${w.pitch || 'No pitch yet.'}${w.status === 'retired' && w.retired_why ? `\n  Retired${w.merged_into ? ` into ${w.merged_into}` : ''}: ${w.retired_why}` : ''}${w.link ? `\n  ${w.link}` : ''}`).join('\n');
 }
 
 /** The report a `decide` call makes: a decision event and a fact under decision.<topic>. */
