@@ -24,6 +24,10 @@ MAX_FILES, MAX_FILE, MAX_TOTAL = 6, 90000, 300000
 FILE_NAME = r"^[a-z0-9][a-z0-9-]{0,40}\.(svg|png|html|csv|json|txt|md)$"
 NAME = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 
+def script_name(name):
+    """Script names are forgiving: 'My-Script' and 'my script' both become my_script."""
+    return re.sub(r"[-\s]+", "_", str(name).strip().lower())
+
 def check(code):
     """Returns '' when the script is acceptable, else the reason it is refused."""
     if len(code) > MAX_CODE: return "script too long (32 KB at most)"
@@ -62,11 +66,12 @@ def _mk():
     import os, re
     _open, _n, _t, _c = open, [0], [0], re.compile(%r)
     def emit(name, data):
-        if not _c.match(str(name)): raise ValueError("emit name must look like picture-1.svg (lowercase, digits, hyphens; svg png html csv json txt md)")
+        name = str(name).strip().lower().replace("_", "-").replace(" ", "-")
+        if not _c.match(name): raise ValueError("emit name must look like picture-1.svg (lowercase, digits, hyphens; svg png html csv json txt md)")
         b = data if isinstance(data, (bytes, bytearray)) else str(data).encode("utf-8")
         if len(b) > %d or _t[0] + len(b) > %d or _n[0] >= %d: raise ValueError("emit limits: %d files, %d KB each, %d KB in all")
         _n[0] += 1; _t[0] += len(b)
-        with _open(os.path.join(os.getcwd(), str(name)), "wb") as f: f.write(b)
+        with _open(os.path.join(os.getcwd(), name), "wb") as f: f.write(b)
     return emit
 emit = _mk(); del _mk
 """
