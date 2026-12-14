@@ -34,7 +34,7 @@ Source: <the page or reel's address>
 ## Notes
 Optional tips, swaps, or storage advice.
 
-Rules: one ingredient per bullet, starting with the amount and unit (tsp, tbsp, cup, oz, lb, g, ml, clove, can). Difficulty is easy, medium or hard. Times like 45m or 1h 10m.`;
+Rules: one ingredient per bullet, starting with the amount and unit (tsp, tbsp, cup, oz, lb, g, ml, clove, can). Difficulty is easy, medium or hard. Times like 45m or 1h 10m. In each instruction step, name every ingredient that step uses (and how much when it uses only part, like "stir in 2 cups of the cheddar"), so the app can show them beside the step.`;
 
 /** Call KitchenHub's board API as the person: { status, body }. */
 async function kitchen(ctx, path, body, method = 'POST') {

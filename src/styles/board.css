@@ -271,11 +271,16 @@ button.day:active { background: color-mix(in srgb, var(--kitchen) 10%, transpare
 .timer-btn svg { width: 22px; height: 22px; }
 .timer-btn.running { background: var(--kitchen); color: var(--on); box-shadow: none; }
 .timer-btn.done { background: var(--late); color: var(--on); box-shadow: none; animation: pulse 1s infinite; }
-.cook-nav { display: flex; gap: 12px; }
-.cook-nav button { flex: 1; height: 66px; border-radius: var(--r-sm); background: var(--surface); font-size: 19px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
-.cook-nav button svg { width: 20px; height: 20px; }
-.cook-nav .primary { background: var(--kitchen); color: var(--on); flex: 2.2; }
+/* Usage (Dec 13): people jabbed these 3 and 4 times a second, every tap at the very bottom edge near the
+   bezel, with messy hands. So they are bigger, sit well above the edge, and answer a press at once. */
+.cook-nav { display: flex; gap: 14px; margin-bottom: 20px; }
+.cook-nav button { flex: 1; height: 84px; border-radius: var(--r-sm); background: var(--surface); font-size: 22px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 12px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .08s, filter .08s; }
+.cook-nav button svg { width: 24px; height: 24px; }
+.cook-nav .primary { background: var(--kitchen); color: var(--on); flex: 2; }
+.cook-nav button:not(:disabled):active { transform: scale(.95); filter: brightness(.88); }
 .cook-nav button:disabled { opacity: .35; cursor: default; transform: none; }
+
+@media (max-width: 499px) { .cook-nav { gap: 8px; margin-bottom: 12px; } .cook-nav button { height: 64px; font-size: 18px; } }
 
 /* ---------- toast ---------- */
 
@@ -501,8 +506,8 @@ button.day:active { background: color-mix(in srgb, var(--kitchen) 10%, transpare
   .card aside .lbl { font-size: 14px; }
   .timer-btn { height: 46px; font-size: 15px; padding: 0 18px 0 14px; }
   .timer-btn svg { width: 18px; height: 18px; }
-  .cook-nav { gap: 8px; }
-  .cook-nav button { height: 52px; font-size: 16px; }
+  .cook-nav { gap: 10px; margin-bottom: 22px; }
+  .cook-nav button { height: 76px; font-size: 19px; }
 
   .sheet { padding: 8px 20px calc(14px + env(safe-area-inset-bottom, 0px)); gap: 8px; max-height: 94%; }
   .sheet h3 { font-size: 22px; }

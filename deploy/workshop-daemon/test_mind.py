@@ -146,8 +146,11 @@ class Sand(unittest.TestCase):
     def test_emit_collects_files_and_refuses_bad_names(self):
         ok, out, files = sandbox.run_files('import struct, zlib\nemit("a-1.svg", "<svg/>")\nemit("b.png", b"\\x89PNG")\nprint("hi")')
         self.assertTrue(ok); self.assertEqual(out, "hi\n"); self.assertEqual(files, {"a-1.svg": b"<svg/>", "b.png": b"\x89PNG"})
-        for bad in ('emit("../x.svg","a")', 'emit("a.exe","a")', 'emit("A.svg","a")', 'emit("a.svg","x"*100000)'):
+        for bad in ('emit("../x.svg","a")', 'emit("a.exe","a")', 'emit("a.svg","x"*100000)'):
             self.assertFalse(sandbox.run_files(bad)[0], bad)
+        ok, out, files = sandbox.run_files('emit("NN_spacing.csv", "a,b")')
+        self.assertTrue(ok, out); self.assertEqual(list(files), ["nn-spacing.csv"])
+        self.assertEqual(sandbox.script_name("BCF-cabrera spacing"), "bcf_cabrera_spacing")
         self.assertFalse(sandbox.run_files("for i in range(7): emit('f%d.txt' % i, 'x')")[0])
         self.assertFalse(sandbox.run_files("emit.__closure__")[0])
     def test_bigger_limits(self):
