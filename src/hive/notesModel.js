@@ -86,11 +86,17 @@ export function parseNoteSmart(text) {
   else if (s.length <= 60) title = s;
   else body = s;
   if (checklist && body) body = body.split(/\s*(?:,|;|\n)\s*/).filter(Boolean).map((x) => `- [ ] ${x}`).join('\n');
+  return { title, body, labels, pinned, shared, found: noteFound({ title, body, labels, pinned, shared }) };
+}
+
+/** What a note being added has, as short phrases for the preview. */
+export function noteFound(n) {
   const found = [];
-  if (checklist && body) found.push(`Checklist of ${body.split('\n').length}`);
-  if (title && body && !checklist) found.push('Title and body');
-  for (const l of labels) found.push(`#${l}`);
-  if (pinned) found.push('Pinned');
-  if (shared) found.push('Household can see');
-  return { title, body, labels, pinned, shared, found };
+  const boxes = bodyLines(n.body).filter((l) => l.box).length;
+  if (boxes) found.push(`Checklist of ${boxes}`);
+  else if (n.title && n.body) found.push('Title and body');
+  for (const l of n.labels || []) found.push(`#${l}`);
+  if (n.pinned) found.push('Pinned');
+  if (n.shared) found.push('Household can see');
+  return found;
 }

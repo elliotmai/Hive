@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dueLabel, groupTasks, parseTaskLine, parseTaskSmart } from './tasksModel.js';
+import { dueLabel, groupTasks, parseTaskBatch, parseTaskLine, parseTaskSmart } from './tasksModel.js';
 
 const NOW = new Date(2026, 11, 4, 10, 0); // Friday Dec 4
 
@@ -33,4 +33,14 @@ test('smart add understands relative days and keeps a time in the name', () => {
   assert.equal(parseTaskSmart('call Dad tomorrow at 3pm', NOW).title, 'call Dad at 3 PM');
   assert.deepEqual(parseTaskSmart('call the vet', NOW), { title: 'call the vet', due: null, found: [] });
   assert.equal(parseTaskSmart('in two weeks renew tags', NOW).due, '2026-12-18');
+});
+
+test('smart add makes one task per item under each day label', () => {
+  const r = parseTaskBatch('today: Walmart, gas, CVS, fix chicken water, mount coop heater\nMonday: Mow, clean house', NOW);
+  assert.deepEqual(r.map((t) => [t.title, t.due]), [['Walmart', '2026-12-04'], ['gas', '2026-12-04'], ['CVS', '2026-12-04'], ['fix chicken water', '2026-12-04'], ['mount coop heater', '2026-12-04'], ['Mow', '2026-12-07'], ['clean house', '2026-12-07']]);
+  assert.deepEqual(parseTaskBatch('today: a, b; tomorrow: c', NOW).map((t) => t.due), ['2026-12-04', '2026-12-04', '2026-12-05']);
+  assert.deepEqual(parseTaskBatch('Monday: mow, call Dad tomorrow', NOW).map((t) => t.due), ['2026-12-07', '2026-12-05']);
+  assert.deepEqual(parseTaskBatch('buy hay tomorrow', NOW).map((t) => [t.title, t.due]), [['buy hay', '2026-12-05']]);
+  assert.deepEqual(parseTaskBatch('re: the vet', NOW).map((t) => t.title), ['re: the vet']);
+  assert.equal(parseTaskBatch('  \n ', NOW).length, 0);
 });

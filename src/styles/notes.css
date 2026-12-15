@@ -25,7 +25,11 @@
 .nts .nts-quick input::placeholder { color: var(--muted); }
 .nts .nts-quick button { min-height: 38px; padding: 0 var(--s4); border: 0; border-radius: 19px; background: var(--nts); color: var(--bg); font-weight: 700; }
 .nts .nts-quick button:disabled { opacity: .35; cursor: default; }
-.nts .nts-preview { flex: 1 0 100%; margin: 0; padding: 0 var(--s1) var(--s2); font-size: var(--t-xs); color: var(--nts); font-weight: 600; }
+.nts .nts-preview { flex: 1 0 100%; list-style: none; margin: 0; padding: 0 var(--s1) var(--s2); font-size: var(--t-xs); max-height: 11rem; overflow: auto; }
+.nts .nts-preview li { display: flex; justify-content: space-between; gap: var(--s3); padding: 2px 0; }
+.nts .nts-preview li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.nts .nts-preview li b { color: var(--nts); font-weight: 600; text-align: right; }
+.nts .nts-preview li.nts-hint { color: var(--muted); justify-content: flex-start; }
 .nts .nts-bar { display: flex; gap: var(--s2); align-items: center; }
 .nts .nts-search { flex: 1; display: flex; align-items: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s3); border-radius: 24px; background: var(--nts-soft); border: 1.5px solid color-mix(in srgb, var(--nts) 30%, var(--line)); }
 .nts .nts-search:focus-within { border-color: var(--nts); }

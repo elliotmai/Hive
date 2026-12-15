@@ -38,6 +38,35 @@ export function parseTaskSmart(text, now = new Date()) {
   return { title, due: iso(due), found };
 }
 
+/**
+ * Smart add for several tasks at once. Lines (or ";") that start with a day
+ * and a colon give every comma-separated item after it that day:
+ *   today: Walmart, gas, CVS, fix chicken water
+ *   Friday: Mow, clean house
+ * An item with its own day ("mow tomorrow") keeps it. A line with no day
+ * label is one ordinary smart-add task. Returns [{ title, due, found }].
+ */
+export function parseTaskBatch(text, now = new Date()) {
+  const out = [];
+  for (const raw of String(text || '').split(/\n|;/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = /^([^:,]{2,30}):\s*(.*)$/.exec(line);
+    const head = m ? parseTaskSmart(`${m[1]} x`, now) : null; // a label that is only a day
+    if (head && head.due && head.title === 'x') {
+      for (const item of m[2].split(',')) {
+        const t = parseTaskSmart(item, now);
+        if (!t.title) continue;
+        out.push(t.due ? t : { title: t.title, due: head.due, found: head.found });
+      }
+    } else {
+      const t = parseTaskSmart(line, now);
+      if (t.title) out.push(t);
+    }
+  }
+  return out;
+}
+
 /** "buy hay tomorrow" → { title: 'buy hay', due: '2026-12-05' }. No day word, no due date. */
 export function parseTaskLine(text, now = new Date()) {
   const { title, due } = parseTaskSmart(text, now);
@@ -73,3 +102,6 @@ export function groupTasks(tasks, today) {
 }
 
 export const todayKey = (now = new Date()) => iso(startOf(now));
+
+/** "Tue, Dec 15" for a due day (YYYY-MM-DD), for the add preview. */
+export const dueText = (due) => (due ? parseDate(due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'No date');
