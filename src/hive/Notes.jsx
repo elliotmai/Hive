@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, CaretLeft, ListChecks, MagnifyingGlass, Note, PushPin, Sparkle, Trash, UsersThree, X } from '@phosphor-icons/react';
 import '@/styles/notes.css';
 import { callApi } from '@/data/api';
-import { bodyLines, filterNotes, labelsIn, parseNoteSmart, progressOf, sortNotes, toggleChecklist, toggleLine } from './notesModel';
+import { useSmartAdd } from './useSmartAdd';
+import { bodyLines, filterNotes, labelsIn, noteFound, parseNoteSmart, progressOf, sortNotes, toggleChecklist, toggleLine } from './notesModel';
 
 /**
  * Notes: your own notes and checklists, kept in Hive. Pin the ones you want
@@ -32,15 +33,24 @@ export function Notes({ onHome, signedIn }) {
   const [quick, setQuick] = useState('');
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
-  const parsed = useMemo(() => (quick.trim() ? parseNoteSmart(quick) : null), [quick]);
+  const rules = useMemo(() => (quick.trim() ? [parseNoteSmart(quick)].filter((x) => x.title || x.body) : []), [quick]);
+  const smart = useSmartAdd('notes', quick, rules);
+  const parsed = quick.trim() ? smart.items : null;
+  const [busyAdd, setBusyAdd] = useState(false);
   const addQuick = async (e) => {
     e.preventDefault();
-    if (!parsed || (!parsed.title && !parsed.body)) return;
-    const r = await callApi('/api/notes', { method: 'POST', body: { title: parsed.title, body: parsed.body, labels: parsed.labels.join(', '), pinned: parsed.pinned, shared: parsed.shared } });
-    if (!live.current) return;
-    if (!r.ok) { setNote(r.data?.error || 'Couldn’t add that. Try again.'); return; }
+    if (!quick.trim() || busyAdd) return;
+    setBusyAdd(true);
+    if (smart.pending) { await smart.refresh(); if (live.current) setBusyAdd(false); return; } // show Claude's reading first
+    const list = await smart.settle();
+    setBusyAdd(false);
+    if (!live.current || !list.length) return;
+    const typed = quick;
     setQuick('');
-    setNote(`Added “${parsed.title || parsed.body.split('\n')[0]}”.`);
+    const rs = await Promise.all(list.map((n) => callApi('/api/notes', { method: 'POST', body: { title: n.title, body: n.body, labels: (n.labels || []).join(', '), pinned: Boolean(n.pinned), shared: Boolean(n.shared) } })));
+    if (!live.current) return;
+    if (rs.some((r) => !r.ok)) { setQuick(typed); setNote(rs.find((r) => !r.ok).data?.error || 'Couldn’t add that. Try again.'); load(); return; }
+    setNote(list.length > 1 ? `Added ${list.length} notes.` : `Added “${list[0].title || list[0].body.split('\n')[0]}”.`);
     load();
   };
 
@@ -83,9 +93,14 @@ export function Notes({ onHome, signedIn }) {
                 <form className="nts-quick" onSubmit={addQuick}>
                   <Sparkle weight="fill" aria-hidden="true" />
                   <input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="Add: gate code: 4417 #farm" aria-label="Add a note by typing it" maxLength={500} />
-                  <button type="submit" disabled={!parsed || (!parsed.title && !parsed.body)}>Add</button>
-                  {parsed && <p className="nts-preview" aria-live="polite">{parsed.found.length ? parsed.found.join(' · ') : 'A plain note'}{parsed.title && <> · “{parsed.title}”</>}</p>}
-                </form>
+                  <button type="submit" disabled={!parsed?.length || busyAdd}>{busyAdd ? 'Reading…' : 'Add'}</button>
+                  {parsed?.length > 0 && (
+                    <ul className="nts-preview" aria-live="polite" aria-label="Notes to add">
+                      {parsed.map((n, i) => <li key={i}><span>{n.title || n.body.split('\n')[0]}</span><b>{noteFound(n).join(' · ') || 'Plain note'}</b></li>)}
+                      {(smart.pending || smart.claude) && <li className="nts-hint">{smart.pending ? 'Claude is reading this…' : 'Read by Claude. Check it, then Add.'}</li>}
+                    </ul>
+                  )}
+                  </form>
               )}
               <div className="nts-bar">
                 <label className="nts-search"><MagnifyingGlass weight="bold" aria-hidden="true" />

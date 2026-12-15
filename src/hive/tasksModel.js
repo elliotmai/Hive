@@ -102,3 +102,6 @@ export function groupTasks(tasks, today) {
 }
 
 export const todayKey = (now = new Date()) => iso(startOf(now));
+
+/** "Tue, Dec 15" for a due day (YYYY-MM-DD), for the add preview. */
+export const dueText = (due) => (due ? parseDate(due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'No date');

@@ -95,3 +95,4 @@
 .tsk .tsk-err { margin: 0; color: var(--late); font-size: var(--t-sm); }
 .tsk .tsk-sheet footer { display: flex; justify-content: flex-end; gap: var(--s2); }
 .tsk .tsk-sheet footer .tsk-btn:first-child:not(.is-primary) { margin-right: auto; }
+.tsk .tsk-hint { flex: 1 0 100%; margin: 0; padding: 0 var(--s1) var(--s2); font-size: var(--t-xs); color: var(--muted); }
