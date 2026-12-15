@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, CaretLeft, ListChecks, MagnifyingGlass, Note, PushPin, Trash, UsersThree, X } from '@phosphor-icons/react';
+import { Archive, CaretLeft, ListChecks, MagnifyingGlass, Note, PushPin, Sparkle, Trash, UsersThree, X } from '@phosphor-icons/react';
 import '@/styles/notes.css';
 import { callApi } from '@/data/api';
-import { bodyLines, filterNotes, labelsIn, progressOf, sortNotes, toggleChecklist, toggleLine } from './notesModel';
+import { bodyLines, filterNotes, labelsIn, parseNoteSmart, progressOf, sortNotes, toggleChecklist, toggleLine } from './notesModel';
 
 /**
  * Notes: your own notes and checklists, kept in Hive. Pin the ones you want
@@ -29,8 +29,20 @@ export function Notes({ onHome, signedIn }) {
   const [archived, setArchived] = useState(false);
   const [edit, setEdit] = useState(null); // a note, or {} for a new one
   const [note, setNote] = useState(null);
+  const [quick, setQuick] = useState('');
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
+  const parsed = useMemo(() => (quick.trim() ? parseNoteSmart(quick) : null), [quick]);
+  const addQuick = async (e) => {
+    e.preventDefault();
+    if (!parsed || (!parsed.title && !parsed.body)) return;
+    const r = await callApi('/api/notes', { method: 'POST', body: { title: parsed.title, body: parsed.body, labels: parsed.labels.join(', '), pinned: parsed.pinned, shared: parsed.shared } });
+    if (!live.current) return;
+    if (!r.ok) { setNote(r.data?.error || 'Couldn’t add that. Try again.'); return; }
+    setQuick('');
+    setNote(`Added “${parsed.title || parsed.body.split('\n')[0]}”.`);
+    load();
+  };
 
   const load = useCallback(async () => {
     const r = await callApi(`/api/notes${household ? '?household=1' : ''}`);
@@ -67,6 +79,14 @@ export function Notes({ onHome, signedIn }) {
           {!signedIn && <div className="nts-empty"><h2>Sign in to Hive to see your notes</h2><p>Notes follow you, so Hive needs to know it’s you.</p></div>}
           {signedIn && (
             <>
+              {!archived && (
+                <form className="nts-quick" onSubmit={addQuick}>
+                  <Sparkle weight="fill" aria-hidden="true" />
+                  <input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="Add: gate code: 4417 #farm" aria-label="Add a note by typing it" maxLength={500} />
+                  <button type="submit" disabled={!parsed || (!parsed.title && !parsed.body)}>Add</button>
+                  {parsed && <p className="nts-preview" aria-live="polite">{parsed.found.length ? parsed.found.join(' · ') : 'A plain note'}{parsed.title && <> · “{parsed.title}”</>}</p>}
+                </form>
+              )}
               <div className="nts-bar">
                 <label className="nts-search"><MagnifyingGlass weight="bold" aria-hidden="true" />
                   <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search notes" aria-label="Search notes" />

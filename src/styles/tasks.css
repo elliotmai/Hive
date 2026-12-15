@@ -30,6 +30,11 @@
 .tsk .tsk-add input::placeholder { color: var(--muted); }
 .tsk .tsk-add select { max-width: 9.5rem; min-height: 36px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 0 var(--s2); font-size: var(--t-xs); font-weight: 600; text-overflow: ellipsis; }
 .tsk .tsk-add button { min-height: 38px; padding: 0 var(--s4); border: 0; border-radius: 19px; background: var(--tsk); color: var(--bg); font-weight: 700; }
+.tsk .tsk-add { flex-wrap: wrap; row-gap: 0; }
+.tsk .tsk-add input { flex: 1 1 8rem; }
+.tsk .tsk-preview { flex: 1 0 100%; margin: 0; padding: 0 var(--s1) var(--s2); font-size: var(--t-xs); color: var(--muted); }
+.tsk .tsk-preview b { color: var(--tsk); }
+.tsk .tsk-add button { white-space: nowrap; }
 .tsk .tsk-add button:disabled { opacity: .35; cursor: default; }
 @media (max-width: 520px) { .tsk .tsk-add { flex-wrap: wrap; padding: var(--s2) var(--s3); border-radius: 20px; } .tsk .tsk-add input { flex: 1 1 60%; } .tsk .tsk-add select { flex: 1; max-width: none; } }
 

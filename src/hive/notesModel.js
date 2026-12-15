@@ -56,3 +56,41 @@ export function labelsIn(notes) {
   for (const x of notes) for (const l of x.labels || []) n.set(l, (n.get(l) || 0) + 1);
   return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([l]) => l);
 }
+
+/**
+ * Smart add: turn a typed line into a note.
+ *   gate code: 4417 #farm            title "gate code", body "4417", label farm
+ *   list groceries: milk, eggs       a checklist with a box per item
+ *   call the vet Monday !pin @household   !pin pins it, @household shares it
+ * Without a colon a short line is the title and a long one is the body.
+ * Returns { title, body, labels: [], pinned, shared, found } where `found`
+ * lists what was recognized, for the preview.
+ */
+export function parseNoteSmart(text) {
+  let s = ` ${String(text || '').trim()} `;
+  const labels = [];
+  let pinned = false;
+  let shared = false;
+  s = s.replace(/\s#([\w-]{1,30})(?=\s)/g, (_, l) => { if (!labels.includes(l.toLowerCase())) labels.push(l.toLowerCase()); return ' '; });
+  s = s.replace(/\s!pin(?=\s)/i, () => { pinned = true; return ' '; });
+  s = s.replace(/\s@(?:household|shared|share)(?=\s)/i, () => { shared = true; return ' '; });
+  s = s.replace(/[ \t]+/g, ' ').trim();
+  let title = '';
+  let body = '';
+  let checklist = false;
+  const m = /^(list|checklist)\s+/i.exec(s);
+  if (m) { checklist = true; s = s.slice(m[0].length); }
+  const c = /^([^:\n]{1,80}?):\s+(.+)$/s.exec(s);
+  if (c) { title = c[1].trim(); body = c[2].trim(); }
+  else if (checklist) { title = ''; body = s; }
+  else if (s.length <= 60) title = s;
+  else body = s;
+  if (checklist && body) body = body.split(/\s*(?:,|;|\n)\s*/).filter(Boolean).map((x) => `- [ ] ${x}`).join('\n');
+  const found = [];
+  if (checklist && body) found.push(`Checklist of ${body.split('\n').length}`);
+  if (title && body && !checklist) found.push('Title and body');
+  for (const l of labels) found.push(`#${l}`);
+  if (pinned) found.push('Pinned');
+  if (shared) found.push('Household can see');
+  return { title, body, labels, pinned, shared, found };
+}
