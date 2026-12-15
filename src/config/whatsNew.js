@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.15',
     date: 'December 2026',
     items: [
+      'Settings: on a tablet, opening the on-screen keyboard no longer closes the screen code form (the layout was switching when the keyboard shrank the window).',
       'Tasks: add several at once. Type "today: Walmart, gas, CVS" then a new line "Friday: mow, clean house" and Claude reads it and makes one task per item, each due on its line’s day. A list under the box shows every task and its day before you press Add.',
       'Notes: Claude reads what you type, so "gate code 4417, groceries milk eggs" can become two notes, one a checklist. You see them before you press Add. If Claude is busy, Hive uses its simple rules instead.',
       'Tasks: type a task the way you would say it ("pay vet in 3 days", "order feed next week", "clean tack this weekend") and a line under the box shows the due date Hive understood before you press Add.',

@@ -98,7 +98,11 @@ function useWide() {
   const [wide, setWide] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches);
   useEffect(() => {
     const m = matchMedia(q);
-    const on = () => setWide(m.matches);
+    // A tablet's on-screen keyboard shrinks the window's height. While a field has
+    // focus that is the keyboard, not a new layout: switching between the two-pane
+    // and the single-pane Settings remounts the page and closes the form being typed in.
+    const typingNow = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+    const on = () => { if (!typingNow()) setWide(m.matches); };
     m.addEventListener?.('change', on);
     return () => m.removeEventListener?.('change', on);
   }, []);
