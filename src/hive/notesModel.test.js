@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bodyLines, filterNotes, labelsIn, progressOf, sortNotes, toggleChecklist, toggleLine } from './notesModel.js';
+import { bodyLines, filterNotes, labelsIn, parseNoteSmart, progressOf, sortNotes, toggleChecklist, toggleLine } from './notesModel.js';
 
 const BODY = 'Shopping\n- [ ] milk\n- [x] eggs\n- [ ] hay';
 
@@ -37,4 +37,14 @@ test('search needs every word, and the label and archive filters apply', () => {
 test('pinned notes come first, then the newest', () => {
   const out = sortNotes([{ id: 'a', pinned: false, updated_at: '2026-12-03' }, { id: 'b', pinned: true, updated_at: '2026-12-01' }, { id: 'c', pinned: false, updated_at: '2026-12-04' }]);
   assert.deepEqual(out.map((n) => n.id), ['b', 'c', 'a']);
+});
+
+test('smart add makes a note from one typed line', () => {
+  assert.deepEqual(parseNoteSmart('gate code: 4417 #Farm'), { title: 'gate code', body: '4417', labels: ['farm'], pinned: false, shared: false, found: ['Title and body', '#farm'] });
+  const l = parseNoteSmart('list groceries: milk, eggs, bread !pin @household');
+  assert.equal(l.title, 'groceries');
+  assert.equal(l.body, '- [ ] milk\n- [ ] eggs\n- [ ] bread');
+  assert.ok(l.pinned && l.shared);
+  assert.deepEqual([parseNoteSmart('packing ideas').title, parseNoteSmart('packing ideas').body], ['packing ideas', '']);
+  assert.equal(parseNoteSmart('   ').title, '');
 });

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise, CaretLeft, CheckCircle, Circle, Plus, Trash, UsersThree, Warning, X } from '@phosphor-icons/react';
+import { ArrowClockwise, CaretLeft, CheckCircle, Circle, Sparkle, Trash, UsersThree, Warning, X } from '@phosphor-icons/react';
 import '@/styles/tasks.css';
 import { callApi } from '@/data/api';
 import { linkGoogle, loginToOffer } from './googleLink';
 import { colorOf } from './calendarModel';
-import { dueLabel, groupTasks, parseTaskLine, todayKey } from './tasksModel';
+import { dueLabel, dueText, groupTasks, parseTaskBatch, todayKey } from './tasksModel';
+import { useSmartAdd } from './useSmartAdd';
 
 /**
  * Tasks: Hive's own list. A task can live on one of the Google accounts you
@@ -54,6 +55,9 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   }, [signedIn]);
 
   const today = todayKey();
+  const rules = useMemo(() => (text.trim() ? parseTaskBatch(text, new Date()) : []), [text]);
+  const smart = useSmartAdd('tasks', text, rules);
+  const parsed = text.trim() ? smart.items : null;
   const tasks = state.tasks || [];
   const groups = useMemo(() => groupTasks(tasks, today), [tasks, today]);
   const accounts = (state.accounts || []).filter((a) => a.status === 'ok');
@@ -65,14 +69,31 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   const pick = (v) => { setWhere(v); store.set(WHERE_KEY, v); };
   const patchLocal = (id, patch) => setState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
 
+  const [busyAdd, setBusyAdd] = useState(false);
+  const fieldRef = useRef(null);
+  // Enter adds on a computer; on a phone it starts a new line (the Add button adds). Shift+Enter is a new line everywhere.
+  const onKey = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !window.matchMedia('(pointer: coarse)').matches) { e.preventDefault(); e.currentTarget.form.requestSubmit(); }
+  };
+  useEffect(() => { const el = fieldRef.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; } }, [text, parsed?.length]); // the Add button widens with the count, which rewraps the text
+
   const add = async (e) => {
     e.preventDefault();
-    const { title, due } = parseTaskLine(text, new Date());
-    if (!title) return;
+    if (!text.trim() || busyAdd) return;
+    setBusyAdd(true);
+    if (smart.pending) { await smart.refresh(); if (live.current) setBusyAdd(false); return; } // show Claude's reading first
+    const list = await smart.settle();
+    setBusyAdd(false);
+    if (!live.current || !list.length) return;
+    const typed = text;
     setText('');
-    const r = await callApi('/api/tasks', { method: 'POST', body: { title, due, accountId: whereId || undefined } });
+    const rs = await Promise.all(list.map((t) => callApi('/api/tasks', { method: 'POST', body: { title: t.title, due: t.due, accountId: whereId || undefined } })));
     if (!live.current) return;
-    if (!r.ok) { setText(text); setNote({ text: r.data?.error || 'Couldn’t add that. Try again.', bad: true }); return; }
+    const failed = list.filter((_, i) => !rs[i].ok);
+    if (failed.length) {
+      setText(failed.length === list.length ? typed : failed.map((t) => t.title).join(', '));
+      setNote({ text: `Couldn’t add ${failed.length === list.length ? 'that' : `${failed.length} of ${list.length}`}. Try again.`, bad: true });
+    } else if (list.length > 1) setNote({ text: `Added ${list.length} tasks.` });
     load(false);
   };
   const tick = async (t) => {
@@ -104,13 +125,19 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
           {!signedIn && <div className="tsk-empty"><h2>Sign in to Hive to see your tasks</h2><p>Tasks follow you, so Hive needs to know it’s you.</p></div>}
           {signedIn && (
             <form className="tsk-add" onSubmit={add}>
-              <Plus weight="bold" aria-hidden="true" />
-              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a task: buy hay tomorrow" aria-label="Add a task" maxLength={300} />
+              <Sparkle weight="fill" aria-hidden="true" />
+              <textarea ref={fieldRef} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} placeholder="Add: buy hay tomorrow, or &#10;today: Walmart, gas, CVS&#10;Friday: mow, clean house" aria-label="Add tasks" maxLength={2000} />
               <select value={whereId || 'hive'} onChange={(e) => pick(e.target.value)} aria-label="Where it lives">
                 <option value="hive">Hive only</option>
                 {accounts.map((a) => <option key={a.id} value={a.id}>{a.email}</option>)}
               </select>
-              <button type="submit" disabled={!text.trim()}>Add</button>
+              <button type="submit" disabled={!parsed?.length || busyAdd}>{busyAdd ? 'Reading…' : parsed?.length > 1 ? `Add ${parsed.length}` : 'Add'}</button>
+              {parsed && (parsed.length > 0
+                ? <ul className="tsk-preview" aria-live="polite" aria-label="Tasks to add">
+                  {parsed.map((t, i) => <li key={i}><span>{t.title}</span><b>{dueText(t.due)}</b></li>)}
+                </ul>
+                : <p className="tsk-preview">Add a name</p>)}
+            {parsed?.length > 0 && <p className="tsk-hint" aria-live="polite">{smart.pending ? 'Claude is reading this…' : smart.claude ? 'Read by Claude. Check the days, then Add.' : ''}</p>}
             </form>
           )}
           {offer && (
