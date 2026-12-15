@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise, CaretLeft, CheckCircle, Circle, Plus, Trash, UsersThree, Warning, X } from '@phosphor-icons/react';
+import { ArrowClockwise, CaretLeft, CheckCircle, Circle, Sparkle, Trash, UsersThree, Warning, X } from '@phosphor-icons/react';
 import '@/styles/tasks.css';
 import { callApi } from '@/data/api';
 import { linkGoogle, loginToOffer } from './googleLink';
 import { colorOf } from './calendarModel';
-import { dueLabel, groupTasks, parseTaskLine, todayKey } from './tasksModel';
+import { dueLabel, groupTasks, parseTaskSmart, todayKey } from './tasksModel';
 
 /**
  * Tasks: Hive's own list. A task can live on one of the Google accounts you
@@ -54,6 +54,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   }, [signedIn]);
 
   const today = todayKey();
+  const parsed = useMemo(() => (text.trim() ? parseTaskSmart(text, new Date()) : null), [text]);
   const tasks = state.tasks || [];
   const groups = useMemo(() => groupTasks(tasks, today), [tasks, today]);
   const accounts = (state.accounts || []).filter((a) => a.status === 'ok');
@@ -67,7 +68,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
 
   const add = async (e) => {
     e.preventDefault();
-    const { title, due } = parseTaskLine(text, new Date());
+    const { title, due } = parseTaskSmart(text, new Date());
     if (!title) return;
     setText('');
     const r = await callApi('/api/tasks', { method: 'POST', body: { title, due, accountId: whereId || undefined } });
@@ -104,13 +105,14 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
           {!signedIn && <div className="tsk-empty"><h2>Sign in to Hive to see your tasks</h2><p>Tasks follow you, so Hive needs to know it’s you.</p></div>}
           {signedIn && (
             <form className="tsk-add" onSubmit={add}>
-              <Plus weight="bold" aria-hidden="true" />
-              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a task: buy hay tomorrow" aria-label="Add a task" maxLength={300} />
+              <Sparkle weight="fill" aria-hidden="true" />
+              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add: buy hay tomorrow, pay vet in 3 days" aria-label="Add a task" maxLength={300} />
               <select value={whereId || 'hive'} onChange={(e) => pick(e.target.value)} aria-label="Where it lives">
                 <option value="hive">Hive only</option>
                 {accounts.map((a) => <option key={a.id} value={a.id}>{a.email}</option>)}
               </select>
               <button type="submit" disabled={!text.trim()}>Add</button>
+              {parsed && <p className="tsk-preview" aria-live="polite">{parsed.found.length ? <>Due <b>{parsed.found.join(' · ')}</b>{parsed.title && <> · “{parsed.title}”</>}</> : 'No date, goes in No date'}</p>}
             </form>
           )}
           {offer && (

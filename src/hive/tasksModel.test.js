@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dueLabel, groupTasks, parseTaskLine } from './tasksModel.js';
+import { dueLabel, groupTasks, parseTaskLine, parseTaskSmart } from './tasksModel.js';
 
 const NOW = new Date(2026, 11, 4, 10, 0); // Friday Dec 4
 
@@ -24,4 +24,13 @@ test('tasks group by when they are due, finished last', () => {
   const groups = groupTasks([t('a', '2026-12-01'), t('b', '2026-12-04'), t('c', '2026-12-08'), t('d', '2026-12-30'), t('e', null), t('f', '2026-12-04', true)], '2026-12-04');
   assert.deepEqual(groups.map((g) => g.key), ['late', 'today', 'soon', 'later', 'none', 'done']);
   assert.deepEqual(groups.find((g) => g.key === 'done').tasks.map((x) => x.id), ['f']);
+});
+
+test('smart add understands relative days and keeps a time in the name', () => {
+  assert.deepEqual(parseTaskSmart('pay vet in 3 days', NOW), { title: 'pay vet', due: '2026-12-07', found: [new Date(2026, 11, 7).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })] });
+  assert.equal(parseTaskSmart('order feed next week', NOW).due, '2026-12-07');
+  assert.equal(parseTaskSmart('clean tack this weekend', NOW).due, '2026-12-05');
+  assert.equal(parseTaskSmart('call Dad tomorrow at 3pm', NOW).title, 'call Dad at 3 PM');
+  assert.deepEqual(parseTaskSmart('call the vet', NOW), { title: 'call the vet', due: null, found: [] });
+  assert.equal(parseTaskSmart('in two weeks renew tags', NOW).due, '2026-12-18');
 });
