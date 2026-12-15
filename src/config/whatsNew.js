@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.15',
     date: 'December 2026',
     items: [
+      'Tasks: add several at once. Type "today: Walmart, gas, CVS" then a new line "Friday: mow, clean house" and Hive makes one task per item, each due on its line’s day. A list under the box shows every task before you press Add.',
       'Tasks: type a task the way you would say it ("pay vet in 3 days", "order feed next week", "clean tack this weekend") and a line under the box shows the due date Hive understood before you press Add.',
       'Notes: one typed line makes a note. "gate code: 4417 #farm" sets the title, text and label; "list groceries: milk, eggs" makes a checklist; add !pin to pin it or @household to share it.',
     ],
