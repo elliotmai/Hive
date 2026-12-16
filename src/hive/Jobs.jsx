@@ -127,6 +127,14 @@ export function Jobs({ onHome, signedIn }) {
     else if (decision === 'interested') setNote({ ok: true, text: `${l.title} at ${l.company} is in Applications. Hive is writing the packet.` });
     load();
   };
+  const company = async (action, name) => {
+    setBusy('company');
+    const r = await api('/companies', { method: 'POST', body: { action, name } });
+    setBusy(null);
+    if (!r.ok) flash(r, '', 'Couldn’t do that.');
+    else if (action === 'refresh') setNote({ ok: true, text: 'Looking for more companies. They show up in Profile in a minute or two.' });
+    load();
+  };
   const saveProfile = async (body) => {
     setBusy('profile');
     const r = await api('/profile', { method: 'PUT', body });
@@ -252,7 +260,7 @@ export function Jobs({ onHome, signedIn }) {
           {ready && tab === 'pipeline' && (
             <Pipeline applications={applications} events={events} resumes={state.resumes || []} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} onTailor={tailor} onDownload={download} />
           )}
-          {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} busy={busy === 'profile'} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
+          {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} busy={busy === 'profile'} onCompany={company} companyBusy={busy === 'company' || scanning} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
             <Settings profile={profile} last={state.last} mailAccounts={state.mailAccounts} sources={state.sources || []} vault={state.vault || []} busy={busy} scanning={scanning}
               onSave={saveProfile} onScan={scan} onAddLogin={addLogin} onDelLogin={delLogin} onImportLogins={importLogins} />
@@ -631,7 +639,7 @@ function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload 
 
 const LINES = (list) => (list || []).join('\n');
 
-function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDownload }) {
+function Profile({ profile, resumes, busy, onCompany, companyBusy, onSave, onUpload, onDelResume, onDownload }) {
   const [f, setF] = useState(() => ({
     titles: LINES(profile?.titles), fields: LINES(profile?.fields), locations: LINES(profile?.locations), remote: profile?.remote || 'any',
     companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid), words_avoid: LINES(profile?.words_avoid), weights: { titles: 'important', fields: 'important', locations: 'important', work_style: 'important', salary: 'important', companies: 'important', ...(profile?.weights || {}) },
@@ -670,6 +678,29 @@ function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDown
         <Weighted label="Lowest yearly salary" hint="Roles that show less than this score low" {...lvl('salary')}><input type="number" inputMode="numeric" min="0" step="1000" value={f.salary_min} onChange={set('salary_min')} placeholder="85000" /></Weighted>
         <Field label="Anything else" hint="What matters to you in a job"><textarea rows={3} value={f.about} onChange={set('about')} maxLength={2000} /></Field>
       </div>
+      {profile && (
+        <section className="job-found" aria-labelledby="job-found-h">
+          <h2 id="job-found-h">Companies Hive found for you</h2>
+          <p className="job-hint">Suggested from your favorites and what you’ve said yes and no to. Hive only lists ones with an open job board, and reads them every scan.</p>
+          {(profile.companies_found || []).filter((c) => c.status === 'new').length > 0 && (
+            <ul className="job-vault">
+              {(profile.companies_found || []).filter((c) => c.status === 'new').map((c) => (
+                <li key={c.name}>
+                  <div><b>{c.name}</b><small>{c.why} · {c.jobs} open role{c.jobs === 1 ? '' : 's'} that fit</small></div>
+                  <div className="job-detail-row">
+                    <button type="button" className="job-btn" onClick={() => onCompany('prefer', c.name)} disabled={companyBusy}>Prefer</button>
+                    <button type="button" className="job-btn is-quiet" onClick={() => onCompany('hide', c.name)} disabled={companyBusy} aria-label={`Hide ${c.name}`}>Hide</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" className="job-btn" onClick={() => onCompany('refresh')} disabled={companyBusy} aria-describedby="job-found-why">
+            <ArrowsClockwise weight="bold" aria-hidden="true" />Find more companies
+          </button>
+          <span id="job-found-why" className="job-sr">{companyBusy ? 'Hive is already looking.' : 'Asks Hive to suggest and check new companies now.'}</span>
+        </section>
+      )}
       <Field label="Your resume" hint="Paste the text. Hive writes applications only from what’s here, and never invents experience.">
         <textarea className="job-resume" rows={14} value={f.resume_text} onChange={set('resume_text')} maxLength={30000} />
       </Field>
