@@ -72,6 +72,18 @@ export function shape(n) {
     if (!Number.isInteger(n.priority) || n.priority < 1 || n.priority > 5) throw new NotifyError('priority must be 1 to 5');
     out.priority = n.priority;
   }
+  if (n.actions !== undefined) {
+    // Phone buttons that call Hive (Job Search's Interested / Skip). Only Hive's own server sends these:
+    // /api/notify strips them from an app's request.
+    if (!Array.isArray(n.actions) || n.actions.length > 3) throw new NotifyError('actions must be up to three buttons');
+    out.actions = n.actions.map((a) => {
+      let u;
+      try { u = new URL(String(a?.url)); } catch { throw new NotifyError('an action needs a link'); }
+      const label = clip(a.label, 30);
+      if (u.protocol !== 'https:' || !label || a.action !== 'http') throw new NotifyError('an action needs a label and an https link');
+      return { action: 'http', label, url: u.href, method: 'POST', clear: a.clear === true };
+    });
+  }
   return out;
 }
 

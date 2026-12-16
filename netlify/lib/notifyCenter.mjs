@@ -23,6 +23,7 @@ export const APPS = [
   ['reminders', 'Event reminders'],
   ['drafts', 'Drafts from your email'],
   ['finances', 'Finances'],
+  ['jobs', 'Job Search'],
   ['folks', 'Folks'],
   ['wander', 'Wander'],
   ['den', 'Our Den'],

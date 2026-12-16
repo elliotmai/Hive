@@ -180,7 +180,7 @@ export async function handle(req, {
     if (path === '/api/notify/message') return json(200, { sent: await onMessage(body.id, user.uid) });
     if (!app) hid = await household(user.uid);
     const to = await target(body.to, app ? { app } : { user, household: hid }, deps);
-    const { to: _drop, ...note } = body;
+    const { to: _drop, actions: _actions, ...note } = body; // phone buttons are Hive's own, never an app's
     // An app's key says which app it is: that's what a person's switch for it
     // turns off. A name Hive doesn't know falls back to the key's app.
     if (app) {
