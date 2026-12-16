@@ -376,6 +376,10 @@ function Matches({ listings, profile, onDecide, onScan, scanning, onTab }) {
   return (
     <>
       <div className="job-bar">
+        <button type="button" className="job-btn is-primary" onClick={onScan} disabled={scanning || !profile} aria-describedby="job-look-why">
+          <ArrowsClockwise weight="bold" aria-hidden="true" />{scanning ? 'Looking…' : 'Look again'}
+        </button>
+        <span id="job-look-why" className="job-sr">{scanning ? 'Hive is already looking.' : !profile ? 'Fill in Profile first.' : 'Reads your email, company boards and job sites now.'}</span>
         <div className="job-chips" role="group" aria-label="Show">
           {[['new', `New ${counts.new}`], ['interested', `Interested ${counts.interested}`], ['all', 'Everything']].map(([id, name]) => (
             <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(id)}>{name}</button>

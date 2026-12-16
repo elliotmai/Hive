@@ -257,3 +257,21 @@ test('USAJobs contact defaults to the signed-in person\'s email, an env value wi
   assert.equal(searchEnv({ person: { email: 'a@b.c' } }, { USAJOBS_CONTACT: 'x@y.z' }).USAJOBS_CONTACT, 'x@y.z');
   assert.equal(searchEnv({}, {}).USAJOBS_CONTACT, '');
 });
+
+test('learning: past yes and no choices reach the scorer, Hive-dropped ones do not', async () => {
+  const { learnedChoices } = await import('./jobs.mjs');
+  const rows = [
+    { title: 'Ranch manager', company: 'A', location: 'TX', status: 'interested' },
+    { title: 'Sales rep', company: 'B', location: null, status: 'skipped' },
+  ];
+  let sql = '';
+  const ctx = { as: async (fn) => fn((strings) => { sql = strings.join('?'); return rows; }) };
+  const l = await learnedChoices(ctx);
+  assert.deepEqual(l.interested, ['- Ranch manager at A (TX)']);
+  assert.deepEqual(l.skipped, ['- Sales rep at B']);
+  assert.ok(sql.includes("not like 'Blocked by%'") && sql.includes("not like 'Not remote%'"));
+  let prompt = '';
+  const claude = { beta: { messages: { create: async (a) => { prompt = JSON.stringify(a); return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'score_listings', input: { scores: [] } }] }; } } } };
+  await scoreListings({ titles: [], fields: [], locations: [], remote: 'any', companies_want: [], companies_avoid: [], weights: {}, resume_text: '', learned: l }, [{ id: 'a', title: 't', company: 'c' }], { claude });
+  assert.ok(prompt.includes('Ranch manager at A') && prompt.includes('Sales rep at B'));
+});
