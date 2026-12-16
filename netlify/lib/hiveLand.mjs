@@ -6,6 +6,7 @@
  * supabase/migrations/20261216170000_land.sql).
  */
 import { cleanCriteria } from '../../src/hive/landModel.js';
+import { safeFeedUrl } from './hiveLandFind.mjs';
 
 export class LandError extends Error {
   constructor(status, message, id = null) { super(message); this.status = status; this.id = id; }
@@ -42,8 +43,18 @@ export const KINDS = {
       name: required(text(80), 'Name this wish list.'),
       criteria: (v) => cleanCriteria(v),
       archived: Boolean,
+      watch: Boolean,
+      notify_min: (v) => number(0, 100, 'Match to ping at', { int: true })(v) ?? 60,
     },
     need: ['name'],
+  },
+  feed: {
+    table: 'feeds',
+    fields: {
+      url: required((v) => { const s = clip(v, 600).trim(); if (s && !safeFeedUrl(s)) throw new LandError(400, 'A feed link must be a public web address starting with https.'); return s; }, 'Paste the feed link.'),
+      label: text(80),
+    },
+    need: ['url'],
   },
   anchor: {
     table: 'anchors',
@@ -96,14 +107,24 @@ export function fieldsFor(kind, input, { partial = false } = {}) {
 }
 
 export async function load(ctx) {
-  const [searches, anchors, listings] = await ctx.as((tx) => Promise.all([
-    tx`select id, name, criteria, archived, created_at from land.searches order by created_at limit 100`,
+  const [searches, anchors, listings, feeds, scans] = await ctx.as((tx) => Promise.all([
+    tx`select id, name, criteria, archived, watch, notify_min, created_at from land.searches order by created_at limit 100`,
     tx`select id, label, kind, address, lat, lng, job_ref from land.anchors order by created_at limit 100`,
     tx`select id, title, url, photo_url, address, county, state, lat, lng, price, acres, field_acres, beds, baths, sqft, year_built, barns, condition,
          neighbors, has_water, fenced, hoa, flood, restricted, restrictions, notes, status, source, drive, guessed, enriched_at, created_at
        from land.listings order by created_at desc limit 1000`,
+    tx`select id, url, label, last_ok, last_error from land.feeds order by created_at limit 20`,
+    tx`select status, started_at, finished_at, result, error from land.scans order by started_at desc limit 1`,
   ]));
-  return { searches, anchors, listings, jobs: await jobPlaces(ctx) };
+  return { searches, anchors, listings, feeds, scan: scans[0] || null, gmail: await gmailCount(ctx), jobs: await jobPlaces(ctx) };
+}
+
+/** How many Gmail accounts are linked in Finances (Land reads listing alerts from them). 0 if none or unknown. */
+export async function gmailCount(ctx) {
+  try {
+    const [r] = await ctx.as((tx) => tx`select count(*)::int as n from money.accounts where provider = 'gmail' and status = 'ok'`);
+    return r?.n || 0;
+  } catch { return 0; }
 }
 
 /**
