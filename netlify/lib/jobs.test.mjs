@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  actToken, boardJobs, cleanProfile, dedupeKey, mailText, norm, plausible, readActToken, readMail, sameCompany, scoreListings, seal, sweepStale, unseal,
+  actToken, addResume, importLogins, boardJobs, cleanProfile, dedupeKey, mailText, norm, plausible, readActToken, readMail, sameCompany, scoreListings, seal, sweepStale, unseal,
 } from './jobs.mjs';
 import { handle } from '../functions/jobs.mjs';
 import { zipSync, strToU8 } from 'fflate';
@@ -161,4 +161,21 @@ test('logins are read from the Password column of any sheet, once per company an
   });
   assert.deepEqual(readLogins(Buffer.from(zip)), [{ company: 'Acme', password: 'pw-one!' }, { company: 'Acme', password: 'pw-two' }]);
   assert.throws(() => readLogins(Buffer.from('not a zip')), /Excel/);
+});
+
+test('importing logins and uploading a LaTeX project run end to end against a fake database', async () => {
+  const sheet = (rows) => `<worksheet><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => `<c r="${'ABC'[j]}${i + 1}" t="inlineStr"><is><t>${v}</t></is></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const xlsx = Buffer.from(zipSync({ 'xl/worksheets/sheet1.xml': strToU8(sheet([['Company Name', 'Position', 'Password'], ['Acme', 'Dev', 'pw-one!'], ['Beta', 'QA', 'pw-two']])) })).toString('base64');
+  const calls = [];
+  const tx = (strings, ...vals) => { calls.push({ q: strings.join('?'), vals }); return Promise.resolve([{ id: 'f1', status: 'ready' }]); };
+  const ctx = { as: (fn) => fn(tx) };
+  const r = await importLogins(ctx, { data: xlsx });
+  assert.deepEqual(r, { stored: 2, companies: 2 });
+  const inserts = calls.filter((c) => c.q.includes('insert into jobs.vault'));
+  assert.equal(inserts.length, 2);
+  assert.ok(inserts.every((c) => !c.vals.includes('pw-one!') && !c.vals.includes('pw-two')), 'passwords are stored sealed, never as typed');
+  const main = '\\documentclass{article}\n\\begin{document}\n' + 'Some resume text that is long enough to count as real content for the pool. '.repeat(3) + '\n\\end{document}\n';
+  const zip = Buffer.from(zipSync({ 'main.tex': strToU8(main) })).toString('base64');
+  const added = await addResume(ctx, { filename: 'Resume.zip', data: zip });
+  assert.equal(added.status, 'ready');
 });

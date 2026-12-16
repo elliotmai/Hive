@@ -37,6 +37,8 @@ import {
   FinanceError, gmailGet, header, hiveUrl, listIds, messageText, pool, accessToken, denFor, senderOf, htmlText, decodePart, seal, unseal,
 } from './finances.mjs';
 import { env } from './shared.mjs';
+import { readLogins } from './jobsSheet.mjs';
+import { TEX, TEX_PROJECT, TEX_SYSTEM, applyTexEdits, plain as texPlain, readTexFiles, texPool, texParas, variants } from './jobsTex.mjs';
 import {
   BASE_SYSTEM, BASE_TOOL, DOCX, MAX_BYTES, RESUME_TOOL, TAILOR_SYSTEM, applyEdits, docxText, fetchPosting, fileName, protectedPara, readDocx, resumeModel, transcribePdf,
 } from './jobsResume.mjs';
@@ -877,7 +879,7 @@ export async function tailorFor(ctx, appId, { claude, f = fetch } = {}) {
     if (!job) job = (app.summary || '').trim();
     const role = `${app.title} at ${app.company}${app.location ? `, ${app.location}` : ''}\n${job || '(no job description available)'}`;
 
-    const preview = (d) => (d.kind === 'docx' ? docxText(d.doc) : plain(d.flat)).slice(0, 4000);
+    const preview = (d) => (d.kind === 'docx' ? docxText(d.doc) : texPlain(d.flat)).slice(0, 4000);
     let pick = docs[0];
     if (docs.length > 1) {
       const chosen = await callTool(claude, {
@@ -900,7 +902,7 @@ export async function tailorFor(ctx, appId, { claude, f = fetch } = {}) {
     if (tex) {
       const r = applyTexEdits(pick.flat, { ops, inserts }, profile.resume_text);
       built = { buffer: Buffer.from(r.tex, 'utf8'), applied: r.applied, kept: r.kept };
-      outText = plain(r.tex); mime = TEX; ext = 'tex'; risks = [];
+      outText = texPlain(r.tex); mime = TEX; ext = 'tex'; risks = [];
     } else {
       built = applyEdits(pick.doc, { ops, inserts }, profile.resume_text);
       outText = docxText(readDocx(built.buffer)); mime = DOCX; ext = 'docx'; risks = pick.doc.risks;
