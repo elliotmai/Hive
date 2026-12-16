@@ -60,6 +60,8 @@ const httpsUrl = (v) => {
   try { const u = new URL(String(v)); return u.protocol === 'https:' && u.href.length <= 2000 ? u.href : null; } catch { return null; }
 };
 
+export const STALE_CHOICES = [0, 60, 90, 120, 180, 365];
+
 /** A profile as the page sent it, cleaned. Throws a readable reason. */
 export function cleanProfile(b = {}) {
   const out = {
@@ -75,6 +77,7 @@ export function cleanProfile(b = {}) {
     apply_mode: APPLY_MODES.includes(b.apply_mode) ? b.apply_mode : 'ask',
     min_score: Number.isInteger(b.min_score) ? Math.min(100, Math.max(0, b.min_score)) : 70,
     scan_daily: b.scan_daily !== false,
+    stale_days: STALE_CHOICES.includes(b.stale_days) ? b.stale_days : 120,
   };
   if (b.salary_min !== null && b.salary_min !== undefined && b.salary_min !== '') {
     const n = Number(b.salary_min);
@@ -368,28 +371,53 @@ export async function getProfile(ctx, { pool = false } = {}) {
 }
 
 export async function saveProfile(ctx, p) {
-  const [row] = await ctx.as((tx) => tx`insert into jobs.profile (locations, remote, titles, fields, companies_want, companies_avoid, salary_min, resume_text, about, apply_mode, min_score, scan_daily)
-    values (${p.locations}::text[], ${p.remote}, ${p.titles}::text[], ${p.fields}::text[], ${p.companies_want}::text[], ${p.companies_avoid}::text[], ${p.salary_min}, ${p.resume_text}, ${p.about}, ${p.apply_mode}, ${p.min_score}, ${p.scan_daily})
+  const [row] = await ctx.as((tx) => tx`insert into jobs.profile (locations, remote, titles, fields, companies_want, companies_avoid, salary_min, resume_text, about, apply_mode, min_score, scan_daily, stale_days)
+    values (${p.locations}::text[], ${p.remote}, ${p.titles}::text[], ${p.fields}::text[], ${p.companies_want}::text[], ${p.companies_avoid}::text[], ${p.salary_min}, ${p.resume_text}, ${p.about}, ${p.apply_mode}, ${p.min_score}, ${p.scan_daily}, ${p.stale_days ?? 120})
     on conflict (user_id) do update set locations = excluded.locations, remote = excluded.remote, titles = excluded.titles, fields = excluded.fields,
       companies_want = excluded.companies_want, companies_avoid = excluded.companies_avoid, salary_min = excluded.salary_min, resume_text = excluded.resume_text,
-      about = excluded.about, apply_mode = excluded.apply_mode, min_score = excluded.min_score, scan_daily = excluded.scan_daily, updated_at = now()
+      about = excluded.about, apply_mode = excluded.apply_mode, min_score = excluded.min_score, scan_daily = excluded.scan_daily, stale_days = excluded.stale_days, updated_at = now()
     returning *`);
   return row;
 }
 
 /** Everything the page shows, without secrets. */
 export async function overview(ctx) {
+  await sweepStale(ctx).catch((e) => console.warn('[jobs] stale sweep failed:', e.message));
   return ctx.as(async (tx) => {
     const [profile] = await tx`select * from jobs.profile`;
     const listings = await tx`select id, source, url, title, company, location, salary_text, summary, posted_on, score, reason, status, found_at
       from jobs.listings where status <> 'skipped' order by score desc nulls last, found_at desc limit 200`;
-    const applications = await tx`select id, listing_id, company, title, url, status, auto, packet, notes, description, tailor, applied_on, created_at, updated_at from jobs.applications order by updated_at desc limit 300`;
+    const applications = await tx`select id, listing_id, company, title, url, status, assumed_from, auto, packet, notes, description, tailor, applied_on, created_at, updated_at from jobs.applications order by updated_at desc limit 300`;
     const events = await tx`select id, application_id, status, note, source, happened_on, created_at from jobs.events order by happened_on desc, created_at desc limit 800`;
     const vault = await tx`select id, company, portal_url, username, created_at from jobs.vault order by company`;
     const [last] = await tx`select id, status, started_at, finished_at, result, error from jobs.scans order by started_at desc limit 1`;
     const mail = await tx`select count(*)::int as n from money.accounts where provider = 'gmail' and status = 'ok'`;
     const resumes = await tx`select id, name, mime, status, error, length(text_content) as chars, length(bytes_b64) as size, created_at from jobs.files where kind = 'resume' order by created_at`;
     return { profile: profile || null, listings, applications, events, vault, last: last || null, mailAccounts: mail[0].n, resumes };
+  });
+}
+
+/**
+ * An application with no news for the person's limit (4 months unless they
+ * changed it) is marked an assumed rejection: status rejected, assumed_from
+ * remembering the stage so a reply, or the person, can bring it back.
+ * Offers and accepted jobs are never touched. Returns how many it moved.
+ */
+export async function sweepStale(ctx) {
+  return ctx.as(async (tx) => {
+    const [p] = await tx`select stale_days from jobs.profile`;
+    const days = p?.stale_days ?? 120;
+    if (!days) return 0;
+    const old = await tx`select a.id, a.status from jobs.applications a
+      where a.status in ('applied', 'received', 'screening', 'interview') and a.assumed_from is null
+        and greatest(coalesce(a.applied_on, a.created_at::date), coalesce((select max(e.happened_on) from jobs.events e where e.application_id = a.id), a.created_at::date))
+          < current_date - ${days}::int`;
+    for (const a of old) {
+      await tx`update jobs.applications set status = 'rejected', assumed_from = ${a.status}, updated_at = now() where id = ${a.id}`;
+      await addEvent(tx, a.id, { status: 'rejected', source: 'hive', ref: `stale:${a.id}:${a.status}`,
+        note: `No reply in ${Math.round(days / 30)} months, so Hive assumed a rejection. If they write back, it comes back.` });
+    }
+    return old.length;
   });
 }
 
@@ -428,7 +456,7 @@ export async function setStatus(ctx, id, status, { note = null, source = 'you', 
     const fresh = await addEvent(tx, id, { status, note, source, ref, on });
     if (!fresh) return cur;
     const appliedOn = status === 'applied' && !cur.applied_on ? (on || new Date().toISOString().slice(0, 10)) : null;
-    const [row] = await tx`update jobs.applications set status = ${status}, applied_on = coalesce(${appliedOn}::date, applied_on), updated_at = now() where id = ${id} returning *`;
+    const [row] = await tx`update jobs.applications set status = ${status}, applied_on = coalesce(${appliedOn}::date, applied_on), assumed_from = null, updated_at = now() where id = ${id} returning *`;
     return row;
   });
 }
@@ -484,7 +512,7 @@ export async function applyUpdates(ctx, updates) {
   let n = 0;
   for (const u of updates) {
     const done = await ctx.as(async (tx) => {
-      const apps = await tx`select id, company, title, status from jobs.applications`;
+      const apps = await tx`select id, company, title, status, assumed_from from jobs.applications`;
       let mine = apps.filter((a) => sameCompany(a.company, u.company));
       if (mine.length > 1 && u.title) {
         const t = words(u.title);
@@ -499,9 +527,9 @@ export async function applyUpdates(ctx, updates) {
       }
       const fresh = await addEvent(tx, target.id, { status: u.status, note: u.note, source: 'email', ref: u.ref, on: u.date });
       if (!fresh && !target.fresh) return false;
-      const forward = target.fresh || u.status === 'rejected' || (RANK[u.status] > RANK[target.status] && target.status !== 'rejected');
+      const forward = target.fresh || target.assumed_from || u.status === 'rejected' || (RANK[u.status] > RANK[target.status] && target.status !== 'rejected');
       if (forward) {
-        await tx`update jobs.applications set status = ${u.status}, updated_at = now(),
+        await tx`update jobs.applications set status = ${u.status}, assumed_from = null, updated_at = now(),
           applied_on = coalesce(applied_on, ${['applied', 'received'].includes(u.status) ? u.date : null}::date) where id = ${target.id}`;
       }
       return true;
@@ -612,6 +640,8 @@ export async function runScan(ctx, scanId, { claude, f = fetch, now = new Date()
       counts.updates = await applyUpdates(ctx, mail.updates);
       candidates.push(...mail.listings);
     }
+    // After replies are applied, so a company that wrote back is not marked silent.
+    counts.assumed = await sweepStale(ctx).catch(() => 0);
     const boardResults = await pool(profile.companies_want, 4, (c) => boardJobs(c, { f }));
     counts.boards = boardResults.filter((r) => r?.length).length;
     for (const r of boardResults) candidates.push(...(r || []).filter((l) => plausible(profile, l)).slice(0, 60));

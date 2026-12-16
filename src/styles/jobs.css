@@ -213,3 +213,6 @@
 .job-files { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .job-row-actions { display: flex; gap: .25rem; align-items: center; }
 .job-files .job-btn, .job-tailor .job-btn { min-height: 44px; }
+.job-assumed { margin: .5rem 0 1rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; }
+.job-assumed p { margin: 0 0 .5rem; }
+.job-assumed .job-btn { min-height: 44px; }
