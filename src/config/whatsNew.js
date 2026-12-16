@@ -10,6 +10,7 @@ export const WHATS_NEW = [
     date: 'December 2026',
     items: [
       'Tasks: adding several tasks at once no longer makes copies of each one. They are added together and reach Google Tasks once.',
+      'Brain: a new Live tab shows your Claude sessions as they work, step by step. Pick one to watch what it is doing, what it says between steps and its reasoning, with pauses marked. Only you can see yours.',
       'Land: a new app for finding land and homes. Tell it what you want as rules (at least 40 acres, a barn, away from neighborhoods, how many minutes from work), paste in listings you find, and it ranks them, says exactly which rule each one misses, and lists what to ask the seller.',
       'Land: roles from Job Search that you are interested in or applying for show up under Places, one tap to add. Land finds them on the map and shows the drive time from every listing.',
       'Land: add places like your work or a job you want, and every listing shows its drive time to each. Flood zone and homes within a mile come from public maps and are marked as such.',
