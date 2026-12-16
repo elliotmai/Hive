@@ -54,7 +54,9 @@ const str = (v, n) => (typeof v === 'string' ? v.replace(/\r/g, '').trim().slice
 export function tidyItems(kind, raw) {
   const list = Array.isArray(raw?.items) ? raw.items.slice(0, MAX_ITEMS) : [];
   if (kind === 'tasks') {
-    return list.map((x) => ({ title: str(x?.title, 500).replace(/\s+/g, ' '), due: day(x?.due) })).filter((x) => x.title);
+    const seen = new Set();
+    return list.map((x) => ({ title: str(x?.title, 500).replace(/\s+/g, ' '), due: day(x?.due) }))
+      .filter((x) => { const k = `${x.title.toLowerCase()}|${x.due}`; if (!x.title || seen.has(k)) return false; seen.add(k); return true; });
   }
   return list.map((x) => ({
     title: str(x?.title, 200).replace(/\s+/g, ' '),
