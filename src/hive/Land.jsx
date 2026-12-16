@@ -404,6 +404,9 @@ const CANT = [
   ['MLS and county parcel records', 'MLS needs a broker license, and counties each keep their own map system, so there is no one free source.'],
 ];
 
+const BLM_URL = 'https://www.federalregister.gov/api/v1/documents.json?conditions[term]="notice of realty action" "competitive sale"&conditions[agencies][]=land-management-bureau&conditions[type][]=NOTICE&order=newest&per_page=30&fields[]=title&fields[]=html_url&fields[]=abstract&fields[]=publication_date';
+const OPEN_SOURCES = [['Federal land sales (BLM)', 'Public land the Bureau of Land Management offers at auction, from the government’s open Federal Register. Mostly the West.', BLM_URL]];
+
 function Finding({ searches, feeds, scan, gmail, send, load, setNote }) {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
@@ -497,6 +500,12 @@ function Finding({ searches, feeds, scan, gmail, send, load, setNote }) {
             </li>
           ))}
         </ul>
+        {OPEN_SOURCES.filter(([, , u]) => !feeds.some((f) => f.url === u)).map(([name, why, u]) => (
+          <div key={name} className="ld-open">
+            <span><strong>{name}</strong><small>{why}</small></span>
+            <button type="button" className="ld-btn" onClick={() => send('POST', { what: 'feed', url: u, label: name }, `${name} added. Land reads it on the next look.`)}><Plus weight="bold" aria-hidden="true" />Add</button>
+          </div>
+        ))}
         <form className="ld-feedform" onSubmit={addFeed}>
           <label className="ld-field">Feed link
             <input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
