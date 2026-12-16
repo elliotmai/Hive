@@ -33,9 +33,10 @@ export const config = { path: ['/api/jobs', '/api/jobs/profile', '/api/jobs/scan
 const ID = /^[0-9a-f-]{36}$/i;
 
 /** Interested starts an application; its packet is written in the background so the tap answers at once. */
-async function choose(person, ctx, listingId, decision, { kickPkt = kickPacket } = {}) {
+async function choose(person, ctx, listingId, decision, { kickPkt = kickPacket, learn = async () => {} } = {}) {
   const out = await decide(ctx, listingId, decision);
   if (!out) return null;
+  await learn(); // a yes or no is taste: re-score what's still open (debounced)
   if (out.application && !out.existed) await kickPkt(person.uid, out.application);
   return out;
 }
@@ -54,7 +55,8 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
     try {
       const t = readActToken(url.searchParams.get('t'));
       const person = await lookup(t.uid);
-      const out = await choose(person, context(person), t.listing, t.decision, { kickPkt });
+      const actx = context(person);
+      const out = await choose(person, actx, t.listing, t.decision, { kickPkt, learn: () => rescoreSoon(actx, person.uid) });
       return out ? json(200, { ok: true }) : json(404, { error: 'That role is gone.' });
     } catch (e) {
       if (e instanceof JobError) return json(e.status, { error: e.message });
@@ -122,7 +124,7 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
       if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
       if (!ID.test(params.id || '')) return json(404, { error: 'No such role.' });
       const body = await req.json().catch(() => ({}));
-      const out = await choose(person, ctx, params.id, body.decision, { kickPkt });
+      const out = await choose(person, ctx, params.id, body.decision, { kickPkt, learn: () => rescoreSoon(ctx, person.uid) });
       return out ? json(200, { ok: true, application: out.application || null }) : json(404, { error: 'No such role.' });
     }
     if (path.endsWith('/applications')) {

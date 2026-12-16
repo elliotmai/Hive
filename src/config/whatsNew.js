@@ -9,6 +9,8 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: a “Look again” button at the top of Matches runs a fresh search right away.',
+      'Job Search: Hive now learns from what you mark Interested and Skip. Your choices shape how listings are scored, on top of what you typed in Profile.',
       'Job Search: USAJobs now uses your own account email as its contact, so it needs no setup beyond the key.',
       'Job Search: tell Hive how much each requirement matters (must have, important or nice to have). Work style set to must removes the wrong kind of role outright. The companies you list are first choices that get a boost, not the only ones searched.',
       'Job Search: Hive now also reads job sites with open access: Remotive and Remote OK right away, plus Adzuna, USAJobs and Google Jobs once their keys are added. Settings shows which are on.',
