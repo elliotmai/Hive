@@ -155,3 +155,9 @@
 .ld .ld-open { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: 1px dashed var(--line); border-radius: var(--r-md); }
 .ld .ld-open > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .ld .ld-open small { color: var(--muted); }
+.ld .ld-places { display: grid; gap: var(--s2); }
+.ld .ld-place-add { display: flex; gap: var(--s2); }
+.ld .ld-place-add input { flex: 1; min-width: 0; }
+.ld .ld-chips-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
+.ld .ld-chips-list li { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; padding: 0 var(--s1) 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--ld-soft); font-weight: 600; }
+.ld .ld-chips-list button { min-width: 44px; min-height: 44px; display: grid; place-items: center; background: none; border: 0; color: var(--muted); }

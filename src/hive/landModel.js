@@ -27,6 +27,7 @@ export const FIELDS = {
   hoa:         { label: 'HOA', kind: 'bool', ops: ['no', 'yes'] },
   flood:       { label: 'In a flood zone', kind: 'bool', ops: ['no', 'yes'] },
   restricted:  { label: 'Deed or zoning limits on farming', kind: 'bool', ops: ['no', 'yes'] },
+  location:    { label: 'Location', kind: 'places', ops: ['in'], hint: 'One or more states, counties or towns' },
 };
 
 export const CONDITIONS = [
@@ -81,6 +82,62 @@ export const PRESETS = [
   },
 ];
 
+const STATE_NAMES = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia',
+  HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
+  MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey',
+  NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina',
+  SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', DC: 'District of Columbia',
+};
+const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const ABBR_OF_NAME = Object.fromEntries(Object.entries(STATE_NAMES).map(([a, n]) => [norm(n), a]));
+
+/** The two-letter state of a listing: from its state field, else read from the end of its address. */
+export function stateOf(l) {
+  const s = String(l?.state ?? '').trim();
+  if (/^[A-Za-z]{2}$/.test(s) && STATE_NAMES[s.toUpperCase()]) return s.toUpperCase();
+  if (ABBR_OF_NAME[norm(s)]) return ABBR_OF_NAME[norm(s)];
+  const a = String(l?.address ?? '');
+  const tail = a.match(/(?:^|[\s,])([A-Z]{2})(?:[\s,]+\d{5}(?:-\d{4})?)?\s*$/);
+  if (tail && STATE_NAMES[tail[1]]) return tail[1];
+  const n = ` ${norm(a)} `;
+  for (const [name, abbr] of Object.entries(ABBR_OF_NAME)) if (n.includes(` ${name} `)) return abbr;
+  return null;
+}
+
+/** One typed place against one listing: true, false, or null when the listing doesn't say enough. */
+function placeMatch(l, entry) {
+  const parts = String(entry).split(',').map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const st = stateOf(l);
+  const county = norm(l.county).replace(/ (county|parish)$/, '');
+  const text = ` ${norm([l.address, l.county, l.title].filter(Boolean).join(' '))} `;
+  let unsure = false;
+  for (const part of parts) {
+    const n = norm(part);
+    const abbr = /^[a-z]{2}$/.test(n) && STATE_NAMES[n.toUpperCase()] ? n.toUpperCase() : ABBR_OF_NAME[n];
+    let r;
+    if (abbr) r = st ? st === abbr : null;
+    else if (/ (county|parish)$/.test(n)) {
+      const name = n.replace(/ (county|parish)$/, '');
+      r = county ? county === name : (text.includes(` ${name} county `) || text.includes(` ${name} parish `)) ? true : null;
+    } else r = text.trim() ? text.includes(` ${n} `) : null;
+    if (r === false) return false;
+    if (r === null) unsure = true;
+  }
+  return unsure ? null : true;
+}
+
+/** Does a listing fall in any of the places? 'met', 'miss' or 'unknown'. */
+export function checkPlaces(l, places) {
+  const rs = (places || []).map((p) => placeMatch(l, p));
+  const where = [l.address, l.county, stateOf(l)].filter(Boolean).join(' · ') || null;
+  if (rs.includes(true)) return { state: 'met', actual: where };
+  if (!where && !String(l.title || '').trim()) return { state: 'unknown', actual: null };
+  if (rs.includes(null) || !rs.length) return { state: 'unknown', actual: where };
+  return { state: 'miss', actual: where };
+}
+
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
 /** A listing's value for a field, or null when nobody knows. */
@@ -100,6 +157,7 @@ export function valueOf(listing, field) {
 
 /** One criterion against one listing: 'met', 'miss', or 'unknown' (nobody has said). */
 export function check(listing, c) {
+  if (c.field === 'location') return checkPlaces(listing, c.value);
   const v = valueOf(listing, c.field);
   if (v === null) return { state: 'unknown', actual: null };
   if (typeof v === 'boolean') return { state: (c.op === 'yes') === v ? 'met' : 'miss', actual: v };
@@ -156,6 +214,7 @@ export function sayCriterion(c, anchors = []) {
   }
   const f = FIELDS[c.field];
   if (!f) return c.field;
+  if (f.kind === 'places') { const p = Array.isArray(c.value) ? c.value : []; return `In ${p.length > 1 ? `${p.slice(0, -1).join(', ')} or ${p[p.length - 1]}` : p[0] || '…'}`; }
   if (f.kind === 'bool') {
     const yes = c.op === 'yes';
     return { has_water: yes ? 'Has water for stock' : 'No water', fenced: yes ? 'Fenced' : 'Not fenced', hoa: yes ? 'Has an HOA' : 'No HOA', flood: yes ? 'In a flood zone' : 'Not in a flood zone', restricted: yes ? 'Has farming limits' : 'No limits on farming' }[c.field];
@@ -230,6 +289,12 @@ export function cleanCriteria(list, anchorIds = null) {
     }
     const f = FIELDS[c.field];
     if (!f || f.derived && false) continue;
+    if (f.kind === 'places') {
+      const seen = new Set();
+      const value = (Array.isArray(c.value) ? c.value : []).map((v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter((v) => v && !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase())).slice(0, 12);
+      if (value.length) out.push({ field: c.field, op: 'in', value, weight });
+      continue;
+    }
     if (f.kind === 'bool') { if (['yes', 'no'].includes(c.op)) out.push({ field: c.field, op: c.op, weight }); continue; }
     const value = num(c.value);
     if (value === null || value < 0 || value > 1e9 || !['min', 'max'].includes(c.op)) continue;

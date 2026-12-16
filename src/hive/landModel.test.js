@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { PRESETS, cleanCriteria, driveField, estimateDrive, evaluate, headline, miles, money, questions, rank, sayCriterion } from './landModel.js';
+import { PRESETS, checkPlaces, cleanCriteria, stateOf, driveField, estimateDrive, evaluate, headline, miles, money, questions, rank, sayCriterion } from './landModel.js';
 
 const expect = (v) => ({
   toBe: (x) => assert.equal(v, x), toEqual: (x) => assert.deepEqual(v, x), toHaveLength: (n) => assert.equal(v.length, n),
@@ -119,4 +119,42 @@ describe('unknowns', () => {
 it('says one barn, not one barns', () => {
   expect(sayCriterion({ field: 'barns', op: 'min', value: 1 })).toBe('Barns at least 1 barn');
   expect(sayCriterion({ field: 'barns', op: 'min', value: 2 })).toBe('Barns at least 2 barns');
+});
+
+describe('location rules', () => {
+  const tx = { address: '12 Ranch Rd, Hico, TX 76457', county: 'Hamilton County', state: 'TX', title: 'Hico ranch' };
+  const al = { address: '45 Pine St, Dothan, AL 36301', county: '', state: '', title: 'Brick home' };
+  const none = { address: '', county: '', state: '', title: '' };
+  it('reads the state from the field or the end of the address', () => {
+    expect(stateOf(tx)).toBe('TX');
+    expect(stateOf(al)).toBe('AL');
+    expect(stateOf({ state: 'Montana' })).toBe('MT');
+    expect(stateOf(none)).toBe(null);
+  });
+  it('fits when it is in any one of the places', () => {
+    expect(checkPlaces(tx, ['Montana', 'Texas']).state).toBe('met');
+    expect(checkPlaces(tx, ['tx']).state).toBe('met');
+    expect(checkPlaces(tx, ['Hamilton County']).state).toBe('met');
+    expect(checkPlaces(tx, ['Hico, TX']).state).toBe('met');
+    expect(checkPlaces(al, ['Dothan, AL']).state).toBe('met');
+  });
+  it('misses when it is in none of them, and does not mix up short words', () => {
+    expect(checkPlaces(tx, ['Montana', 'Idaho']).state).toBe('miss');
+    expect(checkPlaces(tx, ['Bosque County']).state).toBe('miss');
+    expect(checkPlaces(al, ['Dothan, GA']).state).toBe('miss');
+    expect(checkPlaces({ address: 'Main St, Orlando, FL 32801', state: 'FL' }, ['OR', 'IN']).state).toBe('miss');
+  });
+  it('says unknown when the listing does not say enough', () => {
+    expect(checkPlaces(none, ['Texas']).state).toBe('unknown');
+    expect(checkPlaces({ address: 'Rural route, near Hico' }, ['Texas']).state).toBe('unknown');
+  });
+  it('works as a rule: a miss on a must does not fit, in words, and is cleaned', () => {
+    const rule = { field: 'location', op: 'in', value: ['Texas', 'Oklahoma'], weight: 'must' };
+    expect(evaluate(tx, [rule]).fit).toBe(true);
+    expect(evaluate(al, [rule]).fit).toBe(false);
+    expect(evaluate(none, [rule]).maybe).toBe(true);
+    expect(sayCriterion(rule)).toBe('In Texas or Oklahoma');
+    expect(sayCriterion({ ...rule, value: ['A', 'B', 'C'] })).toBe('In A, B or C');
+    expect(cleanCriteria([{ field: 'location', op: 'x', value: [' Texas ', 'texas', '', 7], weight: 'must' }, { field: 'location', value: [] }])).toEqual([{ field: 'location', op: 'in', value: ['Texas', '7'], weight: 'must' }]);
+  });
 });
