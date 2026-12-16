@@ -33,7 +33,7 @@ export function portalGaps(applications = [], vault = []) {
 }
 
 /** Where a listing came from, for the card. Remotive and Remote OK ask to be named as the source. */
-export const SOURCE_NAME = { email: 'your email', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', manual: 'you', remotive: 'Remotive', remoteok: 'Remote OK', adzuna: 'Adzuna', usajobs: 'USAJobs', serpapi: 'Google Jobs' };
+export const SOURCE_NAME = { email: 'your email', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', manual: 'you', remotive: 'Remotive', remoteok: 'Remote OK', adzuna: 'Adzuna', usajobs: 'USAJobs', serpapi: 'Google Jobs', wwr: 'We Work Remotely', jobicy: 'Jobicy', himalayas: 'Himalayas' };
 
 export const isLive = (s) => !['accepted', 'rejected', 'withdrawn'].includes(s);
 /** Past the point of having applied. */

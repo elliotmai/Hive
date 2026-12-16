@@ -359,3 +359,42 @@ test('weights: a row stored as a JSON string still reads, and writes use real js
   await saveProfile({ as: (fn) => fn(tx) }, cleanProfile({ weights: { work_style: 'must' } }));
   assert.ok(sent.some((v) => v && v.__json && v.v.work_style === 'must'), 'weights go through tx.json, not JSON.stringify');
 });
+
+test('experience cap: years asked are read from the text and compared with years + margin', async () => {
+  const { requiredYears, dropReason } = await import('./jobs.mjs');
+  assert.equal(requiredYears('We need 5+ years of experience with Python and 2 years of AWS.'), 5);
+  assert.equal(requiredYears('3-5 years experience building apps'), 3);
+  assert.equal(requiredYears('Minimum of 8 years professional experience'), 8);
+  assert.equal(requiredYears('Our company was founded 12 years ago. Great team.'), null);
+  assert.equal(requiredYears('No requirement stated.'), null);
+  const p = { companies_avoid: [], words_avoid: [], remote: 'any', weights: {}, years_experience: 3, years_margin: 2 };
+  assert.match(dropReason(p, { title: 'Engineer', company: 'A', description: '7+ years of experience required' }), /Asks for 7 years; you have 3/);
+  assert.equal(dropReason(p, { title: 'Engineer', company: 'A', description: '5 years of experience' }), null);
+  assert.equal(dropReason(p, { title: 'Engineer', company: 'A', description: 'Great role' }), null);
+  assert.equal(dropReason({ ...p, years_experience: null }, { title: 'Engineer', company: 'A', description: '15 years of experience' }), null);
+});
+
+test('musts: pay below the minimum and wrong work style are dropped with a reason', async () => {
+  const { dropReason } = await import('./jobs.mjs');
+  const p = { companies_avoid: [], words_avoid: [], remote: 'remote', salary_min: 100000, weights: { salary: 'must', work_style: 'must' } };
+  assert.equal(dropReason(p, { title: 'x', company: 'A', location: 'Austin', salary_text: '$150,000' }), 'Not remote');
+  assert.equal(dropReason(p, { title: 'x', company: 'A', location: 'Remote', salary_text: '$80,000 to $90,000' }), 'Pays under your minimum');
+  assert.equal(dropReason(p, { title: 'x', company: 'A', location: 'Remote', salary_text: '$60/hour' }), null);
+  assert.equal(dropReason(p, { title: 'x', company: 'A', location: 'Remote', salary_text: '$120k' }), null);
+});
+
+test('skills: missing skills from good roles become questions; answers are saved and clear them', async () => {
+  const { noteSkillAsks, answerSkills, cleanSkills } = await import('./jobs.mjs');
+  let saved;
+  const tx = Object.assign(async (strings, ...v) => { const q = strings.join('?'); if (q.includes('select skills')) return [{ skills: [{ name: 'React', level: 'know' }], skill_asks: [{ name: 'Go', roles: 1, example: '' }] }]; saved = saved || []; saved.push(v.map((x) => (x && x.__j) || x)); return []; }, { json: (x) => ({ __j: x }) });
+  const ctx = { as: (fn) => fn(tx) };
+  const profile = { skills: [{ name: 'React', level: 'know' }], skill_asks: [] };
+  const scores = new Map([['1', { score: 80, missing: ['React', 'Kubernetes', 'kubernetes'] }], ['2', { score: 40, missing: ['Rust'] }], ['3', { score: 90, breaks: 'Not remote', missing: ['Elixir'] }]]);
+  assert.equal(await noteSkillAsks(ctx, profile, scores, [{ id: '1', title: 'Eng', company: 'A' }]), true);
+  const asks = saved[0][0].__j ?? saved[0][0];
+  assert.deepEqual(asks.map((a) => [a.name, a.roles]), [['Kubernetes', 2]]);
+  const out = await answerSkills(ctx, [{ name: 'Go', level: 'learn' }, { name: 'x', level: 'bogus' }]);
+  assert.deepEqual(out.skills.map((x) => `${x.name}:${x.level}`), ['React:know', 'Go:learn']);
+  assert.deepEqual(out.asks, []);
+  assert.deepEqual(cleanSkills([{ name: 'a', level: 'know' }, { name: 'A', level: 'no' }]).length, 1);
+});

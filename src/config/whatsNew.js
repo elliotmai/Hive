@@ -9,6 +9,9 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: a new Contract and freelance lane in Matches, from We Work Remotely, Jobicy, Himalayas, Remotive and Remote OK, with rates when posted, plus a list of platforms (Toptal, Gun.io, Arc.dev, Contra, Lemon.io) where you sign up yourself.',
+      'Job Search: roles that break a must-have are hidden for good, with a collapsed “Hidden by your rules” list showing why. Roles asking for more than your years of experience plus a margin you choose (default 2) are hidden too; your years come from your resumes and you can edit them in Profile.',
+      'Job Search: when good roles want a skill you haven’t told Hive about, it asks in one batch (Know it, Can learn quickly, No), remembers your answers, scores again, and only puts skills you know on a tailored resume.',
       'Job Search: Hive now points out companies you’ve applied to where it has no portal link or login, with one tap to add them. Status changes it finds in your email now ping you with the company and the new stage.',
       'Job Search: matching now reads each role’s full description, qualifications and requirements, not just the title. A requirement you clearly lack (a degree, a clearance, years of experience) caps the score, and blocked words are checked in the whole posting.',
       'Job Search: when Hive finds a company that could fit but can’t read its job board, it asks you for the careers page link (Profile, “Need your help”) and reads that page from then on.',
