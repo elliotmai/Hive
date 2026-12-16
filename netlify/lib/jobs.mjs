@@ -62,7 +62,7 @@ const FROM_MAIL = ['applied', 'received', 'screening', 'interview', 'offer', 're
 
 /* ------------------------------------------------------------- cleaning -- */
 
-const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
+export const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const list = (v, n, max) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, max)).filter(Boolean))].slice(0, n) : []);
 const date = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
 const httpsUrl = (v) => {
@@ -719,9 +719,9 @@ const STILL_OPEN = (s) => !['rejected', 'withdrawn', 'accepted'].includes(s);
  * title when there are several), move forward only, and start an application
  * for a "thanks for applying" with none yet. Returns how many were new.
  */
-const STAGE_WORDS = { applied: 'application sent', received: 'application received', screening: 'in screening', interview: 'interview', offer: 'offer', accepted: 'accepted', rejected: 'rejected', withdrawn: 'withdrawn', preparing: 'preparing', ready: 'ready to send' };
+export const STAGE_WORDS = { applied: 'application sent', received: 'application received', screening: 'in screening', interview: 'interview', offer: 'offer', accepted: 'accepted', rejected: 'rejected', withdrawn: 'withdrawn', preparing: 'preparing', ready: 'ready to send' };
 
-export async function applyUpdates(ctx, updates, changes = []) {
+export async function applyUpdates(ctx, updates, changes = [], source = 'email') {
   let n = 0;
   for (const u of updates) {
     const done = await ctx.as(async (tx) => {
@@ -738,7 +738,7 @@ export async function applyUpdates(ctx, updates, changes = []) {
         const [row] = await tx`insert into jobs.applications (company, title, status) values (${u.company}, ${u.title || 'Role at ' + u.company}, ${u.status}) returning id, status`;
         target = { ...row, fresh: true };
       }
-      const fresh = await addEvent(tx, target.id, { status: u.status, note: u.note, source: 'email', ref: u.ref, on: u.date });
+      const fresh = await addEvent(tx, target.id, { status: u.status, note: u.note, source, ref: u.ref, on: u.date });
       if (!fresh && !target.fresh) return false;
       const forward = target.fresh || target.assumed_from || u.status === 'rejected' || (RANK[u.status] > RANK[target.status] && target.status !== 'rejected');
       if (forward) {
