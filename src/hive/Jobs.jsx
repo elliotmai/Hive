@@ -171,14 +171,14 @@ export function Jobs({ onHome, signedIn }) {
     if (!r.ok) flash(r, '', 'Couldn’t start the resume.');
     load();
   };
-  const download = async (fileId, name, mime) => {
+  const download = async (fileId, name) => {
     const token = await idToken();
     try {
       const res = await fetch(`/api/jobs/files/${fileId}`, { headers: { authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error('bad');
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
-      a.href = url; a.download = name || (mime?.includes('pdf') ? 'resume.pdf' : 'resume.docx');
+      a.href = url; a.download = name || 'resume';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch { setNote({ ok: false, text: 'Couldn’t download that file. Try again.' }); }
@@ -580,10 +580,10 @@ function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, o
 
 function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload }) {
   const t = app.tailor;
-  const docx = (resumes || []).filter((r) => r.status === 'ready' && r.mime?.includes('wordprocessingml'));
+  const docx = (resumes || []).filter((r) => r.status === 'ready' && (r.mime?.includes('wordprocessingml') || r.mime?.includes('x-tex') || r.mime?.includes('x-latex')));
   const running = t && ['queued', 'running'].includes(t.status);
   const closed = ['rejected', 'withdrawn', 'accepted'].includes(app.status);
-  const why = !docx.length ? 'Add a Word (.docx) resume in Profile first. Hive edits your own file so the formatting stays yours.' : running ? 'Hive is building it now.' : '';
+  const why = !docx.length ? 'Add a Word (.docx) or LaTeX (Overleaf .zip) resume in Profile first. Hive edits your own file so the formatting stays yours.' : running ? 'Hive is building it now.' : '';
   const dirty = desc !== (app.description || '');
   return (
     <div className="job-tailor">
@@ -689,13 +689,13 @@ function ResumeFiles({ resumes, onUpload, onDelete, onDownload }) {
   return (
     <section className="job-files">
       <h2>Your resumes</h2>
-      <p className="job-hint">Upload every version you have. Hive pools the experience from all of them, then builds a resume for each role from your Word file so the style stays yours. PDF and text files add experience; for exact formatting, include a .docx.</p>
+      <p className="job-hint">Upload every version you have. Hive pools the experience from all of them, then builds a resume for each role from your Word file so the style stays yours. PDF and text files add experience; for exact formatting, include a .docx, or your LaTeX project (in Overleaf: Menu, Download, Source) and Hive hands back a .tex to drop into Overleaf.</p>
       {resumes.length > 0 && (
         <ul className="job-vault">
           {resumes.map((r) => (
             <li key={r.id}>
               <div><b>{r.name}</b>
-                <small>{r.status === 'reading' ? 'Reading…' : r.status === 'failed' ? `Couldn’t read it. ${r.error || ''}` : `${r.mime?.includes('wordprocessingml') ? 'Word' : r.mime?.includes('pdf') ? 'PDF' : 'Text'} · ${(r.chars || 0).toLocaleString()} characters`}</small></div>
+                <small>{r.status === 'reading' ? 'Reading…' : r.status === 'failed' ? `Couldn’t read it. ${r.error || ''}` : `${r.mime?.includes('wordprocessingml') ? 'Word' : r.mime?.includes('pdf') ? 'PDF' : r.mime?.includes('tex') ? 'LaTeX' : 'Text'} · ${(r.chars || 0).toLocaleString()} characters`}</small></div>
               <span className="job-row-actions">
                 {r.status === 'ready' && <button type="button" className="job-btn is-quiet" onClick={() => onDownload(r.id, r.name)} aria-label={`Download ${r.name}`}><DownloadSimple weight="bold" aria-hidden="true" /></button>}
                 <button type="button" className="job-btn is-quiet is-bad" onClick={() => onDelete(r)} aria-label={`Delete ${r.name}`}><Trash weight="bold" aria-hidden="true" />Delete</button>
@@ -704,7 +704,7 @@ function ResumeFiles({ resumes, onUpload, onDelete, onDownload }) {
           ))}
         </ul>
       )}
-      <input ref={input} type="file" hidden accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" onChange={pick} />
+      <input ref={input} type="file" hidden accept=".docx,.pdf,.txt,.md,.tex,.zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain,application/zip" onChange={pick} />
       <button type="button" className="job-btn" disabled={sending} onClick={() => input.current?.click()}><FileArrowUp weight="bold" aria-hidden="true" />{sending ? 'Uploading…' : 'Upload a resume'}</button>
       {err && <p className="job-err" role="alert">{err}</p>}
     </section>

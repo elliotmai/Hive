@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: resumes can now be your Overleaf LaTeX project (Menu, Download, Source, then upload the .zip). For each role Hive picks your closest version, rewrites only bullets, summary and skills with true experience, and hands back one .tex to drop into Overleaf. Your template and layout are untouched.',
       'Job Search: Settings can import every password from a tracking spreadsheet (.xlsx) into the sealed login vault. They are sealed on Hive’s server, never shown again, and Hive doesn’t read them aloud or log them.',
       'Job Search: an application nobody has answered in 4 months (you can change it in Settings, or turn it off) is marked an assumed rejection, kept apart from a real one. If the company writes back later, or you tap that they’re still considering you, it comes back.',
       'Job Search: upload several resumes (Word, PDF or text) in Profile. For any application, Hive builds a resume for that role from your own Word file, keeping your fonts and layout, using the posting’s keywords where they are true, and never adding experience you don’t have. You review and download it. Your older applications can be added too.',
