@@ -74,6 +74,7 @@ const Workshop = lazy(() => import('./Workshop').then((m) => ({ default: m.Works
 const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calendar })));
 const Notes = lazy(() => import('./Notes').then((m) => ({ default: m.Notes })));
 const Folks = lazy(() => import('./Folks').then((m) => ({ default: m.Folks })));
+const Land = lazy(() => import('./Land').then((m) => ({ default: m.Land })));
 const Tasks = lazy(() => import('./Tasks').then((m) => ({ default: m.Tasks })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
@@ -506,6 +507,13 @@ export function Hive() {
         // data-private: usage tracking never names what's tapped in here (public/hive-track.js); people and gift ideas are personal.
         <div className={`hive-view folks-view${paneOf('folks') ? ` pane-${paneOf('folks')}` : ''}`} data-app-view="folks" data-private="">
           <Suspense fallback={null}><Folks onHome={toolHome('folks')} signedIn={!!user} /></Suspense>
+        </div>
+      )}
+
+      {(view === 'land' || side === 'land') && (
+        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); searches and places are personal.
+        <div className={`hive-view land-view${paneOf('land') ? ` pane-${paneOf('land')}` : ''}`} data-app-view="land" data-private="">
+          <Suspense fallback={null}><Land onHome={toolHome('land')} signedIn={!!user} /></Suspense>
         </div>
       )}
 
