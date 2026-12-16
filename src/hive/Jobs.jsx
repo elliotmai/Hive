@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowSquareOut, ArrowsClockwise, Briefcase, CaretLeft, Check, Copy, DownloadSimple, EnvelopeSimple, FileArrowUp, FileText, LockKey, MagnifyingGlass, Plus, Prohibit, ThumbsUp, Trash, Warning, X,
 } from '@phosphor-icons/react';
@@ -61,6 +61,9 @@ const ago = (iso) => {
   const h = Math.round(mins / 60);
   return h < 36 ? `${h} hour${h === 1 ? '' : 's'} ago` : when(iso);
 };
+
+/** What the page knows about the person's skills, so a gap on a tailored resume can be answered where it shows. */
+const SkillsCtx = createContext({ skills: [], save: async () => false, busy: false });
 
 export function Jobs({ onHome, signedIn }) {
   const [tab, setTab] = useState('overview');
@@ -228,6 +231,7 @@ export function Jobs({ onHome, signedIn }) {
 
   const ready = !state.loading && !state.error && signedIn;
   return (
+    <SkillsCtx.Provider value={{ skills: profile?.skills || [], save: answerSkills, busy: busy === 'skills' }}>
     <div className="job">
       <header className="job-top">
         <button type="button" className="job-home" onClick={onHome}><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
@@ -278,6 +282,7 @@ export function Jobs({ onHome, signedIn }) {
         </div>
       </main>
     </div>
+    </SkillsCtx.Provider>
   );
 }
 
@@ -672,13 +677,38 @@ function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload 
           {t.thin && <p className="job-hint">The posting text was short, so the match is looser. Paste the full description and build again for a sharper fit.</p>}
           {t.changes?.length > 0 && (<><h4>What changed</h4><ul className="job-points">{t.changes.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
           {t.matched?.length > 0 && (<><h4>Keywords you match</h4><p className="job-chips">{t.matched.map((k) => <span key={k}>{k}</span>)}</p></>)}
-          {t.missing?.length > 0 && (<><h4>Asked for, but not in your resumes</h4><p className="job-chips is-gap">{t.missing.map((k) => <span key={k}>{k}</span>)}</p><p className="job-hint">Hive left these out on purpose. Add them only if they’re true.</p></>)}
+          {t.missing?.length > 0 && (<><h4>Asked for, but not in your resumes</h4><MissingSkills names={t.missing} /><p className="job-hint">Hive left these out on purpose. Tap one to tell Hive if you know it: it goes in your profile, and only “Know it” can go on a resume.</p></>)}
           {t.kept?.length > 0 && (<><h4>Left as it was</h4><ul className="job-points">{t.kept.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
           {t.risks?.length > 0 && (<><h4>Could trip an ATS</h4><ul className="job-points">{t.risks.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
           <p className="job-hint">Read it before you send it. Hive changes wording, not facts, but you know your history best.</p>
         </div>
       )}
     </div>
+  );
+}
+
+/** Gaps from a tailored resume, each tappable: answer once and Hive remembers it in the profile skills. */
+function MissingSkills({ names }) {
+  const { skills, save, busy } = useContext(SkillsCtx);
+  const [openName, setOpenName] = useState(null);
+  const level = (n) => skills.find((x) => x.name.toLowerCase() === n.toLowerCase())?.level;
+  const mark = { know: 'Know it', learn: 'Can learn quickly', no: 'No' };
+  const answer = async (name, lv) => { if (await save([{ name, level: lv }])) setOpenName(null); };
+  return (
+    <ul className="job-gaps">
+      {names.map((n) => (
+        <li key={n}>
+          <button type="button" className={`job-gap is-${level(n) || 'open'}`} aria-expanded={openName === n} onClick={() => setOpenName(openName === n ? null : n)}>
+            {n}{level(n) ? ` · ${mark[level(n)]}` : ''}
+          </button>
+          {openName === n && (
+            <div className="job-chips" role="group" aria-label={`Do you know ${n}?`}>
+              {SKILL_CHOICES.map(([v, t]) => <button key={v} type="button" disabled={busy} aria-pressed={level(n) === v} onClick={() => answer(n, v)}>{t}</button>)}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
