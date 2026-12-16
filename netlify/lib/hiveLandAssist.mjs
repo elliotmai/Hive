@@ -182,6 +182,17 @@ const a_any = (anchors) => anchors.some((a) => a.lat !== null && a.lat !== undef
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Give each of the person's places without a point one (up to 12 per call). Returns how many it found. */
+export async function geocodeAnchors(ctx, { fetchImpl = fetch } = {}) {
+  const todo = await ctx.as((tx) => tx`select id, address from land.anchors where lat is null and address <> '' limit 12`);
+  let found = 0;
+  for (const a of todo) {
+    const p = await geocode(a.address, fetchImpl);
+    if (p) { found += 1; await ctx.as((tx) => tx`update land.anchors set lat = ${p.lat}, lng = ${p.lng} where id = ${a.id}`); }
+  }
+  return { found, tried: todo.length };
+}
+
 /** Enrich one saved listing as the person: places without a point get one, then the listing is updated. */
 export async function enrichListing(ctx, id, { fetchImpl = fetch, orsKey } = {}) {
   if (!UUID.test(String(id ?? ''))) return { status: 400, error: 'Which one?' };
