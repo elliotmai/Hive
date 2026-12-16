@@ -43,7 +43,7 @@ const READERS = {
     const out = [];
     for (const t of titles.slice(0, 2)) {
       const j = await get(f, `https://remotive.com/api/remote-jobs?${q({ search: t, limit: 25 })}`);
-      for (const r of j?.jobs || []) out.push({ title: r.title, company: r.company_name, location: r.candidate_required_location || 'Remote', url: r.url, salary_text: r.salary, summary: text(r.description), posted_on: r.publication_date?.slice(0, 10) });
+      for (const r of j?.jobs || []) out.push({ title: r.title, company: r.company_name, location: r.candidate_required_location || 'Remote', url: r.url, salary_text: r.salary, summary: text(r.description), description: text(r.description, 9000), posted_on: r.publication_date?.slice(0, 10) });
     }
     return out;
   },
@@ -51,7 +51,7 @@ const READERS = {
     const j = await get(f, 'https://remoteok.com/api');
     return (Array.isArray(j) ? j.slice(1) : []).map((r) => ({
       title: r.position, company: r.company, location: r.location || 'Remote', url: r.url,
-      salary_text: money(r.salary_min, r.salary_max), summary: text(`${(r.tags || []).join(' ')} ${r.description}`), posted_on: r.date?.slice(0, 10),
+      salary_text: money(r.salary_min, r.salary_max), summary: text(`${(r.tags || []).join(' ')} ${r.description}`), description: text(`${(r.tags || []).join(' ')} ${r.description}`, 9000), posted_on: r.date?.slice(0, 10),
     }));
   },
   async adzuna({ f, titles, places, env }) {
@@ -70,7 +70,7 @@ const READERS = {
       for (const it of j?.SearchResult?.SearchResultItems || []) {
         const d = it.MatchedObjectDescriptor || {};
         const pay = d.PositionRemuneration?.[0];
-        out.push({ title: d.PositionTitle, company: d.OrganizationName, location: d.PositionLocationDisplay, url: d.PositionURI, salary_text: pay ? money(pay.MinimumRange, pay.MaximumRange) : null, summary: text(d.UserArea?.Details?.JobSummary), posted_on: d.PublicationStartDate?.slice(0, 10) });
+        out.push({ title: d.PositionTitle, company: d.OrganizationName, location: d.PositionLocationDisplay, url: d.PositionURI, salary_text: pay ? money(pay.MinimumRange, pay.MaximumRange) : null, summary: text(d.UserArea?.Details?.JobSummary), description: text(`${d.UserArea?.Details?.JobSummary || ''} Qualifications: ${d.QualificationSummary || ''} Duties: ${(d.UserArea?.Details?.MajorDuties || []).join(' ')} Requirements: ${d.UserArea?.Details?.Requirements || ''}`, 9000), posted_on: d.PublicationStartDate?.slice(0, 10) });
       }
     }
     return out;
@@ -79,7 +79,7 @@ const READERS = {
     const out = [];
     for (const t of titles.slice(0, 2)) for (const p of places.slice(0, 1)) {
       const j = await get(f, `https://serpapi.com/search.json?${q({ engine: 'google_jobs', q: p ? `${t} ${p}` : t, api_key: env.SERPAPI_KEY })}`);
-      for (const r of j?.jobs_results || []) out.push({ title: r.title, company: r.company_name, location: r.location, url: r.apply_options?.[0]?.link || r.share_link, salary_text: r.detected_extensions?.salary, summary: text(r.description) });
+      for (const r of j?.jobs_results || []) out.push({ title: r.title, company: r.company_name, location: r.location, url: r.apply_options?.[0]?.link || r.share_link, salary_text: r.detected_extensions?.salary, summary: text(r.description), description: text(`${r.description || ''} ${(r.job_highlights || []).map((h) => `${h.title}: ${(h.items || []).join(' ')}`).join(' ')}`, 9000) });
     }
     return out;
   },
