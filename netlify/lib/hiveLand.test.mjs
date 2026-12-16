@@ -47,7 +47,7 @@ test('anchors: label needed, coordinates bounded', () => {
 
 test('load, create, change and remove go through the person', async () => {
   const ctx = ctxFor([]);
-  assert.deepEqual(await load(ctx), { searches: [], anchors: [], listings: [], jobs: [] });
+  assert.deepEqual(await load(ctx), { searches: [], anchors: [], listings: [], feeds: [], scan: null, gmail: 0, jobs: [] });
   assert.deepEqual(await create(ctxFor(), { what: 'listing', title: 'A' }), { id: 'new' });
   await assert.rejects(change(ctxFor([]), { what: 'listing', id: ID, notes: 'x' }), /gone/);
   await assert.rejects(change(ctxFor([]), { what: 'listing', id: 'nope', notes: 'x' }), /Which one/);
