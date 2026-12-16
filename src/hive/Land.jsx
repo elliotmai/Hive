@@ -405,7 +405,11 @@ const CANT = [
 ];
 
 const BLM_URL = 'https://www.federalregister.gov/api/v1/documents.json?conditions[term]="notice of realty action" "competitive sale"&conditions[agencies][]=land-management-bureau&conditions[type][]=NOTICE&order=newest&per_page=30&fields[]=title&fields[]=html_url&fields[]=abstract&fields[]=publication_date';
-const OPEN_SOURCES = [['Federal land sales (BLM)', 'Public land the Bureau of Land Management offers at auction, from the government’s open Federal Register. Mostly the West.', BLM_URL]];
+const UC_URL = 'https://www.unitedcountry.com/sitemap.xml';
+const OPEN_SOURCES = [
+  ['Federal land sales (BLM)', 'Public land the Bureau of Land Management offers at auction, from the government’s open Federal Register. Mostly the West.', BLM_URL],
+  ['United Country listings', 'Farms, ranches and land from United Country, a broker network whose site allows automated reading. Land reads only new ones, slowly, from every state; ones that miss a must go straight to Passed.', UC_URL],
+];
 
 function Finding({ searches, feeds, scan, gmail, send, load, setNote }) {
   const [url, setUrl] = useState('');
