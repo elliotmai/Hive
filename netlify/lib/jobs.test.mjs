@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  actToken, addResume, importLogins, boardJobs, cleanProfile, dedupeKey, mailText, norm, plausible, readActToken, readMail, sameCompany, scoreListings, seal, sweepStale, unseal,
+  actToken, addResume, cleanListing, importLogins, boardJobs, cleanProfile, dedupeKey, mailText, norm, plausible, readActToken, readMail, sameCompany, scoreListings, seal, sweepStale, unseal,
 } from './jobs.mjs';
 import { handle } from '../functions/jobs.mjs';
 import { zipSync, strToU8 } from 'fflate';
@@ -210,4 +210,28 @@ test('re-scoring: blocked open listings are skipped, the rest scored, and a newe
   assert.ok(calls.some((q) => q.includes('set score')), 'the other one scored');
   assert.ok(profileChanged({ words_avoid: [] }, { words_avoid: ['x'] }));
   assert.ok(!profileChanged({ min_score: 70, titles: ['a'] }, { min_score: 80, titles: ['a'] }));
+});
+
+test('job sites: keyless ones are on, keyed ones wait, and results are cleaned and de-duplicated', async () => {
+  const { searchSources, sourceStatus } = await import('./jobsSearch.mjs');
+  const st = sourceStatus({});
+  assert.ok(st.find((x) => x.id === 'remotive').on);
+  assert.deepEqual(st.find((x) => x.id === 'adzuna').needs, ['ADZUNA_APP_ID', 'ADZUNA_APP_KEY']);
+  assert.ok(sourceStatus({ SERPAPI_KEY: 'k' }).find((x) => x.id === 'serpapi').on);
+  const urls = [];
+  const f = async (url) => {
+    urls.push(String(url));
+    const body = String(url).includes('remotive')
+      ? { jobs: [{ title: 'Software Engineer', company_name: 'Acme', url: 'https://remotive.com/j/1', candidate_required_location: 'USA', description: '<p>Build things</p>', publication_date: '2026-12-10T00:00:00' }, { title: 'Software Engineer', company_name: 'Acme', url: 'https://remotive.com/j/1', candidate_required_location: 'USA' }] }
+      : (String(url).includes('remoteok') ? [{ legal: 'x' }, { position: 'Avionics Engineer', company: 'Y', url: 'https://remoteok.com/1' }]
+      : { results: [{ title: 'Data Engineer', company: { display_name: 'Z' }, location: { display_name: 'Austin' }, redirect_url: 'https://adzuna.com/1', salary_min: 90000, salary_max: 120000 }] });
+    return { ok: true, json: async () => body };
+  };
+  const profile = { titles: ['Software Engineer'], fields: [], locations: ['Austin'], remote: 'any', companies_avoid: [], words_avoid: ['avionics'] };
+  const out = await searchSources(profile, { f, env: { ADZUNA_APP_ID: 'a', ADZUNA_APP_KEY: 'b' }, clean: cleanListing, keep: (l) => plausible(profile, l) });
+  assert.deepEqual(out.listings.map((l) => `${l.source}:${l.title}`), ['remotive:Software Engineer', 'adzuna:Data Engineer']);
+  assert.ok(out.used.includes('adzuna'));
+  assert.ok(!urls.some((u) => u.includes('usajobs') || u.includes('serpapi')), 'sources without keys are never called');
+  const onsite = await searchSources({ ...profile, remote: 'onsite' }, { f, env: {}, clean: cleanListing });
+  assert.equal(onsite.listings.length, 0, 'remote-only sites are skipped for on-site');
 });
