@@ -54,7 +54,10 @@ export const REMOTE = ['any', 'remote', 'hybrid', 'onsite'];
 export const WEIGHT_KEYS = ['titles', 'fields', 'locations', 'work_style', 'salary', 'companies'];
 export const LEVELS = ['must', 'important', 'nice'];
 const cleanWeights = (w) => Object.fromEntries(WEIGHT_KEYS.map((k) => [k, LEVELS.includes(w?.[k]) ? w[k] : 'important']));
-export const levelOf = (profile, key) => (LEVELS.includes(profile?.weights?.[key]) ? profile.weights[key] : 'important');
+/** Older rows stored weights as a JSON string; read both shapes. */
+export const weightsOf = (w) => { try { const o = typeof w === 'string' ? JSON.parse(w) : w; return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
+const weightsOfList = (v) => { try { const o = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(o) ? o : []; } catch { return []; } };
+export const levelOf = (profile, key) => { const v = weightsOf(profile?.weights)[key]; return LEVELS.includes(v) ? v : 'important'; };
 /** The stages of an application, in order. rejected and withdrawn can happen at any stage. */
 export const STAGES = ['preparing', 'ready', 'applied', 'received', 'screening', 'interview', 'offer', 'accepted', 'rejected', 'withdrawn'];
 export const RANK = Object.fromEntries(STAGES.map((s, i) => [s, i]));
@@ -293,7 +296,7 @@ export async function refreshFound(ctx, profile, { claude, f } = {}) {
     const known = [...(profile.companies_want || []), ...have.map((c) => c.name)];
     const fresh = await discoverCompanies(profile, known, { claude, f });
     const list = [...have, ...fresh].slice(-FOUND_CAP);
-    await ctx.as((tx) => tx`update jobs.profile set companies_found = ${JSON.stringify(list)}::jsonb, companies_found_at = now()`);
+    await ctx.as((tx) => tx`update jobs.profile set companies_found = ${tx.json(list)}::jsonb, companies_found_at = now()`);
     return { list, added: fresh.length };
   } catch (e) {
     console.warn('[jobs] company discovery failed:', e.message);
@@ -316,16 +319,16 @@ export async function companyAction(ctx, { action, name, url } = {}) {
   if (action === 'link') {
     const link = careersUrl(url);
     if (!link) throw new FinanceError(400, 'Paste the company’s careers page link, starting with https://.');
-    await ctx.as((tx) => tx`update jobs.profile set companies_found = ${JSON.stringify(found.map((c) => (c === hit ? { ...c, url: link, status: 'linked' } : c)))}::jsonb`);
+    await ctx.as((tx) => tx`update jobs.profile set companies_found = ${tx.json(found.map((c) => (c === hit ? { ...c, url: link, status: 'linked' } : c)))}::jsonb`);
     return { link: true };
   }
   if (action === 'prefer') {
     const want = [...new Set([...(p.companies_want || []), hit.name])].slice(0, 60);
-    await ctx.as((tx) => tx`update jobs.profile set companies_want = ${want}::text[], companies_found = ${JSON.stringify(found.filter((c) => c !== hit))}::jsonb`);
+    await ctx.as((tx) => tx`update jobs.profile set companies_want = ${want}::text[], companies_found = ${tx.json(found.filter((c) => c !== hit))}::jsonb`);
     return { prefer: true };
   }
   if (action === 'hide') {
-    await ctx.as((tx) => tx`update jobs.profile set companies_found = ${JSON.stringify(found.map((c) => (c === hit ? { ...c, status: 'hidden' } : c)))}::jsonb`);
+    await ctx.as((tx) => tx`update jobs.profile set companies_found = ${tx.json(found.map((c) => (c === hit ? { ...c, status: 'hidden' } : c)))}::jsonb`);
     return { hide: true };
   }
   throw new FinanceError(400, 'Unknown choice.');
@@ -539,7 +542,8 @@ export async function buildPacket(profile, role, { claude }) {
 
 /** The profile row. With `pool`, resume_text also holds every uploaded resume, so scoring and writing see all their experience. */
 export async function getProfile(ctx, { pool = false } = {}) {
-  const [row] = await ctx.as((tx) => tx`select * from jobs.profile`);
+  const [raw] = await ctx.as((tx) => tx`select * from jobs.profile`);
+  const row = raw && { ...raw, weights: weightsOf(raw.weights), companies_found: Array.isArray(raw.companies_found) ? raw.companies_found : weightsOfList(raw.companies_found) };
   if (!row || !pool) return row || null;
   const files = await ctx.as((tx) => tx`select name, text_content from jobs.files where kind = 'resume' and status = 'ready' order by created_at`);
   const parts = [row.resume_text.trim(), ...files.map((f) => `--- Resume "${f.name}" ---\n${f.text_content.trim()}`)].filter(Boolean);
@@ -560,19 +564,20 @@ export async function learnedChoices(ctx, { each = 25 } = {}) {
 
 export async function saveProfile(ctx, p) {
   const [row] = await ctx.as((tx) => tx`insert into jobs.profile (locations, remote, titles, fields, companies_want, companies_avoid, words_avoid, weights, salary_min, resume_text, about, apply_mode, min_score, scan_daily, stale_days)
-    values (${p.locations}::text[], ${p.remote}, ${p.titles}::text[], ${p.fields}::text[], ${p.companies_want}::text[], ${p.companies_avoid}::text[], ${p.words_avoid}::text[], ${JSON.stringify(p.weights)}::jsonb, ${p.salary_min}, ${p.resume_text}, ${p.about}, ${p.apply_mode}, ${p.min_score}, ${p.scan_daily}, ${p.stale_days ?? 120})
+    values (${p.locations}::text[], ${p.remote}, ${p.titles}::text[], ${p.fields}::text[], ${p.companies_want}::text[], ${p.companies_avoid}::text[], ${p.words_avoid}::text[], ${tx.json(p.weights)}::jsonb, ${p.salary_min}, ${p.resume_text}, ${p.about}, ${p.apply_mode}, ${p.min_score}, ${p.scan_daily}, ${p.stale_days ?? 120})
     on conflict (user_id) do update set locations = excluded.locations, remote = excluded.remote, titles = excluded.titles, fields = excluded.fields,
       companies_want = excluded.companies_want, companies_avoid = excluded.companies_avoid, words_avoid = excluded.words_avoid, weights = excluded.weights, salary_min = excluded.salary_min, resume_text = excluded.resume_text,
       about = excluded.about, apply_mode = excluded.apply_mode, min_score = excluded.min_score, scan_daily = excluded.scan_daily, stale_days = excluded.stale_days, updated_at = now()
     returning *`);
-  return row;
+  return { ...row, weights: weightsOf(row.weights) };
 }
 
 /** Everything the page shows, without secrets. */
 export async function overview(ctx) {
   await sweepStale(ctx).catch((e) => console.warn('[jobs] stale sweep failed:', e.message));
   return ctx.as(async (tx) => {
-    const [profile] = await tx`select * from jobs.profile`;
+    const [rawProfile] = await tx`select * from jobs.profile`;
+    const profile = rawProfile && { ...rawProfile, weights: weightsOf(rawProfile.weights), companies_found: weightsOfList(rawProfile.companies_found) };
     const listings = await tx`select id, source, url, title, company, location, salary_text, summary, posted_on, score, reason, status, found_at
       from jobs.listings where status <> 'skipped' order by score desc nulls last, found_at desc limit 200`;
     const applications = await tx`select id, listing_id, company, title, url, status, assumed_from, auto, packet, notes, description, tailor, applied_on, created_at, updated_at from jobs.applications order by updated_at desc limit 300`;
@@ -1081,7 +1086,7 @@ export async function deleteFile(ctx, id) {
 }
 
 export async function startTailor(ctx, appId) {
-  const rows = await ctx.as((tx) => tx`update jobs.applications set tailor = ${JSON.stringify({ status: 'queued', at: new Date().toISOString() })}::jsonb
+  const rows = await ctx.as((tx) => tx`update jobs.applications set tailor = ${tx.json({ status: 'queued', at: new Date().toISOString() })}::jsonb
     where id = ${appId} and coalesce(tailor ->> 'status', '') not in ('queued', 'running') returning id`);
   return rows.length > 0;
 }
