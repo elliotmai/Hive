@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowSquareOut, ArrowsClockwise, Car, CaretLeft, Check, MapPin, MapTrifold, Plus, Question, Sliders, Trash, WarningCircle, X,
+  ArrowSquareOut, ArrowsClockwise, Binoculars, Car, CaretLeft, Check, MapPin, MapTrifold, Plus, Question, Sliders, Trash, WarningCircle, X,
 } from '@phosphor-icons/react';
 import '@/styles/land.css';
 import { callApi } from '@/data/api';
@@ -23,7 +23,7 @@ const CACHE_KEY = 'hive.land.cache';
 const PICK_KEY = 'hive.land.search';
 const cacheRead = () => { try { return JSON.parse(store.get(CACHE_KEY) || 'null'); } catch { return null; } };
 
-const TABS = [['matches', 'Matches'], ['wish', 'Wish list'], ['places', 'Places']];
+const TABS = [['matches', 'Matches'], ['wish', 'Wish list'], ['places', 'Places'], ['finding', 'Finding']];
 const KIND_LABEL = { work: 'Work', job: 'A job', family: 'Family', other: 'Other' };
 const JOB_STAGE = { interested: 'Interested', preparing: 'Preparing', ready: 'Ready', applied: 'Applied', received: 'Received', screening: 'Screening', interview: 'Interview', offer: 'Offer', accepted: 'Accepted' };
 const TRI = [['', 'Not sure'], ['true', 'Yes'], ['false', 'No']];
@@ -63,9 +63,9 @@ export function Land({ onHome, signedIn }) {
     const r = await callApi('/api/land');
     if (!live.current) return;
     if (r.ok) {
-      const { searches, anchors, listings, jobs = [] } = r.data;
-      setState({ loading: false, searches, anchors, listings, jobs });
-      store.set(CACHE_KEY, JSON.stringify({ searches, anchors, listings, jobs }));
+      const { searches, anchors, listings, jobs = [], feeds = [], scan = null, gmail = 0 } = r.data;
+      setState({ loading: false, searches, anchors, listings, jobs, feeds, scan, gmail });
+      store.set(CACHE_KEY, JSON.stringify({ searches, anchors, listings, jobs, feeds, scan, gmail }));
     } else setState((s) => ({ ...s, loading: false, error: r.data?.error || 'Land couldn’t load. Try again.' }));
   }, []);
   useEffect(() => { if (signedIn) load(); }, [signedIn, load]);
@@ -214,6 +214,7 @@ export function Land({ onHome, signedIn }) {
                   )}
 
                   {tab === 'wish' && <Wish searches={searches} search={search} anchors={anchors} setSheet={setSheet} setPick={(id) => { setPick(id); store.set(PICK_KEY, id); }} />}
+                  {tab === 'finding' && <Finding searches={searches} feeds={state.feeds || []} scan={state.scan} gmail={state.gmail || 0} send={send} load={load} setNote={setNote} />}
                   {tab === 'places' && <Places anchors={anchors} jobs={jobs} addJobs={addJobs} setSheet={setSheet} refreshAll={refreshAll} hasListings={listings.length > 0} />}
                 </>
               )}
@@ -389,6 +390,129 @@ function Wish({ searches, search, anchors, setSheet, setPick }) {
         </div>
       ))}
       <p className="ld-quiet">A <b>must</b> that a place misses moves it to the bottom with the reason. <b>Important</b> and <b>nice</b> rules raise or lower its match. A fact nobody has given never fails a must; it shows as a question to ask.</p>
+    </section>
+  );
+}
+
+/* ---------- finding ---------- */
+
+const CANT = [
+  ['Zillow, Trulia', 'Their terms forbid automated access, so Hive will not crawl them. Their saved-search emails are fine.'],
+  ['LandSearch', 'Their terms say no robots or scrapers. Use their email alerts.'],
+  ['LandWatch, Land.com, Lands of America', 'They turn away automated requests. Use their saved searches and email alerts.'],
+  ['Redfin, Realtor.com', 'No open feed for outside apps. Their saved-search emails work.'],
+  ['MLS and county parcel records', 'MLS needs a broker license, and counties each keep their own map system, so there is no one free source.'],
+];
+
+function Finding({ searches, feeds, scan, gmail, send, load, setNote }) {
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
+  const running = scan?.status === 'running';
+
+  // While a look is running, check back every few seconds so the result shows up.
+  useEffect(() => {
+    if (!running) return undefined;
+    const t = setInterval(load, 6000);
+    return () => clearInterval(t);
+  }, [running, load]);
+
+  const look = async () => {
+    setBusy(true);
+    const r = await callApi('/api/land/scan', { method: 'POST', body: {} });
+    if (!live.current) return;
+    setBusy(false);
+    if (!r.ok) { setNote(r.data?.error || 'Couldn’t start. Try again.'); return; }
+    setNote(r.data?.busy ? 'A look is already running.' : 'Looking now. This takes a minute or two.');
+    load();
+  };
+  const addFeed = async (e) => {
+    e.preventDefault();
+    if (!url.trim()) return;
+    const ok = await send('POST', { what: 'feed', url: url.trim() }, 'Feed added. Land reads it on the next look.');
+    if (ok && live.current) setUrl('');
+  };
+  const when = (t) => (t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  const res = scan?.result || {};
+
+  return (
+    <section className="ld-find" aria-label="Finding places">
+      <p className="ld-quiet">Land can look for you. Each morning it reads the listing-alert emails in your Gmail and any feeds below, scores every new place against your wish list, and pings you about the good ones.</p>
+
+      <div className="ld-card-plain">
+        <h2 className="ld-h">Alert emails</h2>
+        {gmail > 0
+          ? <p>Gmail is linked. Land reads alerts from the last week and every day after.</p>
+          : <p>Link a Gmail account in Finances first, so Land can read your alerts.</p>}
+        <p className="ld-quiet">On Zillow, Redfin, Realtor.com, LandWatch, Land.com, Lands of America or LandSearch, save a search with your acreage, price and area, and turn on email alerts. Each alert becomes a place here.</p>
+      </div>
+
+      <div className="ld-card-plain">
+        <h2 className="ld-h">Look now</h2>
+        <div className="ld-row-actions">
+          <button type="button" className="ld-btn is-primary" onClick={look} disabled={busy || running} aria-describedby="ld-look-why">
+            <Binoculars weight="bold" aria-hidden="true" />{running ? 'Looking…' : 'Look now'}
+          </button>
+        </div>
+        <p id="ld-look-why" className="ld-quiet">
+          {running && 'Reading your alerts and feeds. This page updates when it’s done.'}
+          {!running && !scan && 'Not run yet.'}
+          {!running && scan?.status === 'done' && `Last look ${when(scan.finished_at)}: ${res.fresh || 0} new ${res.fresh === 1 ? 'place' : 'places'} from ${res.emails || 0} emails and ${res.feedItems || 0} feed items. ${res.matches || 0} fit${res.matches === 1 ? 's' : ''} your wish list${res.notified ? `, ${res.notified} pinged` : ''}.`}
+          {!running && scan?.status === 'failed' && `Last look ${when(scan.finished_at)} didn’t finish: ${scan.error || 'unknown problem'}.`}
+        </p>
+      </div>
+
+      <div className="ld-card-plain">
+        <h2 className="ld-h">Every morning</h2>
+        {!searches.length && <p className="ld-quiet">Start a wish list first.</p>}
+        <ul className="ld-plain">
+          {searches.map((s) => (
+            <li key={s.id} className="ld-watch">
+              <label className="ld-check">
+                <input type="checkbox" checked={!!s.watch} onChange={(e) => send('PATCH', { what: 'search', id: s.id, watch: e.target.checked }, e.target.checked ? `Land will check every morning for “${s.name}”.` : 'Stopped checking.')} />
+                <span><strong>{s.name}</strong><small>Check every morning and ping me</small></span>
+              </label>
+              {s.watch && (
+                <label className="ld-field">Ping me at a match of
+                  <select value={s.notify_min ?? 60} onChange={(e) => send('PATCH', { what: 'search', id: s.id, notify_min: Number(e.target.value) })}>
+                    {[[40, '40% or more'], [60, '60% or more'], [80, '80% or more']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </label>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="ld-quiet">A place that misses a must is never pinged, and goes straight to Passed.</p>
+      </div>
+
+      <div className="ld-card-plain">
+        <h2 className="ld-h">Feeds</h2>
+        <p className="ld-quiet">An RSS or Atom link some sites give for a saved search, a county auction page, or a land broker’s blog.</p>
+        <ul className="ld-plain">
+          {feeds.map((f) => (
+            <li key={f.id} className="ld-line">
+              <span><strong>{f.label || f.url}</strong><small>{f.last_error ? `Problem: ${f.last_error}` : f.last_ok ? `Read ${when(f.last_ok)}` : 'Not read yet'}</small></span>
+              <button type="button" className="ld-icon" aria-label={`Remove ${f.label || f.url}`} onClick={() => send('DELETE', { what: 'feed', id: f.id }, 'Feed removed.')}><Trash weight="bold" aria-hidden="true" /></button>
+            </li>
+          ))}
+        </ul>
+        <form className="ld-feedform" onSubmit={addFeed}>
+          <label className="ld-field">Feed link
+            <input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
+          </label>
+          <button type="submit" className="ld-btn" disabled={!url.trim()} aria-describedby={!url.trim() ? 'ld-feed-why' : undefined}><Plus weight="bold" aria-hidden="true" />Add feed</button>
+          {!url.trim() && <span id="ld-feed-why" className="ld-why">Paste a link to add it.</span>}
+        </form>
+      </div>
+
+      <details className="ld-cant">
+        <summary>Sites Land can’t crawl, and why</summary>
+        <ul className="ld-plain">
+          {CANT.map(([n, why]) => <li key={n}><strong>{n}</strong><span>{why}</span></li>)}
+        </ul>
+        <p className="ld-quiet">You can still paste any listing’s text under Matches and Land reads it for you.</p>
+      </details>
     </section>
   );
 }
