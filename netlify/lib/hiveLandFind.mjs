@@ -11,7 +11,8 @@
  *      against the person's wish lists. Ones that miss a must in every list are put under
  *      Passed (recoverable). Good ones ping the phone.
  *
- * Hive does NOT crawl listing sites. Their terms forbid it (Zillow, LandSearch say so; LandWatch
+ * Hive crawls only the few sites listed in hiveLandCrawl.mjs, where robots.txt and the terms allow it.
+ * It does NOT crawl the big listing sites. Their terms forbid it (Zillow, LandSearch say so; LandWatch
  * answers automated requests with 403), and what they send by email is the allowed way in.
  * Email text is untrusted: Claude is told so, it can only return facts, and a link is
  * kept only if it appears word for word in the email.
@@ -25,6 +26,7 @@ import { accessToken, denFor, gmailGet, header, hiveUrl, listIds, pool, senderOf
 import { enrichListing, tidyListing } from './hiveLandAssist.mjs';
 import { mailText } from './jobs.mjs';
 import { env } from './shared.mjs';
+import { crawlSite, crawlerFor } from './hiveLandCrawl.mjs';
 
 export const FIND_MODEL = 'claude-haiku-5-5';
 const UA = 'HiveLand/1.0 (reads feeds its owner added; contact via Hive)';
@@ -184,7 +186,7 @@ export async function startScan(ctx) {
   });
 }
 
-export async function runFind(ctx, scanId, { claude, f = fetch, now = new Date(), send, enrich = enrichListing } = {}) {
+export async function runFind(ctx, scanId, { claude, f = fetch, now = new Date(), send, enrich = enrichListing, crawlWait = 1500 } = {}) {
   const fail = async (error) => {
     await ctx.as((tx) => tx`update land.scans set status = 'failed', finished_at = now(), error = ${String(error).slice(0, 500)} where id = ${scanId}`).catch(() => {});
     return { ok: false, error };
@@ -215,7 +217,7 @@ export async function runFind(ctx, scanId, { claude, f = fetch, now = new Date()
     const haveUrl = new Set(known.map((k) => k.url).filter(Boolean));
     for (const fd of feeds) {
       try {
-        const got = await fetchFeed(fd.url, { f });
+        const got = crawlerFor(fd.url) ? await crawlSite(fd.url, { f, days: Math.min(days, 4), skip: haveUrl, wait: crawlWait }) : await fetchFeed(fd.url, { f });
         await ctx.as((tx) => tx`update land.feeds set last_ok = now(), last_error = null where id = ${fd.id}`);
         for (const g of got.filter((x) => !haveUrl.has(x.link)).slice(0, 25)) {
           counts.feedItems += 1;
