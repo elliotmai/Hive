@@ -171,14 +171,14 @@ export function Jobs({ onHome, signedIn }) {
     if (!r.ok) flash(r, '', 'Couldn’t start the resume.');
     load();
   };
-  const download = async (fileId, name, mime) => {
+  const download = async (fileId, name) => {
     const token = await idToken();
     try {
       const res = await fetch(`/api/jobs/files/${fileId}`, { headers: { authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error('bad');
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
-      a.href = url; a.download = name || (mime?.includes('pdf') ? 'resume.pdf' : 'resume.docx');
+      a.href = url; a.download = name || 'resume';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch { setNote({ ok: false, text: 'Couldn’t download that file. Try again.' }); }
@@ -187,6 +187,20 @@ export function Jobs({ onHome, signedIn }) {
     const r = await api('/vault', { method: 'POST', body });
     if (r.ok) { setNote({ ok: true, text: `Login for ${body.company} is stored and sealed.` }); load(); return null; }
     return r.data?.error || 'Couldn’t store it.';
+  };
+  const importLogins = async (file) => {
+    if (!file) return 'Choose a file.';
+    if (file.size > 5 * 1024 * 1024) return 'That file is over 5 MB.';
+    const data = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result).split(',')[1] || '');
+      fr.onerror = rej;
+      fr.readAsDataURL(file);
+    }).catch(() => '');
+    if (!data) return 'Couldn’t read that file.';
+    const r = await api('/vault-import', { method: 'POST', body: { data } });
+    if (r.ok) { setNote({ ok: true, text: `Sealed ${r.data.stored} logins for ${r.data.companies} companies. Add your username to each one you use.` }); load(); return null; }
+    return r.data?.error || 'Couldn’t import that.';
   };
   const delLogin = async (v) => {
     const r = await api(`/vault/${v.id}`, { method: 'DELETE' });
@@ -241,7 +255,7 @@ export function Jobs({ onHome, signedIn }) {
           {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} busy={busy === 'profile'} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
             <Settings profile={profile} last={state.last} mailAccounts={state.mailAccounts} vault={state.vault || []} busy={busy} scanning={scanning}
-              onSave={saveProfile} onScan={scan} onAddLogin={addLogin} onDelLogin={delLogin} />
+              onSave={saveProfile} onScan={scan} onAddLogin={addLogin} onDelLogin={delLogin} onImportLogins={importLogins} />
           )}
         </div>
       </main>
@@ -566,10 +580,10 @@ function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, o
 
 function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload }) {
   const t = app.tailor;
-  const docx = (resumes || []).filter((r) => r.status === 'ready' && r.mime?.includes('wordprocessingml'));
+  const docx = (resumes || []).filter((r) => r.status === 'ready' && (r.mime?.includes('wordprocessingml') || r.mime?.includes('x-tex') || r.mime?.includes('x-latex')));
   const running = t && ['queued', 'running'].includes(t.status);
   const closed = ['rejected', 'withdrawn', 'accepted'].includes(app.status);
-  const why = !docx.length ? 'Add a Word (.docx) resume in Profile first. Hive edits your own file so the formatting stays yours.' : running ? 'Hive is building it now.' : '';
+  const why = !docx.length ? 'Add a Word (.docx) or LaTeX (Overleaf .zip) resume in Profile first. Hive edits your own file so the formatting stays yours.' : running ? 'Hive is building it now.' : '';
   const dirty = desc !== (app.description || '');
   return (
     <div className="job-tailor">
@@ -675,13 +689,13 @@ function ResumeFiles({ resumes, onUpload, onDelete, onDownload }) {
   return (
     <section className="job-files">
       <h2>Your resumes</h2>
-      <p className="job-hint">Upload every version you have. Hive pools the experience from all of them, then builds a resume for each role from your Word file so the style stays yours. PDF and text files add experience; for exact formatting, include a .docx.</p>
+      <p className="job-hint">Upload every version you have. Hive pools the experience from all of them, then builds a resume for each role from your Word file so the style stays yours. PDF and text files add experience; for exact formatting, include a .docx, or your LaTeX project (in Overleaf: Menu, Download, Source) and Hive hands back a .tex to drop into Overleaf.</p>
       {resumes.length > 0 && (
         <ul className="job-vault">
           {resumes.map((r) => (
             <li key={r.id}>
               <div><b>{r.name}</b>
-                <small>{r.status === 'reading' ? 'Reading…' : r.status === 'failed' ? `Couldn’t read it. ${r.error || ''}` : `${r.mime?.includes('wordprocessingml') ? 'Word' : r.mime?.includes('pdf') ? 'PDF' : 'Text'} · ${(r.chars || 0).toLocaleString()} characters`}</small></div>
+                <small>{r.status === 'reading' ? 'Reading…' : r.status === 'failed' ? `Couldn’t read it. ${r.error || ''}` : `${r.mime?.includes('wordprocessingml') ? 'Word' : r.mime?.includes('pdf') ? 'PDF' : r.mime?.includes('tex') ? 'LaTeX' : 'Text'} · ${(r.chars || 0).toLocaleString()} characters`}</small></div>
               <span className="job-row-actions">
                 {r.status === 'ready' && <button type="button" className="job-btn is-quiet" onClick={() => onDownload(r.id, r.name)} aria-label={`Download ${r.name}`}><DownloadSimple weight="bold" aria-hidden="true" /></button>}
                 <button type="button" className="job-btn is-quiet is-bad" onClick={() => onDelete(r)} aria-label={`Delete ${r.name}`}><Trash weight="bold" aria-hidden="true" />Delete</button>
@@ -690,7 +704,7 @@ function ResumeFiles({ resumes, onUpload, onDelete, onDownload }) {
           ))}
         </ul>
       )}
-      <input ref={input} type="file" hidden accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" onChange={pick} />
+      <input ref={input} type="file" hidden accept=".docx,.pdf,.txt,.md,.tex,.zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain,application/zip" onChange={pick} />
       <button type="button" className="job-btn" disabled={sending} onClick={() => input.current?.click()}><FileArrowUp weight="bold" aria-hidden="true" />{sending ? 'Uploading…' : 'Upload a resume'}</button>
       {err && <p className="job-err" role="alert">{err}</p>}
     </section>
@@ -709,7 +723,9 @@ const MODES = [
   { id: 'auto', name: 'Prepare matches for me', text: 'For up to three strong matches a scan, write the packet without asking and put it in Ready to send. You still send it.' },
 ];
 
-function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, onScan, onAddLogin, onDelLogin }) {
+function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, onScan, onAddLogin, onDelLogin, onImportLogins }) {
+  const [impErr, setImpErr] = useState('');
+  const impRef = useRef(null);
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState({ company: '', portal_url: '', username: '', password: '' });
   const [err, setErr] = useState('');
@@ -769,7 +785,16 @@ function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, 
             ))}
           </ul>
         )}
-        {!adding ? <button type="button" className="job-btn" onClick={() => setAdding(true)}><Plus weight="bold" aria-hidden="true" />Add a login</button> : (
+        <input ref={impRef} type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={async (e) => {
+          const file = e.target.files?.[0]; e.target.value = '';
+          if (file) setImpErr((await onImportLogins(file)) || '');
+        }} />
+        {!adding ? (
+          <div className="job-detail-row">
+            <button type="button" className="job-btn" onClick={() => setAdding(true)}><Plus weight="bold" aria-hidden="true" />Add a login</button>
+            <button type="button" className="job-btn" onClick={() => impRef.current?.click()}><FileArrowUp weight="bold" aria-hidden="true" />Import from a spreadsheet (.xlsx)</button>
+          </div>
+        ) : (
           <form className="job-form" onSubmit={async (e) => {
             e.preventDefault();
             const m = await onAddLogin({ ...f, portal_url: f.portal_url.trim() || undefined });
@@ -784,6 +809,7 @@ function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, 
             <div className="job-detail-row"><button type="submit" className="job-btn is-primary">Seal and store</button><button type="button" className="job-btn is-quiet" onClick={() => setAdding(false)}>Cancel</button></div>
           </form>
         )}
+        {impErr && <p className="job-err" role="alert">{impErr}</p>}
       </section>
       <p className="job-hint">Only you see Job Search. It keeps roles, dates and short notes about your applications, never the emails themselves.</p>
     </div>
