@@ -499,6 +499,29 @@ export async function saveVault(ctx, b) {
   return row;
 }
 
+/** Marks a login that came from a spreadsheet, which has no usernames. */
+export const SHEET_USER = '(from spreadsheet: add your username)';
+
+/**
+ * Seal the logins in an uploaded spreadsheet into the vault. Replaces the
+ * ones a previous import made, so running it twice leaves one copy. Returns
+ * counts only; the passwords are never returned or logged.
+ */
+export async function importLogins(ctx, b) {
+  const data = typeof b?.data === 'string' ? b.data.replace(/^data:[^,]*,/, '') : '';
+  const bytes = bytesOf(data);
+  if (!bytes.length) throw new FinanceError(400, 'Choose the spreadsheet file.');
+  if (bytes.length > 5 * 1024 * 1024) throw new FinanceError(413, 'That file is over 5 MB.');
+  const logins = readLogins(bytes);
+  if (!logins.length) throw new FinanceError(400, 'No passwords found. Hive looks for sheets with “Company Name” and “Password” columns.');
+  const sealed = logins.slice(0, 300).map((l) => ({ company: l.company, cipher: seal(l.password) }));
+  await ctx.as(async (tx) => {
+    await tx`delete from jobs.vault where username = ${SHEET_USER}`;
+    for (const l of sealed) await tx`insert into jobs.vault (company, username, secret_cipher) values (${l.company}, ${SHEET_USER}, ${l.cipher})`;
+  });
+  return { stored: sealed.length, companies: new Set(sealed.map((l) => l.company.toLowerCase())).size };
+}
+
 /* ----------------------------------------------------------- the scan -- */
 
 const STILL_OPEN = (s) => !['rejected', 'withdrawn', 'accepted'].includes(s);

@@ -188,6 +188,20 @@ export function Jobs({ onHome, signedIn }) {
     if (r.ok) { setNote({ ok: true, text: `Login for ${body.company} is stored and sealed.` }); load(); return null; }
     return r.data?.error || 'Couldn’t store it.';
   };
+  const importLogins = async (file) => {
+    if (!file) return 'Choose a file.';
+    if (file.size > 5 * 1024 * 1024) return 'That file is over 5 MB.';
+    const data = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result).split(',')[1] || '');
+      fr.onerror = rej;
+      fr.readAsDataURL(file);
+    }).catch(() => '');
+    if (!data) return 'Couldn’t read that file.';
+    const r = await api('/vault-import', { method: 'POST', body: { data } });
+    if (r.ok) { setNote({ ok: true, text: `Sealed ${r.data.stored} logins for ${r.data.companies} companies. Add your username to each one you use.` }); load(); return null; }
+    return r.data?.error || 'Couldn’t import that.';
+  };
   const delLogin = async (v) => {
     const r = await api(`/vault/${v.id}`, { method: 'DELETE' });
     flash(r, `Login for ${v.company} is deleted.`, 'Couldn’t delete it.');
@@ -241,7 +255,7 @@ export function Jobs({ onHome, signedIn }) {
           {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} busy={busy === 'profile'} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
             <Settings profile={profile} last={state.last} mailAccounts={state.mailAccounts} vault={state.vault || []} busy={busy} scanning={scanning}
-              onSave={saveProfile} onScan={scan} onAddLogin={addLogin} onDelLogin={delLogin} />
+              onSave={saveProfile} onScan={scan} onAddLogin={addLogin} onDelLogin={delLogin} onImportLogins={importLogins} />
           )}
         </div>
       </main>
@@ -709,7 +723,9 @@ const MODES = [
   { id: 'auto', name: 'Prepare matches for me', text: 'For up to three strong matches a scan, write the packet without asking and put it in Ready to send. You still send it.' },
 ];
 
-function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, onScan, onAddLogin, onDelLogin }) {
+function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, onScan, onAddLogin, onDelLogin, onImportLogins }) {
+  const [impErr, setImpErr] = useState('');
+  const impRef = useRef(null);
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState({ company: '', portal_url: '', username: '', password: '' });
   const [err, setErr] = useState('');
@@ -769,7 +785,16 @@ function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, 
             ))}
           </ul>
         )}
-        {!adding ? <button type="button" className="job-btn" onClick={() => setAdding(true)}><Plus weight="bold" aria-hidden="true" />Add a login</button> : (
+        <input ref={impRef} type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={async (e) => {
+          const file = e.target.files?.[0]; e.target.value = '';
+          if (file) setImpErr((await onImportLogins(file)) || '');
+        }} />
+        {!adding ? (
+          <div className="job-detail-row">
+            <button type="button" className="job-btn" onClick={() => setAdding(true)}><Plus weight="bold" aria-hidden="true" />Add a login</button>
+            <button type="button" className="job-btn" onClick={() => impRef.current?.click()}><FileArrowUp weight="bold" aria-hidden="true" />Import from a spreadsheet (.xlsx)</button>
+          </div>
+        ) : (
           <form className="job-form" onSubmit={async (e) => {
             e.preventDefault();
             const m = await onAddLogin({ ...f, portal_url: f.portal_url.trim() || undefined });
@@ -784,6 +809,7 @@ function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, 
             <div className="job-detail-row"><button type="submit" className="job-btn is-primary">Seal and store</button><button type="button" className="job-btn is-quiet" onClick={() => setAdding(false)}>Cancel</button></div>
           </form>
         )}
+        {impErr && <p className="job-err" role="alert">{impErr}</p>}
       </section>
       <p className="job-hint">Only you see Job Search. It keeps roles, dates and short notes about your applications, never the emails themselves.</p>
     </div>
