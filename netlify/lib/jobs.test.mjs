@@ -235,3 +235,18 @@ test('job sites: keyless ones are on, keyed ones wait, and results are cleaned a
   const onsite = await searchSources({ ...profile, remote: 'onsite' }, { f, env: {}, clean: cleanListing });
   assert.equal(onsite.listings.length, 0, 'remote-only sites are skipped for on-site');
 });
+
+test('weights: a must on work style filters, companies are only a boost, and defaults are important', async () => {
+  const remote = { titles: [], fields: [], companies_avoid: [], remote: 'remote', companies_want: ['Acme'], weights: { work_style: 'must' } };
+  assert.ok(!plausible(remote, { company: 'Z', title: 'Engineer', location: 'Austin, TX' }), 'on-site role dropped');
+  assert.ok(plausible(remote, { company: 'Z', title: 'Engineer', location: 'Remote (US)' }));
+  assert.ok(plausible(remote, { company: 'Z', title: 'Engineer' }), 'no location: left to scoring');
+  assert.ok(plausible({ ...remote, weights: {} }, { company: 'Z', title: 'Engineer', location: 'Austin' }), 'important is not a hard filter');
+  assert.ok(plausible(remote, { company: 'Other Co', title: 'Engineer', location: 'Remote' }), 'a company not listed still passes');
+  assert.ok(!plausible({ ...remote, weights: { companies: 'must' } }, { company: 'Other Co', title: 'x', location: 'Remote' }));
+  assert.deepEqual(cleanProfile({ weights: { work_style: 'must', salary: 'bogus' } }).weights, { titles: 'important', fields: 'important', locations: 'important', work_style: 'must', salary: 'important', companies: 'important' });
+  const claude = { beta: { messages: { create: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'score_listings', input: { scores: [{ id: 'a', score: 70, reason: 'ok' }, { id: 'b', score: 70, reason: 'ok' }] } }] }) } } };
+  const m = await scoreListings({ ...remote, locations: [], resume_text: '', weights: {} }, [{ id: 'a', title: 't', company: 'Acme' }, { id: 'b', title: 't', company: 'Other' }], { claude });
+  assert.equal(m.get('a').score, 80, 'preferred company gets a boost');
+  assert.equal(m.get('b').score, 70);
+});

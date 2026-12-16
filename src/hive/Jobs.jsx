@@ -630,16 +630,17 @@ const LINES = (list) => (list || []).join('\n');
 function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDownload }) {
   const [f, setF] = useState(() => ({
     titles: LINES(profile?.titles), fields: LINES(profile?.fields), locations: LINES(profile?.locations), remote: profile?.remote || 'any',
-    companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid), words_avoid: LINES(profile?.words_avoid),
+    companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid), words_avoid: LINES(profile?.words_avoid), weights: { titles: 'important', fields: 'important', locations: 'important', work_style: 'important', salary: 'important', companies: 'important', ...(profile?.weights || {}) },
     salary_min: profile?.salary_min ?? '', about: profile?.about || '', resume_text: profile?.resume_text || '',
   }));
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const lvl = (k) => ({ level: f.weights[k], onLevel: (v) => setF({ ...f, weights: { ...f.weights, [k]: v } }) });
   const submit = async (e) => {
     e.preventDefault();
     setErr(await onSave({
       ...profile, titles: toList(f.titles), fields: toList(f.fields), locations: toList(f.locations), remote: f.remote,
-      companies_want: toList(f.companies_want), companies_avoid: toList(f.companies_avoid), words_avoid: toList(f.words_avoid),
+      companies_want: toList(f.companies_want), companies_avoid: toList(f.companies_avoid), words_avoid: toList(f.words_avoid), weights: f.weights,
       salary_min: f.salary_min === '' ? null : Number(f.salary_min), about: f.about, resume_text: f.resume_text,
       apply_mode: profile?.apply_mode || 'ask', min_score: profile?.min_score ?? 70, scan_daily: profile?.scan_daily !== false, stale_days: profile?.stale_days ?? 120,
     }) || '');
@@ -651,18 +652,18 @@ function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDown
         <p>Hive matches roles against this and your resume. One item per line. Everything stays private to you.</p>
       </div>
       <div className="job-two">
-        <Field label="Job titles you’d take" hint="One per line"><textarea rows={4} value={f.titles} onChange={set('titles')} placeholder={'Operations manager\nProject coordinator'} /></Field>
-        <Field label="Fields or industries" hint="One per line"><textarea rows={4} value={f.fields} onChange={set('fields')} placeholder={'Agriculture\nLogistics'} /></Field>
-        <Field label="Locations" hint="Cities or regions"><textarea rows={3} value={f.locations} onChange={set('locations')} placeholder={'Austin, TX\nDallas, TX'} /></Field>
-        <Field label="Work style">
+        <Weighted label="Job titles you’d take" hint="One per line" {...lvl('titles')}><textarea rows={4} value={f.titles} onChange={set('titles')} placeholder={'Operations manager\nProject coordinator'} /></Weighted>
+        <Weighted label="Fields or industries" hint="One per line" {...lvl('fields')}><textarea rows={4} value={f.fields} onChange={set('fields')} placeholder={'Agriculture\nLogistics'} /></Weighted>
+        <Weighted label="Locations" hint="Cities or regions" {...lvl('locations')}><textarea rows={3} value={f.locations} onChange={set('locations')} placeholder={'Austin, TX\nDallas, TX'} /></Weighted>
+        <Weighted label="Work style" {...lvl('work_style')}>
           <select value={f.remote} onChange={set('remote')}>
             <option value="any">Any of these</option><option value="remote">Remote only</option><option value="hybrid">Hybrid is fine</option><option value="onsite">On site</option>
           </select>
-        </Field>
-        <Field label="Companies to watch" hint="Hive reads their public job boards (Greenhouse, Lever, Ashby) every morning"><textarea rows={4} value={f.companies_want} onChange={set('companies_want')} /></Field>
+        </Weighted>
+        <Weighted label="Preferred companies" hint="Your first choices, not the only ones. Hive reads their job boards every morning, and gives them a boost; other companies still show up." {...lvl('companies')}><textarea rows={4} value={f.companies_want} onChange={set('companies_want')} /></Weighted>
         <Field label="Companies to skip"><textarea rows={4} value={f.companies_avoid} onChange={set('companies_avoid')} /></Field>
         <Field label="Words to block" hint="Roles with any of these in the title or description are dropped, never scored or pinged"><textarea rows={3} value={f.words_avoid} onChange={set('words_avoid')} placeholder={'avionics'} /></Field>
-        <Field label="Lowest yearly salary" hint="Roles that show less than this score low"><input type="number" inputMode="numeric" min="0" step="1000" value={f.salary_min} onChange={set('salary_min')} placeholder="85000" /></Field>
+        <Weighted label="Lowest yearly salary" hint="Roles that show less than this score low" {...lvl('salary')}><input type="number" inputMode="numeric" min="0" step="1000" value={f.salary_min} onChange={set('salary_min')} placeholder="85000" /></Weighted>
         <Field label="Anything else" hint="What matters to you in a job"><textarea rows={3} value={f.about} onChange={set('about')} maxLength={2000} /></Field>
       </div>
       <Field label="Your resume" hint="Paste the text. Hive writes applications only from what’s here, and never invents experience.">
@@ -729,6 +730,20 @@ function ResumeFiles({ resumes, onUpload, onDelete, onDownload }) {
 
 function Field({ label, hint, children }) {
   return <label className="job-field-block"><span className="job-label">{label}</span>{children}{hint && <small>{hint}</small>}</label>;
+}
+
+const LEVELS = [['must', 'Must have'], ['important', 'Important'], ['nice', 'Nice to have']];
+/** Field with a "how much this matters" choice under it. */
+function Weighted({ label, hint, level, onLevel, children }) {
+  return (
+    <div className="job-weighted">
+      <Field label={label} hint={hint}>{children}</Field>
+      <label className="job-level">
+        <span>How much it matters</span>
+        <select value={level} onChange={(e) => onLevel(e.target.value)}>{LEVELS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+      </label>
+    </div>
+  );
 }
 
 /* ------------------------------------------------------------ Settings -- */
