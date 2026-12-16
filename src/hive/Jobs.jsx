@@ -24,6 +24,16 @@ const TABS = [
   { id: 'settings', name: 'Settings' },
 ];
 
+/** A file's bytes as base64, or '' when it can't be read (for instance an iCloud file not yet downloaded). */
+async function fileData(file) {
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  } catch { return ''; }
+}
+
 async function api(path, { method = 'GET', body } = {}) {
   const token = await idToken();
   if (!token) return { ok: false, status: 401, data: { error: 'Sign in to Hive first.' } };
@@ -150,13 +160,8 @@ export function Jobs({ onHome, signedIn }) {
   const uploadResume = async (file) => {
     if (!file) return 'Choose a file.';
     if (file.size > 3 * 1024 * 1024) return 'That file is over 3 MB. Save it again without images.';
-    const data = await new Promise((res, rej) => {
-      const fr = new FileReader();
-      fr.onload = () => res(String(fr.result).split(',')[1] || '');
-      fr.onerror = rej;
-      fr.readAsDataURL(file);
-    }).catch(() => '');
-    if (!data) return 'Couldn’t read that file.';
+    const data = await fileData(file);
+    if (!data) return 'Couldn’t read that file. If it lives in iCloud or Google Drive, open it in Files first so it’s downloaded, then try again.';
     const r = await api('/resumes', { method: 'POST', body: { filename: file.name, data } });
     if (r.ok) { setNote({ ok: true, text: r.data?.status === 'reading' ? `${file.name} is added. Hive is reading it.` : `${file.name} is added.` }); load(); return null; }
     return r.data?.error || 'Couldn’t add that resume.';
@@ -191,13 +196,8 @@ export function Jobs({ onHome, signedIn }) {
   const importLogins = async (file) => {
     if (!file) return 'Choose a file.';
     if (file.size > 5 * 1024 * 1024) return 'That file is over 5 MB.';
-    const data = await new Promise((res, rej) => {
-      const fr = new FileReader();
-      fr.onload = () => res(String(fr.result).split(',')[1] || '');
-      fr.onerror = rej;
-      fr.readAsDataURL(file);
-    }).catch(() => '');
-    if (!data) return 'Couldn’t read that file.';
+    const data = await fileData(file);
+    if (!data) return 'Couldn’t read that file. If it lives in iCloud or Google Drive, open it in Files first so it’s downloaded, then try again.';
     const r = await api('/vault-import', { method: 'POST', body: { data } });
     if (r.ok) { setNote({ ok: true, text: `Sealed ${r.data.stored} logins for ${r.data.companies} companies. Add your username to each one you use.` }); load(); return null; }
     return r.data?.error || 'Couldn’t import that.';
@@ -674,14 +674,30 @@ function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDown
   );
 }
 
+/**
+ * A file button that works on iPhone: the real input is inside the label (so a
+ * tap on the label opens the picker, no script click), it is visually hidden
+ * but not display:none, and it has no accept filter, because iOS greys out
+ * files whose type it doesn't match (.xlsx, .zip). The server checks the type.
+ */
+function FilePick({ label, busyLabel, busy, onFile }) {
+  return (
+    <label className={`job-btn job-pick${busy ? ' is-busy' : ''}`}>
+      <FileArrowUp weight="bold" aria-hidden="true" />{busy ? busyLabel : label}
+      <input type="file" className="job-sr" disabled={busy} onChange={(e) => {
+        const file = e.target.files?.[0];
+        if (file) onFile(file);
+        // Reset after the picker closes so the same file can be chosen again.
+        setTimeout(() => { try { e.target.value = ''; } catch { /* already gone */ } }, 0);
+      }} />
+    </label>
+  );
+}
+
 function ResumeFiles({ resumes, onUpload, onDelete, onDownload }) {
   const [err, setErr] = useState('');
   const [sending, setSending] = useState(false);
-  const input = useRef(null);
-  const pick = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const pick = async (file) => {
     setSending(true);
     setErr((await onUpload(file)) || '');
     setSending(false);
@@ -704,8 +720,7 @@ function ResumeFiles({ resumes, onUpload, onDelete, onDownload }) {
           ))}
         </ul>
       )}
-      <input ref={input} type="file" hidden accept=".docx,.pdf,.txt,.md,.tex,.zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain,application/zip" onChange={pick} />
-      <button type="button" className="job-btn" disabled={sending} onClick={() => input.current?.click()}><FileArrowUp weight="bold" aria-hidden="true" />{sending ? 'Uploading…' : 'Upload a resume'}</button>
+      <FilePick busy={sending} onFile={pick} label="Upload a resume" busyLabel="Uploading…" />
       {err && <p className="job-err" role="alert">{err}</p>}
     </section>
   );
@@ -725,7 +740,7 @@ const MODES = [
 
 function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, onScan, onAddLogin, onDelLogin, onImportLogins }) {
   const [impErr, setImpErr] = useState('');
-  const impRef = useRef(null);
+  const [impBusy, setImpBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState({ company: '', portal_url: '', username: '', password: '' });
   const [err, setErr] = useState('');
@@ -785,14 +800,10 @@ function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, 
             ))}
           </ul>
         )}
-        <input ref={impRef} type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={async (e) => {
-          const file = e.target.files?.[0]; e.target.value = '';
-          if (file) setImpErr((await onImportLogins(file)) || '');
-        }} />
         {!adding ? (
           <div className="job-detail-row">
             <button type="button" className="job-btn" onClick={() => setAdding(true)}><Plus weight="bold" aria-hidden="true" />Add a login</button>
-            <button type="button" className="job-btn" onClick={() => impRef.current?.click()}><FileArrowUp weight="bold" aria-hidden="true" />Import from a spreadsheet (.xlsx)</button>
+            <FilePick busy={impBusy} label="Import from a spreadsheet (.xlsx)" busyLabel="Sealing…" onFile={async (file) => { setImpBusy(true); setImpErr((await onImportLogins(file)) || ''); setImpBusy(false); }} />
           </div>
         ) : (
           <form className="job-form" onSubmit={async (e) => {
