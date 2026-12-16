@@ -10,6 +10,7 @@ export const WHATS_NEW = [
     date: 'December 2026',
     items: [
       'Land: it now looks for places on its own. Each morning it reads the listing-alert emails in your Gmail (Zillow, Redfin, Realtor.com, LandWatch and more) and any feeds you add, scores new places against your wish list, drops ones that miss a must, and pings your phone about the good ones. There is a Look now button, and a plain list of the sites that can’t be crawled and why.',
+      'Tasks: adding several tasks at once no longer makes copies of each one. They are added together and reach Google Tasks once.',
       'Brain: a new Live tab shows your Claude sessions as they work, step by step. Pick one to watch what it is doing, what it says between steps and its reasoning, with pauses marked. Only you can see yours.',
       'Land: a new app for finding land and homes. Tell it what you want as rules (at least 40 acres, a barn, away from neighborhoods, how many minutes from work), paste in listings you find, and it ranks them, says exactly which rule each one misses, and lists what to ask the seller.',
       'Land: roles from Job Search that you are interested in or applying for show up under Places, one tap to add. Land finds them on the map and shows the drive time from every listing.',

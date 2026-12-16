@@ -64,7 +64,8 @@ export function parseTaskBatch(text, now = new Date()) {
       if (t.title) out.push(t);
     }
   }
-  return out;
+  const seen = new Set(); // the same task twice on one day is one task
+  return out.filter((t) => { const k = `${t.title.toLowerCase()}|${t.due}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 /** "buy hay tomorrow" → { title: 'buy hay', due: '2026-12-05' }. No day word, no due date. */
