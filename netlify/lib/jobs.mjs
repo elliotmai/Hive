@@ -367,7 +367,7 @@ export async function getProfile(ctx, { pool = false } = {}) {
   if (!row || !pool) return row || null;
   const files = await ctx.as((tx) => tx`select name, text_content from jobs.files where kind = 'resume' and status = 'ready' order by created_at`);
   const parts = [row.resume_text.trim(), ...files.map((f) => `--- Resume "${f.name}" ---\n${f.text_content.trim()}`)].filter(Boolean);
-  return { ...row, resume_text: parts.join('\n\n').slice(0, 40000) };
+  return { ...row, resume_text: parts.join('\n\n').slice(0, 60000) };
 }
 
 export async function saveProfile(ctx, p) {
@@ -802,7 +802,13 @@ export async function addResume(ctx, b) {
   } else if (ext === 'txt' || ext === 'md') {
     mime = 'text/plain'; text = bytes.toString('utf8').replace(/\u0000/g, '').slice(0, 60000);
     if (text.trim().length < 80) throw new FinanceError(400, 'That file is nearly empty.');
-  } else throw new FinanceError(400, 'Upload a Word (.docx), PDF or text file. For the exact formatting to carry over, use .docx.');
+  } else if (ext === 'zip' || ext === 'tex') {
+    const files = readTexFiles(bytes, filename);
+    mime = ext === 'zip' ? TEX_PROJECT : TEX;
+    text = texPool(files);
+    if (text.trim().length < 80) throw new FinanceError(400, 'Hive couldn’t find resume text in that LaTeX.');
+    note = `${variants(files).length || 1} versions found`;
+  } else throw new FinanceError(400, 'Upload a Word (.docx), PDF, text file, or an Overleaf project (.zip or .tex). For the exact formatting to carry over, use .docx or LaTeX.');
   const [row] = await ctx.as((tx) => tx`insert into jobs.files (kind, name, mime, bytes_b64, text_content, status)
     values ('resume', ${name}, ${mime}, ${bytes.toString('base64')}, ${text}, ${status}) returning id, status`);
   return { id: row.id, status: row.status, note };
@@ -852,12 +858,18 @@ export async function tailorFor(ctx, appId, { claude, f = fetch } = {}) {
     if (!app) return false;
     await save({ status: 'running' });
     const profile = await getProfile(ctx, { pool: true });
-    const files = await ctx.as((tx) => tx`select id, name, mime, bytes_b64 from jobs.files where kind = 'resume' and status = 'ready' and mime = ${DOCX} order by created_at`);
+    const files = await ctx.as((tx) => tx`select id, name, mime, bytes_b64 from jobs.files where kind = 'resume' and status = 'ready' and mime in (${DOCX}, ${TEX}, ${TEX_PROJECT}) order by created_at`);
     const docs = [];
     for (const file of files) {
-      try { const doc = readDocx(bytesOf(file.bytes_b64)); if (!doc.blocked) docs.push({ file, doc }); } catch { /* skip an unreadable one */ }
+      try {
+        if (file.mime === DOCX) { const doc = readDocx(bytesOf(file.bytes_b64)); if (!doc.blocked) docs.push({ id: file.id, kind: 'docx', file, doc, label: file.name }); }
+        else {
+          const tex = readTexFiles(bytesOf(file.bytes_b64), file.mime === TEX ? 'a.tex' : 'a.zip');
+          for (const v of variants(tex)) docs.push({ id: `${file.id}|${v.path}`, kind: 'tex', file, flat: v.flat, label: `${file.name}: ${v.label} (${v.path})` });
+        }
+      } catch { /* skip an unreadable one */ }
     }
-    if (!docs.length) return fail('Upload a Word (.docx) resume first. Hive edits it in place so your formatting stays exactly yours. (Resumes with text boxes can’t be used.)');
+    if (!docs.length) return fail('Upload a Word (.docx) or LaTeX (Overleaf .zip) resume first. Hive edits your own file in place so your formatting stays exactly yours. (Word resumes with text boxes can’t be used.)');
     if (!profile || profile.resume_text.trim().length < 80) return fail('Upload a resume first.');
 
     let job = (app.description || '').trim();
@@ -865,32 +877,43 @@ export async function tailorFor(ctx, appId, { claude, f = fetch } = {}) {
     if (!job) job = (app.summary || '').trim();
     const role = `${app.title} at ${app.company}${app.location ? `, ${app.location}` : ''}\n${job || '(no job description available)'}`;
 
+    const preview = (d) => (d.kind === 'docx' ? docxText(d.doc) : plain(d.flat)).slice(0, 4000);
     let pick = docs[0];
     if (docs.length > 1) {
       const chosen = await callTool(claude, {
         system: BASE_SYSTEM, tool: BASE_TOOL, max: 1000, model: resumeModel(),
-        content: `<role>\n${role}\n</role>\n\n${docs.map((d) => `<resume id="${d.file.id}" name="${d.file.name}">\n${docxText(d.doc).slice(0, 5000)}\n</resume>`).join('\n')}`,
+        content: `<role>\n${role}\n</role>\n\n${docs.map((d) => `<resume id="${d.id}" name="${d.label}">\n${preview(d)}\n</resume>`).join('\n')}`,
       });
-      pick = docs.find((d) => d.file.id === chosen.id) || docs[0];
+      pick = docs.find((d) => d.id === chosen.id) || docs[0];
     }
-    const numbered = pick.doc.paras.filter((p) => p.text.trim()).map((p) => `[${p.i}]${p.list ? ' (bullet)' : ''}${protectedPara(p) ? ' (fixed)' : ''} ${p.text.replace(/\t/g, '  ')}`).join('\n');
+    const tex = pick.kind === 'tex';
+    const numbered = tex
+      ? texParas(pick.flat).filter((p) => p.editable).map((p) => `[${p.i}]${p.list ? ' (bullet)' : ''} ${p.raw.trim()}`).join('\n')
+      : pick.doc.paras.filter((p) => p.text.trim()).map((p) => `[${p.i}]${p.list ? ' (bullet)' : ''}${protectedPara(p) ? ' (fixed)' : ''} ${p.text.replace(/\t/g, '  ')}`).join('\n');
     const plan = await callTool(claude, {
-      system: TAILOR_SYSTEM, tool: RESUME_TOOL, max: 12000, model: resumeModel(),
-      content: `<role>\n${role}\n</role>\n\n<pool>\n${profile.resume_text.slice(0, 30000)}\n</pool>\n\n<resume name="${pick.file.name}">\n${numbered}\n</resume>`,
+      system: tex ? TEX_SYSTEM : TAILOR_SYSTEM, tool: RESUME_TOOL, max: 12000, model: resumeModel(),
+      content: `<role>\n${role}\n</role>\n\n<pool>\n${profile.resume_text.slice(0, 45000)}\n</pool>\n\n<resume name="${pick.label}">\n${numbered}\n</resume>`,
     });
     const ops = (plan.ops || []).filter((o) => Number.isInteger(o?.i)).map((o) => ({ i: o.i, text: o.text === null ? null : typeof o.text === 'string' ? o.text : undefined })).filter((o) => o.text !== undefined);
     const inserts = (plan.inserts || []).filter((x) => Number.isInteger(x?.after) && Number.isInteger(x?.like));
-    const built = applyEdits(pick.doc, { ops, inserts }, profile.resume_text);
-    const outDoc = readDocx(built.buffer);
-    const name = `${fileName(app.company, app.title)}.docx`;
+    let built, outText, mime, ext, risks;
+    if (tex) {
+      const r = applyTexEdits(pick.flat, { ops, inserts }, profile.resume_text);
+      built = { buffer: Buffer.from(r.tex, 'utf8'), applied: r.applied, kept: r.kept };
+      outText = plain(r.tex); mime = TEX; ext = 'tex'; risks = [];
+    } else {
+      built = applyEdits(pick.doc, { ops, inserts }, profile.resume_text);
+      outText = docxText(readDocx(built.buffer)); mime = DOCX; ext = 'docx'; risks = pick.doc.risks;
+    }
+    const name = `${fileName(app.company, app.title)}.${ext}`;
     await ctx.as((tx) => tx`delete from jobs.files where kind = 'tailored' and application_id = ${appId}`);
     const [saved] = await ctx.as((tx) => tx`insert into jobs.files (kind, name, mime, bytes_b64, text_content, application_id)
-      values ('tailored', ${name}, ${DOCX}, ${built.buffer.toString('base64')}, ${docxText(outDoc).slice(0, 60000)}, ${appId}) returning id`);
+      values ('tailored', ${name}, ${mime}, ${built.buffer.toString('base64')}, ${outText.slice(0, 60000)}, ${appId}) returning id`);
     const list = (v, n, m) => (Array.isArray(v) ? v.map((x) => str(x, m)).filter(Boolean).slice(0, n) : []);
     await save({
-      status: 'done', file: saved.id, name, base: pick.file.name,
+      status: 'done', file: saved.id, name, base: pick.label, how: tex ? 'tex' : 'docx',
       changes: list(plan.changes, 12, 200), matched: list(plan.matched, 25, 60), missing: list(plan.missing, 15, 80),
-      kept: built.kept.slice(0, 8), risks: pick.doc.risks, applied: built.applied, thin: !job || job.length < 300,
+      kept: built.kept.slice(0, 8), risks, applied: built.applied, thin: !job || job.length < 300,
     });
     return true;
   } catch (e) {

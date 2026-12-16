@@ -109,3 +109,41 @@ test('posting pages are fetched only from public https hosts', async () => {
 test('the file name is plain and safe', () => {
   assert.equal(fileName('Acme/Co: "Inc"', 'Ops Mgr <script>'), 'Resume - AcmeCo Inc - Ops Mgr script');
 });
+
+import { strToU8 as _u8, zipSync as _zip } from 'fflate';
+import { applyTexEdits, flatten, plain, readTexFiles, texParas, variants } from './jobsTex.mjs';
+
+const TEX_MAIN = '\\documentclass{article}\n\\input{pre}\n\\begin{document}\n\\input{sec/exp}\n\\end{document}\n';
+const TEX_EXP = '\\section*{Work}\n\\textbf{Acme} \\hfill \\textit{2020 – 2024} \\\\\n\\begin{itemize}\n    \\item \\textbf{Portal} — Built a Flask portal for 20{,}000+ users and cut effort by 40\\%.\n    \\item Wrote reports.\n\\end{itemize}\n\\noindent\\textbf{Skills:} Python, SQL \\\\\n' + 'x'.repeat(0);
+const texFiles = () => readTexFiles(Buffer.from(_zip({ 'main.tex': _u8(TEX_MAIN), 'pre.tex': _u8('\\usepackage{enumitem}\n' + '% pad\n'.repeat(900)), 'sec/exp.tex': _u8(TEX_EXP) })), 'p.zip');
+
+test('a LaTeX project is flattened and only bullets, skills and prose are editable', () => {
+  const files = texFiles();
+  const [v] = variants(files);
+  assert.ok(v.flat.includes('Built a Flask portal'), 'inputs are inlined');
+  const paras = texParas(v.flat);
+  const ed = paras.filter((p) => p.editable).map((p) => p.text);
+  assert.equal(ed.length, 3);
+  assert.ok(!paras.find((p) => /Acme/.test(p.raw)).editable, 'employer and date line is fixed');
+  assert.equal(plain('20{,}000+ users and 40\\% of C\\#'), '20,000+ users and 40% of C#');
+});
+
+test('LaTeX edits keep every other line, refuse new numbers and unsafe LaTeX', () => {
+  const { flat } = variants(texFiles())[0];
+  const paras = texParas(flat);
+  const portal = paras.find((p) => /Portal/.test(p.raw)).i, wrote = paras.find((p) => /Wrote reports/.test(p.raw)).i, skills = paras.find((p) => p.skills).i;
+  const pool = 'Built a Flask portal for 20,000+ users and cut effort by 40%. Python SQL';
+  const r = applyTexEdits(flat, { ops: [
+    { i: portal, text: '\\item \\textbf{Portal} — Built a Flask web portal for 20{,}000+ users, cutting effort by 40\\%.' },
+    { i: wrote, text: '\\item Wrote reports for 500 teams.' },
+    { i: skills, text: '\\noindent\\textbf{Skills:} Python, SQL, Flask \\\\' },
+  ], inserts: [{ after: wrote, like: wrote, text: '\\item Used 100% of the budget # wisely' }] }, pool);
+  assert.equal(r.applied, 2);
+  assert.ok(r.tex.includes('Flask web portal') && r.tex.includes('Python, SQL, Flask'));
+  assert.ok(r.tex.includes('Wrote reports.'), 'a line with a new number is kept as it was');
+  assert.ok(r.kept.length >= 2);
+  assert.ok(r.tex.includes('\\textbf{Acme} \\hfill'), 'fixed lines are untouched');
+  const bad = applyTexEdits(flat, { ops: [{ i: wrote, text: '\\item Wrote \\input{/etc/passwd}' }, { i: portal, text: '\\item {unbalanced' }, { i: skills, text: 'Skills gone' }] }, pool);
+  assert.equal(bad.applied, 0);
+  assert.equal(applyTexEdits(flat, { ops: [{ i: wrote, text: null }] }, pool).applied, 1, 'a plain bullet can be removed');
+});
