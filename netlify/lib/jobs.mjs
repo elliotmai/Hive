@@ -733,6 +733,38 @@ export async function runScan(ctx, scanId, { claude, f = fetch, now = new Date()
   }
 }
 
+/* --------------------------------------- re-scoring when the profile changes -- */
+
+// Fields whose change can alter a score or a block. Not min_score, apply_mode, scan_daily or stale_days.
+const SCORED = ['locations', 'remote', 'titles', 'fields', 'companies_want', 'companies_avoid', 'words_avoid', 'salary_min', 'about', 'resume_text'];
+export const profileChanged = (before, after) => !before || SCORED.some((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+
+/** Stamp the profile so a burst of edits leaves one pending re-score; returns the stamp, or null with no profile yet. */
+export async function markRescore(ctx) {
+  const [row] = await ctx.as((tx) => tx`update jobs.profile set rescore_at = clock_timestamp() returning rescore_at::text as at`);
+  return row?.at || null;
+}
+
+/**
+ * Wait a little, and if nothing newer was stamped, drop listings that now hit a block and score the open ones again
+ * (no alerts: they were seen before). Returns how many were scored, or null when a later edit took over.
+ */
+export async function rescoreListings(ctx, stamp, { claude, wait = 45000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  if (wait) await sleep(wait);
+  const [cur] = await ctx.as((tx) => tx`select rescore_at::text as at from jobs.profile`);
+  if (!cur || cur.at !== stamp) return null;
+  const profile = await getProfile(ctx, { pool: true });
+  const open = await ctx.as((tx) => tx`select id, title, company, location, salary_text, summary from jobs.listings where status = 'new' order by found_at desc limit 150`);
+  const drop = open.filter((l) => !plausible(profile, l) || blocked(profile, l));
+  if (drop.length) await ctx.as((tx) => tx`update jobs.listings set status = 'skipped', reason = 'Blocked by your profile' where id = any(${drop.map((l) => l.id)}::uuid[])`);
+  const gone = new Set(drop.map((l) => l.id));
+  const keep = open.filter((l) => !gone.has(l.id));
+  if (!keep.length || profile.resume_text.trim().length + profile.titles.length + profile.fields.length === 0) return 0;
+  const scores = await scoreListings(profile, keep, { claude });
+  for (const [id, sc] of scores) await ctx.as((tx) => tx`update jobs.listings set score = ${sc.score}, reason = ${sc.reason} where id = ${id}`);
+  return scores.size;
+}
+
 /* ------------------------------------------------ starting a background scan -- */
 
 export const SCAN_PATH = '/api/jobs/scan-background';
