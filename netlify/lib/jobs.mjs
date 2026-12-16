@@ -651,8 +651,9 @@ export async function overview(ctx) {
     const vault = await tx`select id, company, portal_url, username, created_at from jobs.vault order by company`;
     const [last] = await tx`select id, status, started_at, finished_at, result, error from jobs.scans order by started_at desc limit 1`;
     const mail = await tx`select count(*)::int as n from money.accounts where provider = 'gmail' and status = 'ok'`;
+    const pdfs = await tx`select id, application_id, status, error, name from jobs.files where kind = 'tailored' and mime = 'application/pdf'`;
     const resumes = await tx`select id, name, mime, status, error, length(text_content) as chars, length(bytes_b64) as size, created_at from jobs.files where kind = 'resume' order by created_at`;
-    return { profile: profile || null, hidden, listings, applications, events, vault, last: last || null, mailAccounts: mail[0].n, resumes, sources: sourceStatus(searchEnv(ctx)) };
+    return { profile: profile || null, pdfs, hidden, listings, applications, events, vault, last: last || null, mailAccounts: mail[0].n, resumes, sources: sourceStatus(searchEnv(ctx)) };
   });
 }
 
@@ -1283,9 +1284,12 @@ export async function tailorFor(ctx, appId, { claude, f = fetch } = {}) {
     await ctx.as((tx) => tx`delete from jobs.files where kind = 'tailored' and application_id = ${appId}`);
     const [saved] = await ctx.as((tx) => tx`insert into jobs.files (kind, name, mime, bytes_b64, text_content, application_id)
       values ('tailored', ${name}, ${mime}, ${built.buffer.toString('base64')}, ${outText.slice(0, 60000)}, ${appId}) returning id`);
+    // A PDF is made on the person's own box (runner/jobs-pdf-runner.mjs); this row is its place in the queue.
+    const [pdfRow] = await ctx.as((tx) => tx`insert into jobs.files (kind, name, mime, bytes_b64, status, application_id)
+      values ('tailored', ${name.replace(/\.[a-z]+$/i, '.pdf')}, 'application/pdf', '', 'reading', ${appId}) returning id`);
     const list = (v, n, m) => (Array.isArray(v) ? v.map((x) => str(x, m)).filter(Boolean).slice(0, n) : []);
     await save({
-      status: 'done', file: saved.id, name, base: pick.label, how: tex ? 'tex' : 'docx',
+      status: 'done', file: saved.id, pdf: pdfRow?.id || null, name, base: pick.label, how: tex ? 'tex' : 'docx',
       changes: list(plan.changes, 12, 200), matched: list(plan.matched, 25, 60), missing: list(plan.missing, 15, 80),
       kept: built.kept.slice(0, 8), risks, applied: built.applied, thin: !job || job.length < 300,
     });

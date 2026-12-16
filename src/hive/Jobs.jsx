@@ -97,7 +97,8 @@ export function Jobs({ onHome, signedIn }) {
 
   // Resumes being read and tailored resumes being built fill in on their own.
   const working = (state.resumes || []).some((r) => r.status === 'reading')
-    || (state.applications || []).some((a) => ['queued', 'running'].includes(a.tailor?.status));
+    || (state.applications || []).some((a) => ['queued', 'running'].includes(a.tailor?.status))
+    || (state.pdfs || []).some((p) => p.status === 'reading');
   useEffect(() => {
     if (!working) return undefined;
     const t = setInterval(load, 5000);
@@ -272,7 +273,7 @@ export function Jobs({ onHome, signedIn }) {
           )}
           {ready && tab === 'matches' && <Matches listings={listings} profile={profile} hidden={state.hidden} onDecide={decide} onScan={scan} scanning={scanning} onTab={setTab} onSkills={answerSkills} skillBusy={busy === 'skills'} />}
           {ready && tab === 'pipeline' && (
-            <Pipeline applications={applications} events={events} resumes={state.resumes || []} gaps={portalGaps(applications, state.vault || [])} onPortal={openPortal} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} onTailor={tailor} onDownload={download} />
+            <Pipeline applications={applications} events={events} resumes={state.resumes || []} pdfs={state.pdfs || []} gaps={portalGaps(applications, state.vault || [])} onPortal={openPortal} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} onTailor={tailor} onDownload={download} />
           )}
           {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} onSkills={answerSkills} skillBusy={busy === 'skills'} busy={busy === 'profile'} onCompany={company} companyBusy={busy === 'company' || scanning} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
@@ -481,7 +482,7 @@ function Matches({ listings, profile, hidden, onDecide, onScan, scanning, onTab,
 
 /* ------------------------------------------------------------ Pipeline -- */
 
-function Pipeline({ applications, events, resumes, open, onOpen, onMove, onPatch, onRemove, onAdd, onTailor, onDownload, gaps, onPortal }) {
+function Pipeline({ applications, events, resumes, pdfs, open, onOpen, onMove, onPatch, onRemove, onAdd, onTailor, onDownload, gaps, onPortal }) {
   const [adding, setAdding] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const columns = COLUMNS.filter((c) => c.id !== 'done' || showDone);
@@ -531,7 +532,7 @@ function Pipeline({ applications, events, resumes, open, onOpen, onMove, onPatch
           {showDone ? 'Hide finished' : `Show ${finished} finished`}
         </button>
       )}
-      {current && <div ref={panel}><Detail key={current.id} app={current} resumes={resumes} onTailor={onTailor} onDownload={onDownload} events={events.filter((e) => e.application_id === current.id)} onClose={() => onOpen(null)} onMove={onMove} onPatch={onPatch} onRemove={onRemove} gap={gaps.find((g) => g.company === current.company)} onPortal={onPortal} /></div>}
+      {current && <div ref={panel}><Detail key={current.id} app={current} resumes={resumes} onTailor={onTailor} onDownload={onDownload} pdf={(pdfs || []).find((p) => p.application_id === current.id)} events={events.filter((e) => e.application_id === current.id)} onClose={() => onOpen(null)} onMove={onMove} onPatch={onPatch} onRemove={onRemove} gap={gaps.find((g) => g.company === current.company)} onPortal={onPortal} /></div>}
     </>
   );
 }
@@ -559,7 +560,7 @@ function AddApp({ onAdd }) {
   );
 }
 
-function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, onPatch, onRemove, gap, onPortal }) {
+function Detail({ app, pdf, events, resumes, onTailor, onDownload, onClose, onMove, onPatch, onRemove, gap, onPortal }) {
   const [notes, setNotes] = useState(app.notes || '');
   const [desc, setDesc] = useState(app.description || '');
   const [confirm, setConfirm] = useState(false);
@@ -610,7 +611,7 @@ function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, o
         <p className="job-hint">Hive is writing the packet from your resume. This takes a minute. If it doesn’t appear, check that your resume is in Profile and automation isn’t Off in Settings.</p>
       )}
 
-      <TailorBox app={app} resumes={resumes} desc={desc} setDesc={setDesc} onPatch={onPatch} onTailor={onTailor} onDownload={onDownload} />
+      <TailorBox app={app} pdf={pdf} resumes={resumes} desc={desc} setDesc={setDesc} onPatch={onPatch} onTailor={onTailor} onDownload={onDownload} />
 
       <h3>History</h3>
       {events.length ? (
@@ -642,7 +643,7 @@ function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, o
   );
 }
 
-function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload }) {
+function TailorBox({ app, pdf, resumes, desc, setDesc, onPatch, onTailor, onDownload }) {
   const t = app.tailor;
   const docx = (resumes || []).filter((r) => r.status === 'ready' && (r.mime?.includes('wordprocessingml') || r.mime?.includes('x-tex') || r.mime?.includes('x-latex')));
   const running = t && ['queued', 'running'].includes(t.status);
@@ -672,8 +673,11 @@ function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload 
         <div className="job-tailored">
           <div className="job-detail-row">
             {t.file && <button type="button" className="job-btn is-primary" onClick={() => onDownload(t.file, t.name)}><DownloadSimple weight="bold" aria-hidden="true" />Download {t.name || 'resume'}</button>}
+            {pdf?.status === 'ready' && <button type="button" className="job-btn is-primary" onClick={() => onDownload(pdf.id, pdf.name)}><DownloadSimple weight="bold" aria-hidden="true" />Download PDF</button>}
             {t.base && <small>Built from {t.base}</small>}
           </div>
+          {pdf?.status === 'reading' && <p className="job-hint" role="status">Making the PDF on your own computer. It shows up here in a minute or two. If it doesn’t, that computer is off; the {t.how === 'tex' ? '.tex' : '.docx'} above is ready now.</p>}
+          {pdf?.status === 'failed' && <p className="job-hint">The PDF didn’t compile{pdf.error ? `: ${pdf.error}` : ''}. The {t.how === 'tex' ? '.tex' : '.docx'} above is fine to use.</p>}
           {t.thin && <p className="job-hint">The posting text was short, so the match is looser. Paste the full description and build again for a sharper fit.</p>}
           {t.changes?.length > 0 && (<><h4>What changed</h4><ul className="job-points">{t.changes.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
           {t.matched?.length > 0 && (<><h4>Keywords you match</h4><p className="job-chips">{t.matched.map((k) => <span key={k}>{k}</span>)}</p></>)}
