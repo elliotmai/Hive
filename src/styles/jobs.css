@@ -208,6 +208,10 @@
 .job .job-sources small { display: block; color: var(--muted, inherit); }
 .job .job-sources li:not(.is-on) .job-flag { color: var(--muted, inherit); }
 
+.job .job-weighted { display: grid; gap: var(--s1); align-content: start; }
+.job .job-level { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-sm); color: var(--muted, inherit); }
+.job .job-level select { width: auto; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+
 /* Resumes and tailoring */
 .job-tailor { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .job-tailor textarea { width: 100%; box-sizing: border-box; max-width: 100%; }
