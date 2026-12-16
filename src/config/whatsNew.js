@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: Hive now also reads job sites with open access: Remotive and Remote OK right away, plus Adzuna, USAJobs and Google Jobs once their keys are added. Settings shows which are on.',
       'Job Search: when you change your profile or resumes, Hive re-scores your open listings in the background (one pass after a burst of edits) and drops any that hit a blocked word.',
       'Job Search: new “Words to block” in Profile. Roles with a blocked word (like avionics) in the title or description are dropped before scoring or alerts.',
       'Job Search: fixed the spreadsheet password import and the Overleaf project upload, which failed with “Hive couldn’t do that just now”.',
