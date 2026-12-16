@@ -73,7 +73,13 @@ export const CATALOG = {
   notes: { name: 'Notes', color: '#2c7a54', glyph: 'note', audience: 'anyone', personal: true, native: true, blurb: 'Notes and checklists with labels and search. Private until you share one with the household.' },
   // Folks: a private memory of the people who matter: dates, what they told you, gift ideas and what you gave.
   // Yours alone; reminders go out through Hive notifications.
+  // Job Search: personal (each person sees only their own). Reads your job emails and company boards, scores roles,
+  // pings your phone, writes application packets, tracks status (netlify/lib/jobs.mjs). Never tracked by name, never in Hive Brain.
+  jobs: { name: 'Job Search', color: '#8c2f39', glyph: 'briefcase', audience: 'anyone', native: true, personal: true, blurb: 'Roles that fit you, found in your job emails and company boards, with every application tracked.' },
   folks: { name: 'Folks', color: '#c8532a', glyph: 'people', audience: 'anyone', personal: true, native: true, blurb: 'Birthdays, what people told you, gift ideas, and a nudge to reach out. Private to you.' },
+  // Land: look for land and homes against rules you set (acres, barns, price, how far from work or a job).
+  // Yours alone. Listings are pasted in (listing sites forbid scraping); public maps add drive times and flood zones.
+  land: { name: 'Land', color: '#2b6a3a', glyph: 'map', audience: 'anyone', personal: true, native: true, blurb: 'Find land and homes that fit what you want, and how far each is from work or a job. Private to you.' },
   // Workshop: Claude's side projects and ideas (brain.workshop), logged by Claude sessions through the Hive Brain connector.
   // You answer with taps. Also shown on the Hive TV.
   workshop: { name: 'Workshop', color: '#4b43b8', glyph: 'flask', audience: 'household', native: true, blurb: 'Side projects and ideas Claude is working on, with a tap to like one, pass, or move it up my list.' },
@@ -110,8 +116,8 @@ export const GROUPS = {
   Travel: ['wander', 'aerologger'],
   Together: ['ourden', 'journal', 'sidequest'],
   Health: ['stimultrack', 'alcohol'],
-  Money: ['finances'],
-  Plan: ['calendar', 'hivetasks', 'notes', 'folks'],
+  Money: ['finances', 'jobs'],
+  Plan: ['calendar', 'hivetasks', 'notes', 'folks', 'land'],
   School: ['learnleaf'],
   Tools: ['brain', 'workshop', 'insights', 'muster', 'feedback', 'settings'],
 };

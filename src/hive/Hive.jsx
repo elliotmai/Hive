@@ -70,10 +70,12 @@ const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Setti
 const Brain = lazy(() => import('./Brain').then((m) => ({ default: m.Brain })));
 const Insights = lazy(() => import('./Insights').then((m) => ({ default: m.Insights })));
 const Finances = lazy(() => import('./Finances').then((m) => ({ default: m.Finances })));
+const Jobs = lazy(() => import('./Jobs').then((m) => ({ default: m.Jobs })));
 const Workshop = lazy(() => import('./Workshop').then((m) => ({ default: m.Workshop })));
 const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calendar })));
 const Notes = lazy(() => import('./Notes').then((m) => ({ default: m.Notes })));
 const Folks = lazy(() => import('./Folks').then((m) => ({ default: m.Folks })));
+const Land = lazy(() => import('./Land').then((m) => ({ default: m.Land })));
 const Tasks = lazy(() => import('./Tasks').then((m) => ({ default: m.Tasks })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
@@ -489,6 +491,13 @@ export function Hive() {
         </div>
       )}
 
+      {(view === 'jobs' || side === 'jobs') && (
+        // data-private: usage tracking never names anything tapped in here (public/hive-track.js).
+        <div className={`hive-view jobs-view${paneOf('jobs') ? ` pane-${paneOf('jobs')}` : ''}`} data-app-view="jobs" data-private="">
+          <Suspense fallback={null}><Jobs onHome={toolHome('jobs')} signedIn={!!user} /></Suspense>
+        </div>
+      )}
+
       {(view === 'workshop' || side === 'workshop') && (
         <div className={`hive-view workshop-view${paneOf('workshop') ? ` pane-${paneOf('workshop')}` : ''}`} data-app-view="workshop">
           <Suspense fallback={null}><Workshop onHome={toolHome('workshop')} signedIn={!!user} /></Suspense>
@@ -506,6 +515,13 @@ export function Hive() {
         // data-private: usage tracking never names what's tapped in here (public/hive-track.js); people and gift ideas are personal.
         <div className={`hive-view folks-view${paneOf('folks') ? ` pane-${paneOf('folks')}` : ''}`} data-app-view="folks" data-private="">
           <Suspense fallback={null}><Folks onHome={toolHome('folks')} signedIn={!!user} /></Suspense>
+        </div>
+      )}
+
+      {(view === 'land' || side === 'land') && (
+        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); searches and places are personal.
+        <div className={`hive-view land-view${paneOf('land') ? ` pane-${paneOf('land')}` : ''}`} data-app-view="land" data-private="">
+          <Suspense fallback={null}><Land onHome={toolHome('land')} signedIn={!!user} /></Suspense>
         </div>
       )}
 

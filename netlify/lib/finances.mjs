@@ -232,7 +232,7 @@ export function gmailRefusal(status, reason) {
   return Object.assign(new FinanceError(502, `Gmail answered ${status}${reason ? ` (${reason})` : ''}`), { reason });
 }
 
-async function gmailGet(f, token, path, tries = 3) {
+export async function gmailGet(f, token, path, tries = 3) {
   for (let i = 1; ; i++) {
     const res = await f(`${GMAIL}${path}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
     if (res.ok) return res.json();
@@ -272,7 +272,7 @@ export async function pool(items, n, fn) {
   return out;
 }
 
-const header = (m, name) => (m.payload?.headers || []).find((h) => h.name.toLowerCase() === name)?.value || '';
+export const header = (m, name) => (m.payload?.headers || []).find((h) => h.name.toLowerCase() === name)?.value || '';
 
 /** The sender's address, lowercased (the part between < >, or the whole thing). */
 export function senderOf(from) {
@@ -280,7 +280,7 @@ export function senderOf(from) {
   return (m ? m[1] : String(from)).trim().toLowerCase();
 }
 
-function decodePart(data) {
+export function decodePart(data) {
   try { return Buffer.from(String(data), 'base64url').toString('utf8'); } catch { return ''; }
 }
 

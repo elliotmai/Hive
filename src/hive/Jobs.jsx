@@ -1,0 +1,648 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowSquareOut, ArrowsClockwise, Briefcase, CaretLeft, Check, Copy, EnvelopeSimple, LockKey, MagnifyingGlass, Plus, Prohibit, ThumbsUp, Trash, Warning, X,
+} from '@phosphor-icons/react';
+import '@/styles/jobs.css';
+import { idToken } from './account';
+import { COLUMNS, PICKABLE, STAGE_NAME, fitName, funnel, isLive, nextUp, perWeek, stats, toList } from './jobsModel';
+
+/**
+ * Job Search: personal, built into Hive. Each person sees only their own
+ * (netlify/functions/jobs.mjs runs everything as them). It reads their job
+ * alert emails and the job boards of companies they name, scores roles
+ * against what they want, pings their phone, prepares application packets,
+ * and tracks every application and its history.
+ *
+ * The whole view sits in [data-private] (Hive.jsx), so usage tracking never
+ * names what's tapped here.
+ */
+const TABS = [
+  { id: 'overview', name: 'Overview' },
+  { id: 'matches', name: 'Matches' },
+  { id: 'pipeline', name: 'Applications' },
+  { id: 'profile', name: 'Profile' },
+  { id: 'settings', name: 'Settings' },
+];
+
+async function api(path, { method = 'GET', body } = {}) {
+  const token = await idToken();
+  if (!token) return { ok: false, status: 401, data: { error: 'Sign in to Hive first.' } };
+  try {
+    const res = await fetch(`/api/jobs${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) };
+  } catch {
+    return { ok: false, status: 0, data: { error: 'Can’t reach Hive right now.' } };
+  }
+}
+
+const when = (iso) => {
+  if (!iso) return '';
+  const d = new Date(String(iso).length === 10 ? `${iso}T12:00:00` : iso);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+};
+const ago = (iso) => {
+  const mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (mins < 2) return 'just now';
+  if (mins < 60) return `${mins} minutes ago`;
+  const h = Math.round(mins / 60);
+  return h < 36 ? `${h} hour${h === 1 ? '' : 's'} ago` : when(iso);
+};
+
+export function Jobs({ onHome, signedIn }) {
+  const [tab, setTab] = useState('overview');
+  const [state, setState] = useState({ loading: true });
+  const [note, setNote] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [open, setOpen] = useState(null);
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
+
+  const load = useCallback(async () => {
+    const r = await api('');
+    if (!live.current) return;
+    setState(r.ok ? { loading: false, ...r.data } : { loading: false, error: r.data?.error || 'Job Search couldn’t load. Try again.' });
+  }, []);
+  useEffect(() => { if (signedIn) load(); }, [signedIn, load]);
+
+  const scanning = state.last?.status === 'running';
+  useEffect(() => {
+    if (!scanning) return undefined;
+    const t = setInterval(load, 6000);
+    return () => clearInterval(t);
+  }, [scanning, load]);
+  // An application whose packet is being written fills in on its own.
+  const writing = (state.applications || []).some((a) => a.status === 'preparing' && !a.packet && Date.now() - Date.parse(a.created_at) < 4 * 60000);
+  useEffect(() => {
+    if (!writing) return undefined;
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [writing, load]);
+
+  // First visit: no profile yet, so start there.
+  useEffect(() => { if (!state.loading && !state.error && !state.profile) setTab('profile'); }, [state.loading, state.error, state.profile]);
+
+  const profile = state.profile;
+  const listings = useMemo(() => state.listings || [], [state.listings]);
+  const applications = useMemo(() => state.applications || [], [state.applications]);
+  const events = useMemo(() => state.events || [], [state.events]);
+  const numbers = useMemo(() => stats(applications, events, listings, profile?.min_score ?? 70), [applications, events, listings, profile?.min_score]);
+  const fresh = listings.filter((l) => l.status === 'new' && l.score != null && l.score >= (profile?.min_score ?? 70));
+
+  const flash = (r, okText, badText) => setNote(r.ok ? { ok: true, text: okText } : { ok: false, text: r.data?.error || badText });
+
+  const scan = async () => {
+    setBusy('scan');
+    const r = await api('/scan', { method: 'POST' });
+    setBusy(null);
+    if (!r.ok) flash(r, '', 'Couldn’t start the scan.');
+    load();
+  };
+  const decide = async (l, decision) => {
+    setState((s) => ({ ...s, listings: (s.listings || []).map((x) => (x.id === l.id ? { ...x, status: decision } : x)) }));
+    const r = await api(`/listings/${l.id}`, { method: 'POST', body: { decision } });
+    if (!r.ok) flash(r, '', 'Couldn’t save that.');
+    else if (decision === 'interested') setNote({ ok: true, text: `${l.title} at ${l.company} is in Applications. Hive is writing the packet.` });
+    load();
+  };
+  const saveProfile = async (body) => {
+    setBusy('profile');
+    const r = await api('/profile', { method: 'PUT', body });
+    setBusy(null);
+    flash(r, 'Saved. Hive will look for these roles on the next scan.', 'Couldn’t save your profile.');
+    if (r.ok) { load(); return null; }
+    return r.data?.error || 'Couldn’t save your profile.';
+  };
+  const move = async (a, status) => {
+    const r = await api(`/applications/${a.id}`, { method: 'PATCH', body: { status } });
+    flash(r, `${a.company}: ${STAGE_NAME[status].toLowerCase()}.`, 'Couldn’t move it.');
+    load();
+  };
+  const patch = async (a, body) => {
+    const r = await api(`/applications/${a.id}`, { method: 'PATCH', body });
+    flash(r, 'Saved.', 'Couldn’t save that.');
+    load();
+    return r.ok;
+  };
+  const remove = async (a) => {
+    const r = await api(`/applications/${a.id}`, { method: 'DELETE' });
+    flash(r, `${a.company} is removed.`, 'Couldn’t remove it.');
+    setOpen(null);
+    load();
+  };
+  const addApp = async (body) => {
+    const r = await api('/applications', { method: 'POST', body });
+    if (r.ok) { setNote({ ok: true, text: `${body.company} is added.` }); load(); return null; }
+    return r.data?.error || 'Couldn’t add it.';
+  };
+  const addLogin = async (body) => {
+    const r = await api('/vault', { method: 'POST', body });
+    if (r.ok) { setNote({ ok: true, text: `Login for ${body.company} is stored and sealed.` }); load(); return null; }
+    return r.data?.error || 'Couldn’t store it.';
+  };
+  const delLogin = async (v) => {
+    const r = await api(`/vault/${v.id}`, { method: 'DELETE' });
+    flash(r, `Login for ${v.company} is deleted.`, 'Couldn’t delete it.');
+    load();
+  };
+
+  const ready = !state.loading && !state.error && signedIn;
+  return (
+    <div className="job">
+      <header className="job-top">
+        <button type="button" className="job-home" onClick={onHome}><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
+        <h1><Briefcase weight="bold" aria-hidden="true" />Job Search</h1>
+        <nav className="job-tabs" aria-label="Job Search sections">
+          {TABS.map((t) => (
+            <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+              {t.name}
+              {t.id === 'matches' && fresh.length > 0 && <span className="job-count">{fresh.length}</span>}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      <main className="job-body">
+        <div className="job-page">
+          {note && (
+            <div className={`job-note ${note.ok ? 'is-ok' : 'is-bad'}`} role="status">
+              {note.ok ? <Check weight="bold" aria-hidden="true" /> : <Warning weight="bold" aria-hidden="true" />}
+              <span>{note.text}</span>
+              <button type="button" onClick={() => setNote(null)} aria-label="Dismiss"><X weight="bold" aria-hidden="true" /></button>
+            </div>
+          )}
+          {scanning && (
+            <div className="job-scanning" role="status">
+              <ArrowsClockwise weight="bold" className="job-spin" aria-hidden="true" />
+              <div><b>Looking for roles</b><span>Reading your job emails and your companies’ boards. This usually takes a few minutes; you can leave and come back.</span></div>
+            </div>
+          )}
+
+          {!signedIn && <Empty title="Sign in to Hive to use Job Search">It reads your own email and keeps your resume, so it needs to know it’s you.</Empty>}
+          {signedIn && state.loading && <Empty title="Loading…" />}
+          {signedIn && state.error && <Empty title="Job Search couldn’t load">{state.error}</Empty>}
+
+          {ready && tab === 'overview' && (
+            <Overview profile={profile} numbers={numbers} applications={applications} events={events} listings={listings} last={state.last}
+              onTab={setTab} onOpen={(id) => { setTab('pipeline'); setOpen(id); }} onScan={scan} busy={busy} scanning={scanning} />
+          )}
+          {ready && tab === 'matches' && <Matches listings={listings} profile={profile} onDecide={decide} onScan={scan} scanning={scanning} onTab={setTab} />}
+          {ready && tab === 'pipeline' && (
+            <Pipeline applications={applications} events={events} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} />
+          )}
+          {ready && tab === 'profile' && <Profile profile={profile} busy={busy === 'profile'} onSave={saveProfile} />}
+          {ready && tab === 'settings' && (
+            <Settings profile={profile} last={state.last} mailAccounts={state.mailAccounts} vault={state.vault || []} busy={busy} scanning={scanning}
+              onSave={saveProfile} onScan={scan} onAddLogin={addLogin} onDelLogin={delLogin} />
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Empty({ title, children, action }) {
+  return <div className="job-empty"><h2>{title}</h2>{children ? <p>{children}</p> : null}{action}</div>;
+}
+
+/* ------------------------------------------------------------ Overview -- */
+
+function Overview({ profile, numbers, applications, events, listings, last, onTab, onOpen, onScan, busy, scanning }) {
+  const todo = nextUp({ applications, listings, profile });
+  const steps = funnel(applications);
+  const weeks = perWeek(applications, 8);
+  const top = Math.max(1, ...weeks.map((w) => w.n));
+  const byApp = useMemo(() => new Map(applications.map((a) => [a.id, a])), [applications]);
+  const recent = events.slice(0, 8);
+  const nothing = !applications.length && !listings.length;
+
+  if (nothing) {
+    return (
+      <Empty title="Nothing found yet"
+        action={<button type="button" className="job-btn is-primary" onClick={onScan} disabled={busy === 'scan' || scanning}><MagnifyingGlass weight="bold" aria-hidden="true" />Look for roles now</button>}>
+        {profile ? 'Hive scans every morning. Start the first one now and it will list roles that fit, and track any applications it finds in your email.' : 'Tell Hive what you’re looking for in Profile, and it will start looking.'}
+      </Empty>
+    );
+  }
+  return (
+    <>
+      <section className="job-lede" aria-label="Where things stand">
+        <p>
+          <b className="job-num">{numbers.conversations}</b> in conversation, <b className="job-num">{numbers.waiting}</b> waiting to hear back,{' '}
+          <b className="job-num">{numbers.newMatches}</b> new {numbers.newMatches === 1 ? 'match' : 'matches'}.
+        </p>
+        {last?.finished_at && <small>Last looked {ago(last.finished_at)}.</small>}
+      </section>
+
+      {todo.length > 0 && (
+        <section className="job-next" aria-label="Next up">
+          <h2>Next up</h2>
+          <ul>
+            {todo.map((t) => (
+              <li key={t.id}>
+                <button type="button" className={`is-${t.kind}`} onClick={() => (t.app ? onOpen(t.app) : onTab('matches'))}>{t.text}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="job-stats" aria-label="Numbers">
+        <Stat n={numbers.sent} label="Applied" />
+        <Stat n={numbers.rate == null ? '–' : `${numbers.rate}%`} label="Heard back" />
+        <Stat n={numbers.medianWait == null ? '–' : `${numbers.medianWait} d`} label="Typical wait" />
+        <Stat n={numbers.offers} label="Offers" />
+      </section>
+
+      <div className="job-grid">
+        <section aria-label="Funnel">
+          <h2>How far they get</h2>
+          <ol className="job-funnel">
+            {steps.map((s) => (
+              <li key={s.id} style={{ '--w': `${steps[0].n ? Math.max(4, (s.n / steps[0].n) * 100) : 4}%` }}>
+                <span>{s.name}</span><i aria-hidden="true" /><b className="job-num">{s.n}</b>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <section aria-label="Applications per week">
+          <h2>Applications per week</h2>
+          <div className="job-weeks" role="img" aria-label={`Applications sent each week, the last eight weeks: ${weeks.map((w) => w.n).join(', ')}`}>
+            {weeks.map((w) => (
+              <div key={w.start} className="job-week" title={`Week of ${when(w.start)}: ${w.n}`}>
+                <i style={{ '--h': `${(w.n / top) * 100}%` }} /><span className="job-num">{w.n || ''}</span><small>{when(w.start).replace(/ \d{4}$/, '')}</small>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {recent.length > 0 && (
+        <section aria-label="Recent activity">
+          <h2>Recent activity</h2>
+          <ul className="job-activity">
+            {recent.map((e) => {
+              const a = byApp.get(e.application_id);
+              return (
+                <li key={e.id}>
+                  <span className="job-date">{when(e.happened_on)}</span>
+                  <button type="button" onClick={() => a && onOpen(a.id)}>{a?.company || 'An application'}</button>
+                  <span className={`job-stage is-${e.status}`}>{STAGE_NAME[e.status] || e.status}</span>
+                  {e.source === 'email' && <EnvelopeSimple weight="bold" aria-label="From your email" />}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+const Stat = ({ n, label }) => <div className="job-stat"><b className="job-num">{n}</b><span>{label}</span></div>;
+
+/* ------------------------------------------------------------- Matches -- */
+
+function Matches({ listings, profile, onDecide, onScan, scanning, onTab }) {
+  const [show, setShow] = useState('new');
+  const [q, setQ] = useState('');
+  const shown = listings.filter((l) => (show === 'all' ? true : l.status === show))
+    .filter((l) => !q.trim() || `${l.title} ${l.company} ${l.location || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const bar = profile?.min_score ?? 70;
+  const counts = { new: listings.filter((l) => l.status === 'new').length, interested: listings.filter((l) => l.status === 'interested').length };
+
+  return (
+    <>
+      <div className="job-bar">
+        <div className="job-chips" role="group" aria-label="Show">
+          {[['new', `New ${counts.new}`], ['interested', `Interested ${counts.interested}`], ['all', 'Everything']].map(([id, name]) => (
+            <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(id)}>{name}</button>
+          ))}
+        </div>
+        <label className="job-search"><MagnifyingGlass weight="bold" aria-hidden="true" /><span className="job-sr">Search roles</span>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search roles" />
+        </label>
+      </div>
+      {!shown.length && (
+        <Empty title={q ? 'No roles match that search' : show === 'new' ? 'No new matches' : 'Nothing here yet'}
+          action={!q && <button type="button" className="job-btn" onClick={onScan} disabled={scanning}><ArrowsClockwise weight="bold" aria-hidden="true" />Look again</button>}>
+          {q ? 'Try a shorter search, or clear it to see every role.' : profile ? 'Hive checks every morning and pings your phone when something fits. Widen your titles or add companies in Profile to see more.' : 'Fill in Profile first.'}
+          {!q && !profile && <button type="button" className="job-link" onClick={() => onTab('profile')}> Open Profile</button>}
+        </Empty>
+      )}
+      <ul className="job-cards">
+        {shown.map((l) => (
+          <li key={l.id} className={`job-card${l.status === 'skipped' ? ' is-skipped' : ''}`}>
+            <div className={`job-score${l.score == null ? ' is-none' : l.score >= bar ? ' is-high' : ''}`} aria-label={l.score == null ? 'Not scored' : `${l.score} out of 100, ${fitName(l.score)}`}>
+              <b className="job-num">{l.score ?? '–'}</b><small>{l.score == null ? 'unscored' : fitName(l.score)}</small>
+            </div>
+            <div className="job-card-main">
+              <h3>{l.title}</h3>
+              <p className="job-card-co">{l.company}{l.location ? ` · ${l.location}` : ''}{l.salary_text ? ` · ${l.salary_text}` : ''}</p>
+              {l.reason && <p className="job-reason">{l.reason}</p>}
+              <small>Found {when(l.found_at)} via {l.source === 'email' ? 'your email' : l.source}</small>
+            </div>
+            <div className="job-card-actions">
+              {l.url && <a className="job-btn is-quiet" href={l.url} target="_blank" rel="noopener noreferrer"><ArrowSquareOut weight="bold" aria-hidden="true" />Posting</a>}
+              {l.status === 'new' && (
+                <>
+                  <button type="button" className="job-btn is-primary" onClick={() => onDecide(l, 'interested')}><ThumbsUp weight="bold" aria-hidden="true" />Interested</button>
+                  <button type="button" className="job-btn" onClick={() => onDecide(l, 'skipped')}><Prohibit weight="bold" aria-hidden="true" />Skip</button>
+                </>
+              )}
+              {l.status === 'interested' && <span className="job-flag"><Check weight="bold" aria-hidden="true" />In Applications</span>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------ Pipeline -- */
+
+function Pipeline({ applications, events, open, onOpen, onMove, onPatch, onRemove, onAdd }) {
+  const [adding, setAdding] = useState(false);
+  const [showDone, setShowDone] = useState(false);
+  const columns = COLUMNS.filter((c) => c.id !== 'done' || showDone);
+  const finished = applications.filter((a) => !isLive(a.status)).length;
+  const current = applications.find((a) => a.id === open);
+  const panel = useRef(null);
+  // Opening one brings its detail into view (it sits below the board).
+  useEffect(() => { if (open) panel.current?.scrollIntoView({ block: 'nearest' }); }, [open]);
+
+  return (
+    <>
+      <div className="job-bar">
+        <h2 className="job-h2">{applications.filter((a) => isLive(a.status)).length} in progress</h2>
+        <button type="button" className="job-btn" onClick={() => setAdding((v) => !v)} aria-expanded={adding}><Plus weight="bold" aria-hidden="true" />Add one I found</button>
+      </div>
+      {adding && <AddApp onAdd={async (b) => { const err = await onAdd(b); if (!err) setAdding(false); return err; }} />}
+      {!applications.length && !adding && (
+        <Empty title="No applications yet">Say Interested on a match, or add one you found yourself. Replies in your email move them along on their own.</Empty>
+      )}
+      {applications.length > 0 && (
+        <div className="job-board">
+          {columns.map((c) => {
+            const items = applications.filter((a) => c.stages.includes(a.status));
+            return (
+              <section key={c.id} className="job-col" aria-label={c.name}>
+                <h3>{c.name}<span className="job-num">{items.length}</span></h3>
+                {!items.length && <p className="job-col-empty">Nothing here</p>}
+                <ul>
+                  {items.map((a) => (
+                    <li key={a.id}>
+                      <button type="button" className={`job-app${open === a.id ? ' is-open' : ''}`} aria-expanded={open === a.id} onClick={() => onOpen(open === a.id ? null : a.id)}>
+                        <b>{a.company}</b>
+                        <span>{a.title}</span>
+                        <span className={`job-stage is-${a.status}`}>{STAGE_NAME[a.status]}</span>
+                        {a.status === 'preparing' && !a.packet && <small>Writing packet…</small>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      )}
+      {finished > 0 && (
+        <button type="button" className="job-link job-toggle" onClick={() => setShowDone((v) => !v)}>
+          {showDone ? 'Hide finished' : `Show ${finished} finished`}
+        </button>
+      )}
+      {current && <div ref={panel}><Detail key={current.id} app={current} events={events.filter((e) => e.application_id === current.id)} onClose={() => onOpen(null)} onMove={onMove} onPatch={onPatch} onRemove={onRemove} /></div>}
+    </>
+  );
+}
+
+function AddApp({ onAdd }) {
+  const [f, setF] = useState({ company: '', title: '', url: '', status: 'applied' });
+  const [err, setErr] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    setErr(await onAdd({ ...f, url: f.url.trim() || undefined }) || '');
+  };
+  return (
+    <form className="job-form job-add" onSubmit={submit}>
+      <Field label="Company"><input value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} required maxLength={120} autoComplete="off" /></Field>
+      <Field label="Job title"><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={200} autoComplete="off" /></Field>
+      <Field label="Link to the posting (optional)"><input type="url" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="https://" autoComplete="off" /></Field>
+      <Field label="Where it stands">
+        <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
+          {['preparing', 'applied', 'received', 'screening', 'interview', 'offer'].map((s) => <option key={s} value={s}>{STAGE_NAME[s]}</option>)}
+        </select>
+      </Field>
+      {err && <p className="job-err" role="alert">{err}</p>}
+      <div><button type="submit" className="job-btn is-primary">Add application</button></div>
+    </form>
+  );
+}
+
+function Detail({ app, events, onClose, onMove, onPatch, onRemove }) {
+  const [notes, setNotes] = useState(app.notes || '');
+  const [confirm, setConfirm] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const p = app.packet;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(p.cover_letter); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* the text is selectable */ }
+  };
+  return (
+    <section className="job-detail" aria-label={`${app.company}: ${app.title}`}>
+      <header>
+        <div><h2>{app.title}</h2><p>{app.company}</p></div>
+        <button type="button" className="job-icon" onClick={onClose} aria-label="Close"><X weight="bold" aria-hidden="true" /></button>
+      </header>
+      <div className="job-detail-row">
+        <label className="job-field-inline">Stage
+          <select value={app.status} onChange={(e) => onMove(app, e.target.value)}>
+            {PICKABLE.map((s) => <option key={s} value={s}>{STAGE_NAME[s]}</option>)}
+          </select>
+        </label>
+        {app.url && <a className="job-btn" href={app.url} target="_blank" rel="noopener noreferrer"><ArrowSquareOut weight="bold" aria-hidden="true" />Open posting</a>}
+        {app.status === 'ready' && <button type="button" className="job-btn is-primary" onClick={() => onMove(app, 'applied')}><Check weight="bold" aria-hidden="true" />I sent it</button>}
+      </div>
+
+      {p ? (
+        <div className="job-packet">
+          <h3>Application packet</h3>
+          <p className="job-hint">Written only from your resume. Read it, change anything, then send it on the company’s site.{app.auto ? ' Hive prepared this on its own because the role beat your match bar.' : ''}</p>
+          <div className="job-letter">{p.cover_letter}</div>
+          <button type="button" className="job-btn" onClick={copy}><Copy weight="bold" aria-hidden="true" />{copied ? 'Copied' : 'Copy cover letter'}</button>
+          {p.highlights?.length > 0 && (<><h4>Lead with</h4><ul className="job-points">{p.highlights.map((h) => <li key={h}>{h}</li>)}</ul></>)}
+          {p.resume_focus && (<><h4>On your resume</h4><p>{p.resume_focus}</p></>)}
+          {p.questions?.length > 0 && (<><h4>Likely questions</h4><dl className="job-qa">{p.questions.map((x) => <div key={x.q}><dt>{x.q}</dt><dd>{x.a}</dd></div>)}</dl></>)}
+        </div>
+      ) : app.status === 'preparing' && (
+        <p className="job-hint">Hive is writing the packet from your resume. This takes a minute. If it doesn’t appear, check that your resume is in Profile and automation isn’t Off in Settings.</p>
+      )}
+
+      <h3>History</h3>
+      {events.length ? (
+        <ol className="job-timeline">
+          {events.map((e) => (
+            <li key={e.id}>
+              <span className="job-date">{when(e.happened_on)}</span>
+              <span className={`job-stage is-${e.status}`}>{STAGE_NAME[e.status] || e.status}</span>
+              {e.note && <span className="job-ev-note">{e.note}</span>}
+              {e.source === 'email' && <small>from your email</small>}
+            </li>
+          ))}
+        </ol>
+      ) : <p className="job-hint">No history yet.</p>}
+
+      <label className="job-field-block">Notes
+        <textarea rows={3} value={notes} maxLength={4000} onChange={(e) => setNotes(e.target.value)} placeholder="Who you spoke to, what to ask, deadlines" />
+      </label>
+      <div className="job-detail-row">
+        <button type="button" className="job-btn" disabled={notes === (app.notes || '')} onClick={() => onPatch(app, { notes })}>Save notes</button>
+        {confirm ? (
+          <>
+            <button type="button" className="job-btn is-danger" onClick={() => onRemove(app)}>Yes, remove it and its history</button>
+            <button type="button" className="job-btn is-quiet" onClick={() => setConfirm(false)}>Keep</button>
+          </>
+        ) : <button type="button" className="job-btn is-quiet is-bad" onClick={() => setConfirm(true)}><Trash weight="bold" aria-hidden="true" />Remove</button>}
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------- Profile -- */
+
+const LINES = (list) => (list || []).join('\n');
+
+function Profile({ profile, busy, onSave }) {
+  const [f, setF] = useState(() => ({
+    titles: LINES(profile?.titles), fields: LINES(profile?.fields), locations: LINES(profile?.locations), remote: profile?.remote || 'any',
+    companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid),
+    salary_min: profile?.salary_min ?? '', about: profile?.about || '', resume_text: profile?.resume_text || '',
+  }));
+  const [err, setErr] = useState('');
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async (e) => {
+    e.preventDefault();
+    setErr(await onSave({
+      ...profile, titles: toList(f.titles), fields: toList(f.fields), locations: toList(f.locations), remote: f.remote,
+      companies_want: toList(f.companies_want), companies_avoid: toList(f.companies_avoid),
+      salary_min: f.salary_min === '' ? null : Number(f.salary_min), about: f.about, resume_text: f.resume_text,
+      apply_mode: profile?.apply_mode || 'ask', min_score: profile?.min_score ?? 70, scan_daily: profile?.scan_daily !== false,
+    }) || '');
+  };
+  return (
+    <form className="job-form" onSubmit={submit}>
+      <div className="job-intro">
+        <h2>{profile ? 'What you’re looking for' : 'Start here: what are you looking for?'}</h2>
+        <p>Hive matches roles against this and your resume. One item per line. Everything stays private to you.</p>
+      </div>
+      <div className="job-two">
+        <Field label="Job titles you’d take" hint="One per line"><textarea rows={4} value={f.titles} onChange={set('titles')} placeholder={'Operations manager\nProject coordinator'} /></Field>
+        <Field label="Fields or industries" hint="One per line"><textarea rows={4} value={f.fields} onChange={set('fields')} placeholder={'Agriculture\nLogistics'} /></Field>
+        <Field label="Locations" hint="Cities or regions"><textarea rows={3} value={f.locations} onChange={set('locations')} placeholder={'Austin, TX\nDallas, TX'} /></Field>
+        <Field label="Work style">
+          <select value={f.remote} onChange={set('remote')}>
+            <option value="any">Any of these</option><option value="remote">Remote only</option><option value="hybrid">Hybrid is fine</option><option value="onsite">On site</option>
+          </select>
+        </Field>
+        <Field label="Companies to watch" hint="Hive reads their public job boards (Greenhouse, Lever, Ashby) every morning"><textarea rows={4} value={f.companies_want} onChange={set('companies_want')} /></Field>
+        <Field label="Companies to skip"><textarea rows={4} value={f.companies_avoid} onChange={set('companies_avoid')} /></Field>
+        <Field label="Lowest yearly salary" hint="Roles that show less than this score low"><input type="number" inputMode="numeric" min="0" step="1000" value={f.salary_min} onChange={set('salary_min')} placeholder="85000" /></Field>
+        <Field label="Anything else" hint="What matters to you in a job"><textarea rows={3} value={f.about} onChange={set('about')} maxLength={2000} /></Field>
+      </div>
+      <Field label="Your resume" hint="Paste the text. Hive writes applications only from what’s here, and never invents experience.">
+        <textarea className="job-resume" rows={14} value={f.resume_text} onChange={set('resume_text')} maxLength={30000} />
+      </Field>
+      {err && <p className="job-err" role="alert">{err}</p>}
+      <div><button type="submit" className="job-btn is-primary" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button></div>
+    </form>
+  );
+}
+
+function Field({ label, hint, children }) {
+  return <label className="job-field-block"><span className="job-label">{label}</span>{children}{hint && <small>{hint}</small>}</label>;
+}
+
+/* ------------------------------------------------------------ Settings -- */
+
+const MODES = [
+  { id: 'off', name: 'Just tell me', text: 'Ping me about matches. Prepare nothing.' },
+  { id: 'ask', name: 'Ask me first', text: 'Ping me with Interested and Skip. On Interested, write the application packet.' },
+  { id: 'auto', name: 'Prepare matches for me', text: 'For up to three strong matches a scan, write the packet without asking and put it in Ready to send. You still send it.' },
+];
+
+function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, onScan, onAddLogin, onDelLogin }) {
+  const [adding, setAdding] = useState(false);
+  const [f, setF] = useState({ company: '', portal_url: '', username: '', password: '' });
+  const [err, setErr] = useState('');
+  if (!profile) return <Empty title="Fill in Profile first">Settings come after Hive knows what you’re looking for.</Empty>;
+  const change = (patch) => onSave({ ...profile, ...patch });
+  const result = last?.result;
+  return (
+    <div className="job-settings">
+      <section>
+        <h2>Looking</h2>
+        <p className="job-hint">
+          Every morning Hive reads the Gmail accounts you connected in Finances ({mailAccounts || 'none'} now) for job alerts and replies, and the boards of the companies you named.
+          {!mailAccounts && ' Connect a Gmail account in Finances to read job emails and track replies.'}
+        </p>
+        <div className="job-detail-row">
+          <button type="button" className="job-btn is-primary" onClick={onScan} disabled={busy === 'scan' || scanning}><MagnifyingGlass weight="bold" aria-hidden="true" />{scanning ? 'Looking…' : 'Look now'}</button>
+          <label className="job-check"><input type="checkbox" checked={profile.scan_daily} onChange={(e) => change({ scan_daily: e.target.checked })} />Look every morning</label>
+        </div>
+        {last && <p className="job-hint">
+          {last.status === 'failed' ? `Last try failed: ${last.error}` : last.finished_at ? `Last looked ${ago(last.finished_at)}${result ? `: ${result.emails} emails read, ${result.fresh} new roles, ${result.matches} matches, ${result.updates} application updates.` : '.'}` : 'Looking now…'}
+        </p>}
+      </section>
+
+      <section>
+        <h2>What Hive does when something fits</h2>
+        <fieldset className="job-modes">
+          <legend className="job-sr">Automation</legend>
+          {MODES.map((m) => (
+            <label key={m.id} className={profile.apply_mode === m.id ? 'is-on' : ''}>
+              <input type="radio" name="mode" checked={profile.apply_mode === m.id} onChange={() => change({ apply_mode: m.id })} />
+              <span><b>{m.name}</b><small>{m.text}</small></span>
+            </label>
+          ))}
+        </fieldset>
+        <label className="job-field-inline">Ping me at a match of
+          <select value={profile.min_score} onChange={(e) => change({ min_score: Number(e.target.value) })}>
+            {[50, 60, 70, 80, 90].map((n) => <option key={n} value={n}>{n} or higher</option>)}
+          </select>
+        </label>
+        <p className="job-hint">Hive doesn’t submit applications to employers by itself yet. It finds, scores, writes and tracks; you send the packet on the company’s site, then tap “I sent it”.</p>
+      </section>
+
+      <section>
+        <h2><LockKey weight="bold" aria-hidden="true" /> Portal logins</h2>
+        <p className="job-hint">For companies that make you sign in to apply or check status. Passwords are sealed on Hive’s server and never shown again, here or anywhere. Hive doesn’t use them yet; they’re kept for when it can sign in for you.</p>
+        {vault.length > 0 && (
+          <ul className="job-vault">
+            {vault.map((v) => (
+              <li key={v.id}><div><b>{v.company}</b><small>{v.username}{v.portal_url ? ` · ${new URL(v.portal_url).host}` : ''}</small></div>
+                <button type="button" className="job-btn is-quiet is-bad" onClick={() => onDelLogin(v)} aria-label={`Delete the login for ${v.company}`}><Trash weight="bold" aria-hidden="true" />Delete</button></li>
+            ))}
+          </ul>
+        )}
+        {!adding ? <button type="button" className="job-btn" onClick={() => setAdding(true)}><Plus weight="bold" aria-hidden="true" />Add a login</button> : (
+          <form className="job-form" onSubmit={async (e) => {
+            e.preventDefault();
+            const m = await onAddLogin({ ...f, portal_url: f.portal_url.trim() || undefined });
+            setErr(m || '');
+            if (!m) { setF({ company: '', portal_url: '', username: '', password: '' }); setAdding(false); }
+          }}>
+            <Field label="Company"><input value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} required maxLength={120} autoComplete="off" /></Field>
+            <Field label="Portal link (optional)"><input type="url" value={f.portal_url} onChange={(e) => setF({ ...f, portal_url: e.target.value })} placeholder="https://" autoComplete="off" /></Field>
+            <Field label="Username or email"><input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} required maxLength={320} autoComplete="off" /></Field>
+            <Field label="Password"><input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required maxLength={500} autoComplete="new-password" /></Field>
+            {err && <p className="job-err" role="alert">{err}</p>}
+            <div className="job-detail-row"><button type="submit" className="job-btn is-primary">Seal and store</button><button type="button" className="job-btn is-quiet" onClick={() => setAdding(false)}>Cancel</button></div>
+          </form>
+        )}
+      </section>
+      <p className="job-hint">Only you see Job Search. It keeps roles, dates and short notes about your applications, never the emails themselves.</p>
+    </div>
+  );
+}

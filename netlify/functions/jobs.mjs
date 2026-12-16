@@ -1,0 +1,120 @@
+/*
+ * Job Search (src/hive/Jobs.jsx; netlify/lib/jobs.mjs):
+ *
+ *   GET    /api/jobs                          → { profile, listings, applications, events, vault, last, mailAccounts }
+ *   PUT    /api/jobs/profile      { ... }     → { profile }
+ *   POST   /api/jobs/scan                     → { started }
+ *   POST   /api/jobs/listings/:id  { decision: interested | skipped | new }  → { application? }
+ *   POST   /api/jobs/applications { company, title, url?, status? }  → { id }   a role you found yourself
+ *   PATCH  /api/jobs/applications/:id { status?, note?, notes?, url?, on? }  → { ok }
+ *   DELETE /api/jobs/applications/:id         → { ok }
+ *   POST   /api/jobs/vault { company, portal_url?, username, password }  → { entry }  the password is sealed, never returned
+ *   DELETE /api/jobs/vault/:id                → { ok }
+ *   POST   /api/jobs/act?t=…                  ← a phone button (Interested / Skip), signed by Hive, no sign-in
+ *
+ * Signed in with your Hive session (`Authorization: Bearer <Supabase access
+ * token>`), except the phone buttons. Everything runs as you.
+ */
+import { contextFor } from '../lib/actions/index.mjs';
+import { personById } from '../lib/actions/person.mjs';
+import {
+  JobError, cleanProfile, createApplication, decide, kickPacket, kickScan, overview, patchApplication, readActToken, saveProfile, saveVault, startScan,
+} from '../lib/jobs.mjs';
+import { json } from '../lib/shared.mjs';
+import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
+
+export const config = { path: ['/api/jobs', '/api/jobs/profile', '/api/jobs/scan', '/api/jobs/act', '/api/jobs/listings/:id', '/api/jobs/applications', '/api/jobs/applications/:id', '/api/jobs/vault', '/api/jobs/vault/:id'] };
+
+const ID = /^[0-9a-f-]{36}$/i;
+
+/** Interested starts an application; its packet is written in the background so the tap answers at once. */
+async function choose(person, ctx, listingId, decision, { kickPkt = kickPacket } = {}) {
+  const out = await decide(ctx, listingId, decision);
+  if (!out) return null;
+  if (out.application && !out.existed) await kickPkt(person.uid, out.application);
+  return out;
+}
+
+export async function handle(req, params = {}, { verify = verifySupabaseToken, context = contextFor, lookup = personById, kick = kickScan, kickPkt = kickPacket } = {}) {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/\/$/, '');
+
+  // A phone button: the signed link says who and what, so it needs no session.
+  if (path.endsWith('/act')) {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    try {
+      const t = readActToken(url.searchParams.get('t'));
+      const person = await lookup(t.uid);
+      const out = await choose(person, context(person), t.listing, t.decision, { kickPkt });
+      return out ? json(200, { ok: true }) : json(404, { error: 'That role is gone.' });
+    } catch (e) {
+      if (e instanceof JobError) return json(e.status, { error: e.message });
+      console.error('[jobs] phone button failed:', e.message);
+      return json(502, { error: 'Hive couldn’t do that just now.' });
+    }
+  }
+
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  let person;
+  try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
+  if (person.screen) return json(403, { error: 'Job Search is personal: a household screen can’t open it.' });
+  const ctx = context(person);
+  try {
+    if (path.endsWith('/profile')) {
+      if (req.method !== 'PUT') return json(405, { error: 'Not allowed' });
+      return json(200, { profile: await saveProfile(ctx, cleanProfile(await req.json().catch(() => ({})))) });
+    }
+    if (path.endsWith('/scan')) {
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const scan = await startScan(ctx);
+      if (!scan) return json(200, { started: true, already: true });
+      if (!(await kick(person.uid, scan))) {
+        await ctx.as((tx) => tx`update jobs.scans set status = 'failed', finished_at = now(), error = 'Couldn’t start' where id = ${scan}`);
+        return json(502, { error: 'Hive couldn’t start the scan. Try again.' });
+      }
+      return json(200, { started: true });
+    }
+    if (path.includes('/listings/')) {
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      if (!ID.test(params.id || '')) return json(404, { error: 'No such role.' });
+      const body = await req.json().catch(() => ({}));
+      const out = await choose(person, ctx, params.id, body.decision, { kickPkt });
+      return out ? json(200, { ok: true, application: out.application || null }) : json(404, { error: 'No such role.' });
+    }
+    if (path.endsWith('/applications')) {
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const b = await req.json().catch(() => ({}));
+      const made = await createApplication(ctx, { company: b.company, title: b.title, url: b.url, status: ['preparing', 'applied', 'received', 'screening', 'interview', 'offer'].includes(b.status) ? b.status : 'preparing' });
+      return json(200, made);
+    }
+    if (path.includes('/applications/')) {
+      if (!ID.test(params.id || '')) return json(404, { error: 'No such application.' });
+      if (req.method === 'PATCH') {
+        const row = await patchApplication(ctx, params.id, await req.json().catch(() => ({})));
+        return row ? json(200, { ok: true }) : json(404, { error: 'No such application.' });
+      }
+      if (req.method === 'DELETE') {
+        const rows = await ctx.as((tx) => tx`delete from jobs.applications where id = ${params.id} returning id`);
+        return rows.length ? json(200, { ok: true }) : json(404, { error: 'No such application.' });
+      }
+      return json(405, { error: 'Not allowed' });
+    }
+    if (path.endsWith('/vault') || path.includes('/vault/')) {
+      if (req.method === 'POST' && path.endsWith('/vault')) return json(200, { entry: await saveVault(ctx, await req.json().catch(() => ({}))) });
+      if (req.method === 'DELETE' && ID.test(params.id || '')) {
+        const rows = await ctx.as((tx) => tx`delete from jobs.vault where id = ${params.id} returning id`);
+        return rows.length ? json(200, { ok: true }) : json(404, { error: 'No such login.' });
+      }
+      return json(405, { error: 'Not allowed' });
+    }
+    if (req.method !== 'GET') return json(405, { error: 'Not allowed' });
+    return json(200, await overview(ctx));
+  } catch (e) {
+    if (e instanceof JobError) return json(e.status, { error: e.message });
+    if (e.constructor?.name === 'Unconfigured') return json(503, { error: e.message });
+    console.error('[jobs]', e.message);
+    return json(502, { error: 'Hive couldn’t do that just now. Try again.' });
+  }
+}
+
+export default (req, context) => handle(req, context?.params || {});
