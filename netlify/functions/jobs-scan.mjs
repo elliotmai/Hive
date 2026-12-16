@@ -8,7 +8,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { contextFor } from '../lib/actions/index.mjs';
 import { personById } from '../lib/actions/person.mjs';
-import { packetFor, readPdfResume, runScan, scanKeyOk, tailorFor } from '../lib/jobs.mjs';
+import { markRescore, packetFor, readPdfResume, rescoreListings, runScan, scanKeyOk, tailorFor } from '../lib/jobs.mjs';
 import { notify } from '../lib/notify.mjs';
 
 // A literal: Netlify reads config without running the module.
@@ -27,7 +27,12 @@ export default async (req) => {
     } else if (ID.test(String(body.tailor))) {
       console.log('[jobs] tailored resume', (await tailorFor(ctx, body.tailor, { claude: new Anthropic() })) ? 'done' : 'failed');
     } else if (ID.test(String(body.resume))) {
-      console.log('[jobs] pdf resume', (await readPdfResume(ctx, body.resume, { claude: new Anthropic() })) ? 'read' : 'failed');
+      const read = await readPdfResume(ctx, body.resume, { claude: new Anthropic() });
+      console.log('[jobs] pdf resume', read ? 'read' : 'failed');
+      if (read) await rescoreListings(ctx, await markRescore(ctx), { claude: new Anthropic() });
+    } else if (typeof body.rescore === 'string' && body.rescore.length < 64) {
+      const n = await rescoreListings(ctx, body.rescore, { claude: new Anthropic() });
+      console.log('[jobs] rescore', n === null ? 'left to a later edit' : `${n} scored`);
     } else if (ID.test(String(body.scan))) {
       const out = await runScan(ctx, body.scan, { claude: new Anthropic(), send: notify });
       console.log('[jobs] scan', out.ok ? 'done' : 'failed', out.found ? JSON.stringify(out.found) : ''); // counts only

@@ -188,3 +188,26 @@ test('blocked words drop a role by title, company or text, whole words only', ()
   assert.ok(plausible(profile, { company: 'A', title: 'Software engineer', summary: 'Web apps' }));
   assert.ok(plausible({ titles: [], fields: [], companies_avoid: [] }, { company: 'A', title: 'Avionics' }), 'no list, nothing blocked');
 });
+
+test('re-scoring: blocked open listings are skipped, the rest scored, and a newer edit cancels it', async () => {
+  const { rescoreListings, profileChanged } = await import('./jobs.mjs');
+  const calls = [];
+  const profile = { titles: ['Engineer'], fields: [], locations: [], remote: 'any', companies_want: [], companies_avoid: [], words_avoid: ['avionics'], salary_min: null, about: '', resume_text: 'x' };
+  const open = [{ id: 'a', title: 'Avionics engineer', company: 'C' }, { id: 'b', title: 'Software engineer', company: 'C' }];
+  const ctx = { as: async (fn) => fn((strings, ...v) => {
+    const q = strings.join('?');
+    calls.push(q);
+    if (q.includes('select rescore_at')) return [{ at: 'T1' }];
+    if (q.includes('select * from jobs.profile')) return [{ ...profile }];
+    if (q.includes('from jobs.files')) return [];
+    if (q.includes('from jobs.listings where status')) return open;
+    return [];
+  }) };
+  const claude = { beta: { messages: { create: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'score_listings', input: { scores: [{ id: 'b', score: 80, reason: 'Fits' }] } }] }) } } };
+  assert.equal(await rescoreListings(ctx, 'OLD', { claude, wait: 0 }), null, 'a later edit took over');
+  assert.equal(await rescoreListings(ctx, 'T1', { claude, wait: 0 }), 1);
+  assert.ok(calls.some((q) => q.includes("status = 'skipped'")), 'avionics listing skipped');
+  assert.ok(calls.some((q) => q.includes('set score')), 'the other one scored');
+  assert.ok(profileChanged({ words_avoid: [] }, { words_avoid: ['x'] }));
+  assert.ok(!profileChanged({ min_score: 70, titles: ['a'] }, { min_score: 80, titles: ['a'] }));
+});

@@ -23,7 +23,7 @@
 import { contextFor } from '../lib/actions/index.mjs';
 import { personById } from '../lib/actions/person.mjs';
 import {
-  JobError, addResume, cleanProfile, createApplication, decide, deleteFile, getFile, importLogins, kickPacket, kickResume, kickScan, kickTailor, overview, patchApplication, readActToken, saveProfile, saveVault, startScan, startTailor,
+  JobError, addResume, cleanProfile, createApplication, decide, deleteFile, getFile, importLogins, kickJob, kickPacket, kickResume, kickScan, kickTailor, markRescore, overview, patchApplication, readActToken, profileChanged, getProfile, saveProfile, saveVault, startScan, startTailor,
 } from '../lib/jobs.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
@@ -40,7 +40,11 @@ async function choose(person, ctx, listingId, decision, { kickPkt = kickPacket }
   return out;
 }
 
-export async function handle(req, params = {}, { verify = verifySupabaseToken, context = contextFor, lookup = personById, kick = kickScan, kickPkt = kickPacket, kickPdf = kickResume, kickTail = kickTailor } = {}) {
+export async function handle(req, params = {}, { verify = verifySupabaseToken, context = contextFor, lookup = personById, kick = kickScan, kickPkt = kickPacket, kickPdf = kickResume, kickTail = kickTailor, kickWork = kickJob } = {}) {
+  const rescoreSoon = async (ctx, uid) => {
+    const at = await markRescore(ctx).catch(() => null);
+    if (at) await kickWork(uid, { rescore: at });
+  };
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/$/, '');
 
@@ -67,7 +71,11 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
   try {
     if (path.endsWith('/profile')) {
       if (req.method !== 'PUT') return json(405, { error: 'Not allowed' });
-      return json(200, { profile: await saveProfile(ctx, cleanProfile(await req.json().catch(() => ({})))) });
+      const next = cleanProfile(await req.json().catch(() => ({})));
+      const before = await getProfile(ctx);
+      const saved = await saveProfile(ctx, next);
+      if (before && profileChanged(before, saved)) await rescoreSoon(ctx, person.uid);
+      return json(200, { profile: saved });
     }
     if (path.endsWith('/scan')) {
       if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
@@ -83,11 +91,14 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
       if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
       const made = await addResume(ctx, await req.json().catch(() => ({})));
       if (made.status === 'reading') await kickPdf(person.uid, made.id);
+      else await rescoreSoon(ctx, person.uid);
       return json(200, made);
     }
     if (path.includes('/resumes/')) {
       if (req.method !== 'DELETE' || !ID.test(params.id || '')) return json(405, { error: 'Not allowed' });
-      return (await deleteFile(ctx, params.id)) ? json(200, { ok: true }) : json(404, { error: 'No such resume.' });
+      const gone = await deleteFile(ctx, params.id);
+      if (gone) await rescoreSoon(ctx, person.uid);
+      return gone ? json(200, { ok: true }) : json(404, { error: 'No such resume.' });
     }
     if (path.includes('/files/')) {
       if (req.method !== 'GET' || !ID.test(params.id || '')) return json(405, { error: 'Not allowed' });
