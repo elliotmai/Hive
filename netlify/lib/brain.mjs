@@ -143,6 +143,17 @@ export async function notifyMessage(call, id, { send = notify, from } = {}) {
   }
 }
 
+/**
+ * POST /api/brain/stream { session, items }: a batch of a session's steps for
+ * Brain's Live view (brain.report_stream, supabase/migrations/20261216180000_brain_stream.sql).
+ */
+export async function handleStream(req, call) {
+  const { key, p, error } = await keyed(req);
+  if (error) return error;
+  if (typeof p.session !== 'string' || !p.session || !Array.isArray(p.items)) return { status: 400, body: { error: 'A stream report needs a session and items' } };
+  return brainRpc(call, 'report_stream', { key_hash: hashKey(key), p: { session: p.session.slice(0, 300), items: p.items.slice(0, 60) } });
+}
+
 /** POST /api/brain/inbox { all?, limit? }: messages for the key's person, marked read. */
 export async function handleInbox(req, call) {
   const { key, p, error } = await keyed(req);
