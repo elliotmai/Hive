@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { brainKey, handleInbox, handleMessage, handleReport, hashKey, MAX_BODY_BYTES } from './brain.mjs';
+import { brainKey, handleStream, handleInbox, handleMessage, handleReport, hashKey, MAX_BODY_BYTES } from './brain.mjs';
 
 const KEY = 'hb_' + 'a1'.repeat(24);
 const req = (body, { key = KEY, method = 'POST' } = {}) => new Request('http://x/api/brain/report', {
@@ -84,4 +84,24 @@ test('a person\'s prompt from an older reporter is marked as their answer, with 
   await handleReport(req(P('queued-remote-notifications')), call);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].event.next_owner, undefined);
+});
+
+test('a stream report goes to report_stream with only the key hash', async () => {
+  let sent;
+  const call = async (path, init) => { sent = { path, ...init }; return new Response('{"ok":true,"added":2}', { status: 200 }); };
+  const items = [{ kind: 'tool', tool: 'Bash', body: 'npm test' }, { kind: 'text', body: 'Running tests' }];
+  const r = await handleStream(req({ session: 'session:s1', items }), call);
+  assert.equal(r.status, 200);
+  assert.equal(sent.path, '/rest/v1/rpc/report_stream');
+  const body = JSON.parse(sent.body);
+  assert.equal(body.key_hash, hashKey(KEY));
+  assert.deepEqual(body.p, { session: 'session:s1', items });
+  assert.ok(!sent.body.includes(KEY));
+});
+
+test('a stream report without a session or items is refused', async () => {
+  const never = async () => { throw new Error('should not be called'); };
+  assert.equal((await handleStream(req({ items: [] }), never)).status, 400);
+  assert.equal((await handleStream(req({ session: 's' }), never)).status, 400);
+  assert.equal((await handleStream(req({ session: 's', items: [] }, { key: null }), never)).status, 401);
 });
