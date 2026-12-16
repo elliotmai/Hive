@@ -25,3 +25,7 @@ test('says unavailable instead of guessing', async () => {
   await assert.rejects(smartItems('tasks', 'x', '2026-12-15', { claude: { messages: { create: async () => { throw new Error('boom'); } } } }), SmartUnavailable);
   await assert.rejects(smartItems('events', 'x', '2026-12-15', { claude: fake({}) }), SmartUnavailable);
 });
+
+test('the same task twice on the same day is one task', () => {
+  assert.deepEqual(tidyItems('tasks', { items: [{ title: 'Gas', due: '2026-12-16' }, { title: 'gas', due: '2026-12-16' }, { title: 'gas', due: '2026-12-17' }] }).map((x) => x.due), ['2026-12-16', '2026-12-17']);
+});

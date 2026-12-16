@@ -70,6 +70,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   const patchLocal = (id, patch) => setState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
 
   const [busyAdd, setBusyAdd] = useState(false);
+  const adding = useRef(false);
   const fieldRef = useRef(null);
   // Enter adds on a computer; on a phone it starts a new line (the Add button adds). Shift+Enter is a new line everywhere.
   const onKey = (e) => {
@@ -79,20 +80,22 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
 
   const add = async (e) => {
     e.preventDefault();
-    if (!text.trim() || busyAdd) return;
+    if (!text.trim() || adding.current) return; // a ref, not state: two quick presses must not both get through
+    adding.current = true;
     setBusyAdd(true);
-    if (smart.pending) { await smart.refresh(); if (live.current) setBusyAdd(false); return; } // show Claude's reading first
+    if (smart.pending) { await smart.refresh(); adding.current = false; if (live.current) setBusyAdd(false); return; } // show Claude's reading first
     const list = await smart.settle();
-    setBusyAdd(false);
-    if (!live.current || !list.length) return;
     const typed = text;
     setText('');
-    const rs = await Promise.all(list.map((t) => callApi('/api/tasks', { method: 'POST', body: { title: t.title, due: t.due, accountId: whereId || undefined } })));
+    adding.current = false;
+    setBusyAdd(false);
+    if (!live.current || !list.length) return;
+    // One request for the lot: the server adds them and syncs with Google once.
+    const r = await callApi('/api/tasks', { method: 'POST', body: { items: list.map((t) => ({ title: t.title, due: t.due })), accountId: whereId || undefined } });
     if (!live.current) return;
-    const failed = list.filter((_, i) => !rs[i].ok);
-    if (failed.length) {
-      setText(failed.length === list.length ? typed : failed.map((t) => t.title).join(', '));
-      setNote({ text: `Couldn’t add ${failed.length === list.length ? 'that' : `${failed.length} of ${list.length}`}. Try again.`, bad: true });
+    if (!r.ok) {
+      setText(typed);
+      setNote({ text: r.data?.error || 'Couldn’t add that. Try again.', bad: true });
     } else if (list.length > 1) setNote({ text: `Added ${list.length} tasks.` });
     load(false);
   };

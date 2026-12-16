@@ -118,14 +118,24 @@ async function ownAccount(ctx, accountId) {
   return a;
 }
 
-/** Add a task. `accountId` puts it on that Google account; leave it out for a Hive-only task. */
+/**
+ * Add a task. `accountId` puts it on that Google account; leave it out for a
+ * Hive-only task. `items: [{ title, due, ... }]` adds several at once with one
+ * sync at the end (so they reach Google once each).
+ */
 export async function createTask(ctx, input, deps = {}) {
-  const t = taskFields(input);
+  const many = Array.isArray(input.items);
+  const list = many ? input.items.slice(0, 50).map((x) => taskFields({ ...x, shared: x.shared ?? input.shared })) : [taskFields(input)];
+  if (!list.length) throw new TaskError(400, 'Give the task a name.');
   const account = await ownAccount(ctx, input.accountId);
-  const [row] = await ctx.as((tx) => tx`insert into tasks.items (title, notes, due, shared, account_id)
-    values (${t.title}, ${t.notes || ''}, ${t.due ?? null}, ${t.shared ?? false}, ${account?.id ?? null}) returning id`);
+  const ids = [];
+  for (const t of list) {
+    const [row] = await ctx.as((tx) => tx`insert into tasks.items (title, notes, due, shared, account_id)
+      values (${t.title}, ${t.notes || ''}, ${t.due ?? null}, ${t.shared ?? false}, ${account?.id ?? null}) returning id`);
+    ids.push(row.id);
+  }
   if (account) await trySync(ctx, account.id, deps);
-  return { id: row.id };
+  return many ? { ids } : { id: ids[0] };
 }
 
 /** Change a task. Only the fields given change. */
@@ -231,17 +241,35 @@ export async function pull(ctx, account, token, { f = fetch } = {}) {
   return took;
 }
 
-/** Sync one account: Hive's changes out, then Google's in. */
+/**
+ * Sync one account: Hive's changes out, then Google's in. Only one sync runs
+ * per account at a time (google.accounts.tasks_syncing_at): two at once sent
+ * the same new task to Google twice. Returns { skipped: true } when another is
+ * already running.
+ */
 export async function syncAccount(ctx, account, { f = fetch, den } = {}) {
-  const token = await tokenFor(ctx, account.id, { f, den });
-  const sent = await push(ctx, account, token, { f });
-  const took = await pull(ctx, account, token, { f });
-  return { sent, took };
+  const [got] = await ctx.as((tx) => tx`update google.accounts set tasks_syncing_at = clock_timestamp()
+    where id = ${account.id} and (tasks_syncing_at is null or tasks_syncing_at < clock_timestamp() - interval '60 seconds') returning id`);
+  if (!got) return { skipped: true };
+  try {
+    const token = await tokenFor(ctx, account.id, { f, den });
+    const sent = await push(ctx, account, token, { f });
+    const took = await pull(ctx, account, token, { f });
+    return { sent, took };
+  } finally {
+    await ctx.as((tx) => tx`update google.accounts set tasks_syncing_at = null where id = ${account.id}`).catch(() => {});
+  }
 }
 
-/** Right after a change: best effort. A failure leaves the change waiting for the next sync. */
-async function trySync(ctx, accountId, { f = fetch, den } = {}) {
-  try { await syncAccount(ctx, { id: accountId }, { f, den }); } catch (e) { console.error('[tasks sync]', e.message); }
+/** Right after a change: best effort. If another sync is running, try again shortly; a failure leaves the change waiting for the next sync. */
+async function trySync(ctx, accountId, { f = fetch, den, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  try {
+    for (let i = 0; i < 3; i++) {
+      const r = await syncAccount(ctx, { id: accountId }, { f, den });
+      if (!r.skipped) return;
+      await wait(1500);
+    }
+  } catch (e) { console.error('[tasks sync]', e.message); }
 }
 
 /** Sync every working account with Tasks on. Returns problems to show, never throws for one account. */
