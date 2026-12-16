@@ -23,12 +23,12 @@
 import { contextFor } from '../lib/actions/index.mjs';
 import { personById } from '../lib/actions/person.mjs';
 import {
-  JobError, addResume, cleanProfile, createApplication, decide, deleteFile, getFile, importLogins, kickJob, kickPacket, kickResume, kickScan, kickTailor, markRescore, overview, patchApplication, readActToken, profileChanged, getProfile, saveProfile, saveVault, startScan, startTailor,
+  JobError, addResume, cleanProfile, createApplication, decide, deleteFile, getFile, companyAction, importLogins, kickJob, kickPacket, kickResume, kickScan, kickTailor, markRescore, overview, patchApplication, readActToken, profileChanged, getProfile, saveProfile, saveVault, startScan, startTailor,
 } from '../lib/jobs.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
-export const config = { path: ['/api/jobs', '/api/jobs/profile', '/api/jobs/scan', '/api/jobs/act', '/api/jobs/listings/:id', '/api/jobs/applications', '/api/jobs/applications/:id', '/api/jobs/applications/:id/tailor', '/api/jobs/resumes', '/api/jobs/resumes/:id', '/api/jobs/files/:id', '/api/jobs/vault', '/api/jobs/vault-import', '/api/jobs/vault/:id'] };
+export const config = { path: ['/api/jobs', '/api/jobs/profile', '/api/jobs/scan', '/api/jobs/companies', '/api/jobs/act', '/api/jobs/listings/:id', '/api/jobs/applications', '/api/jobs/applications/:id', '/api/jobs/applications/:id/tailor', '/api/jobs/resumes', '/api/jobs/resumes/:id', '/api/jobs/files/:id', '/api/jobs/vault', '/api/jobs/vault-import', '/api/jobs/vault/:id'] };
 
 const ID = /^[0-9a-f-]{36}$/i;
 
@@ -88,6 +88,20 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
         return json(502, { error: 'Hive couldn’t start the scan. Try again.' });
       }
       return json(200, { started: true });
+    }
+    if (path.endsWith('/companies')) {
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const body = await req.json().catch(() => ({}));
+      const out = await companyAction(ctx, body);
+      if (out.prefer) await rescoreSoon(ctx, person.uid);
+      if (out.refresh) {
+        const scan = await startScan(ctx);
+        if (scan && !(await kick(person.uid, scan))) {
+          await ctx.as((tx) => tx`update jobs.scans set status = 'failed', finished_at = now(), error = 'Couldn’t start' where id = ${scan}`);
+          return json(502, { error: 'Hive couldn’t start the search. Try again.' });
+        }
+      }
+      return json(200, { ok: true });
     }
     if (path.endsWith('/resumes')) {
       if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
