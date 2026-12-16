@@ -318,3 +318,18 @@ test('careers links: only public https pages; a pasted board link uses the board
   assert.deepEqual(await companyAction(ctx, { action: 'link', name: 'Hidden Board Inc', url: 'https://hidden.example/careers' }), { link: true });
   await assert.rejects(companyAction(ctx, { action: 'link', name: 'Hidden Board Inc', url: 'http://10.0.0.1' }), /careers page link/);
 });
+
+test('matching reads the whole posting: board descriptions are kept, scored on, and checked for blocked words', async () => {
+  const f = async (url) => (String(url).includes('greenhouse') && String(url).includes('content=true')
+    ? { ok: true, json: async () => ({ jobs: [{ title: 'Engineer', absolute_url: 'https://x.test/1', location: { name: 'Remote' }, content: '&lt;p&gt;Requirements: 5+ years of Rust. Must hold a TS/SCI clearance.&lt;/p&gt;' }] }) }
+    : { ok: false, json: async () => ({}) });
+  const jobs = await boardJobs('Acme', { f });
+  assert.match(jobs[0].description, /5\+ years of Rust.*TS\/SCI clearance/);
+  assert.ok(!jobs[0].description.includes('<'), 'tags removed');
+  // blocked word only in the description
+  assert.ok(!plausible({ titles: [], fields: [], companies_avoid: [], words_avoid: ['clearance'] }, jobs[0]));
+  let prompt = '';
+  const claude = { beta: { messages: { create: async (a) => { prompt = JSON.stringify(a); return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'score_listings', input: { scores: [] } }] }; } } } };
+  await scoreListings({ titles: [], fields: [], locations: [], remote: 'any', companies_want: [], companies_avoid: [], weights: {}, resume_text: '' }, [{ id: 'a', ...jobs[0] }], { claude });
+  assert.ok(prompt.includes('5+ years of Rust'), 'the requirements reach the scorer');
+});
