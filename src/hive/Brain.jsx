@@ -4,15 +4,17 @@ import { useBrain, useMessages, searchBrain, disputeFact } from './brainData';
 import { headline } from './brainHeadline';
 import { needsYou, heldAsks, workKey, readableTitles, linkFor, usage, knowledgeBy, label, ago, compact, eventsFor, messageList, system } from './brainModel';
 import { SolarCanvas } from './SolarCanvas';
+import { Live } from './Live';
 import { planets, fireFor } from './tvModel';
 import { CaretDown, CaretLeft, CaretRight } from '@phosphor-icons/react';
 
 /**
  * Hive Brain: every Claude session, agent and fact your household's work
- * reports, in four views. Reads as the signed-in person, so each person sees
+ * reports, in five views (Live: your own sessions, step by step). Reads as the signed-in person, so each person sees
  * their own work and their household's, never anyone's private work.
  */
 const VIEWS = [
+  { id: 'live', name: 'Live' },
   { id: 'solar', name: 'Solar system' },
   { id: 'needs', name: 'Needs you' },
   { id: 'usage', name: 'Usage' },
@@ -20,7 +22,7 @@ const VIEWS = [
 ];
 
 export function Brain({ onHome, signedIn, me }) {
-  const [view, setView] = useState(() => { try { return localStorage.getItem('hive.brain.view') || 'solar'; } catch { return 'solar'; } });
+  const [view, setView] = useState(() => { try { return localStorage.getItem('hive.brain.view') || 'live'; } catch { return 'live'; } });
   const brain = useBrain(signedIn);
   const { error, loading, reload, fresh, live } = brain;
   // Titles a person can read, even for work reported before the reporter learned to name it.
@@ -52,6 +54,7 @@ export function Brain({ onHome, signedIn, me }) {
         {!signedIn && <Empty title="Sign in to see the brain">It shows your household&apos;s work, so it needs your Hive account.</Empty>}
         {signedIn && loading && <Empty title="Loading the brain…" />}
         {signedIn && error && <Empty title="The brain could not load">{String(error.message || error)} <button type="button" onClick={reload}>Try again</button></Empty>}
+        {data && view === 'live' && <Live data={data} me={me} now={now} />}
         {data && view === 'solar' && <Solar data={data} fresh={fresh} now={now} me={me} />}
         {data && view === 'needs' && <NeedsYou items={waiting} held={held} now={now} msgs={msgs} letters={letters} nodes={data.nodes} onDone={brain.markDone} onHold={brain.markHeld} />}
         {data && view === 'usage' && <Usage data={data} now={now} />}

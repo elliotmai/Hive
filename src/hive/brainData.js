@@ -393,3 +393,103 @@ export function useMessages(enabled = true) {
   };
   return { ...state, send, markRead };
 }
+
+const STREAM_COLS = 'id,node_id,at,kind,tool,body';
+const STREAM_POLL_MS = 4000;
+
+/**
+ * The live stream of the person's own sessions (brain.stream, owner only):
+ * the newest `limit` steps of the sessions in `ids`, then each new step as
+ * it lands. The database pings the private channel 'brain-stream:<user>'
+ * (an empty broadcast, supabase/migrations/20261216180000_brain_stream.sql)
+ * and this fetches only the rows after the last one it holds; a slow poll
+ * under it covers a dropped socket. `older()` loads earlier steps.
+ * Returns { rows, loading, live, older, hasOlder }.
+ */
+export function useStream(ids, me, enabled = true, limit = 400) {
+  const key = [...ids].sort().join(',');
+  const [state, setState] = useState({ rows: [], loading: true, live: false, hasOlder: false });
+  const olderRef = useRef(async () => {});
+  useEffect(() => {
+    if (!enabled || !me || !key) { setState({ rows: [], loading: false, live: false, hasOlder: false }); return undefined; }
+    const list = key.split(',');
+    let alive = true;
+    let channel = null;
+    let sbRef = null;
+    let retry = null;
+    let tries = 0;
+    let last = 0;
+    let first = Infinity;
+    let busy = false;
+    let again = false;
+    const fold = (add, extra = {}) => setState((s) => {
+      const byId = new Map(s.rows.map((r) => [r.id, r]));
+      for (const r of add) byId.set(r.id, r);
+      const rows = [...byId.values()].sort((a, b) => a.id - b.id);
+      return { ...s, rows, ...extra };
+    });
+    const q = async () => (await supabase()).schema('brain').from('stream').select(STREAM_COLS).in('node_id', list);
+    const fresh = async () => {
+      if (!alive) return;
+      if (busy) { again = true; return; }
+      busy = true;
+      try {
+        const sb = await supabase();
+        const rows = must(await sb.schema('brain').from('stream').select(STREAM_COLS).in('node_id', list).gt('id', last).order('id', { ascending: true }).limit(500));
+        if (alive && rows.length) { last = rows[rows.length - 1].id; fold(rows); }
+      } catch { /* the next ping or poll tries again */ } finally {
+        busy = false;
+        if (again && alive) { again = false; fresh(); }
+      }
+    };
+    olderRef.current = async () => {
+      try {
+        const sb = await supabase();
+        const rows = must(await sb.schema('brain').from('stream').select(STREAM_COLS).in('node_id', list).lt('id', first).order('id', { ascending: false }).limit(300));
+        if (!alive) return;
+        if (rows.length) first = rows[rows.length - 1].id;
+        fold(rows, { hasOlder: rows.length === 300 });
+      } catch { /* leave the button for another try */ }
+    };
+    setState((s) => ({ ...s, loading: true }));
+    q().then(async (b) => {
+      const rows = must(await b.order('id', { ascending: false }).limit(limit)).reverse();
+      if (!alive) return;
+      if (rows.length) { last = rows[rows.length - 1].id; first = rows[0].id; }
+      setState((s) => ({ ...s, rows, loading: false, hasOlder: rows.length === limit }));
+    }).catch(() => alive && setState((s) => ({ ...s, loading: false })));
+
+    const subscribe = (sb) => {
+      if (!alive) return;
+      if (channel) sb.removeChannel(channel);
+      const ch = sb.channel(`brain-stream:${me}`, { config: { private: true } });
+      channel = ch;
+      ch.on('broadcast', { event: 'stream' }, fresh).subscribe((status) => {
+        if (!alive || channel !== ch) return;
+        if (status === 'SUBSCRIBED') { setState((s) => ({ ...s, live: true })); if (tries > 0) fresh(); tries = 0; }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          setState((s) => ({ ...s, live: false }));
+          clearTimeout(retry);
+          tries++;
+          retry = setTimeout(() => subscribe(sb), Math.min(30_000, 1000 * 2 ** Math.min(tries, 5)));
+        }
+      });
+    };
+    supabase().then(async (sb) => {
+      sbRef = sb;
+      try { await sb.realtime.setAuth(); } catch { /* newer clients set it themselves */ }
+      subscribe(sb);
+    }).catch(() => {});
+    const shown = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    const poll = setInterval(() => { if (shown()) fresh(); }, STREAM_POLL_MS);
+    const onShow = () => { if (shown()) fresh(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      alive = false;
+      clearInterval(poll); clearTimeout(retry);
+      document.removeEventListener('visibilitychange', onShow);
+      if (channel && sbRef) sbRef.removeChannel(channel);
+    };
+  }, [key, me, enabled, limit]);
+  return { ...state, older: () => olderRef.current() };
+}
