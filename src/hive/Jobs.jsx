@@ -127,9 +127,9 @@ export function Jobs({ onHome, signedIn }) {
     else if (decision === 'interested') setNote({ ok: true, text: `${l.title} at ${l.company} is in Applications. Hive is writing the packet.` });
     load();
   };
-  const company = async (action, name) => {
+  const company = async (action, name, url) => {
     setBusy('company');
-    const r = await api('/companies', { method: 'POST', body: { action, name } });
+    const r = await api('/companies', { method: 'POST', body: { action, name, url } });
     setBusy(null);
     if (!r.ok) flash(r, '', 'Couldn’t do that.');
     else if (action === 'refresh') setNote({ ok: true, text: 'Looking for more companies. They show up in Profile in a minute or two.' });
@@ -635,6 +635,24 @@ function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload 
   );
 }
 
+function AskCompany({ c, busy, onCompany }) {
+  const [url, setUrl] = useState('');
+  return (
+    <li>
+      <div><b>{c.name}</b><small>{c.why}</small>
+        <label className="job-field-block"><span className="job-sr">Careers page link for {c.name}</span>
+          <input type="url" inputMode="url" placeholder="https://company.com/careers" value={url} onChange={(e) => setUrl(e.target.value)} />
+        </label>
+      </div>
+      <div className="job-detail-row">
+        <button type="button" className="job-btn" onClick={() => onCompany('link', c.name, url)} disabled={busy || !url.trim()} aria-describedby={`job-ask-${c.name.replace(/\W/g, '')}`}>Use this link</button>
+        <span id={`job-ask-${c.name.replace(/\W/g, '')}`} className="job-sr">{!url.trim() ? 'Paste a link first.' : ''}</span>
+        <button type="button" className="job-btn is-quiet" onClick={() => onCompany('hide', c.name)} disabled={busy} aria-label={`Hide ${c.name}`}>Hide</button>
+      </div>
+    </li>
+  );
+}
+
 /* ------------------------------------------------------------- Profile -- */
 
 const LINES = (list) => (list || []).join('\n');
@@ -694,6 +712,15 @@ function Profile({ profile, resumes, busy, onCompany, companyBusy, onSave, onUpl
                 </li>
               ))}
             </ul>
+          )}
+          {(profile.companies_found || []).filter((c) => c.status === 'ask').length > 0 && (
+            <div className="job-ask">
+              <h3>Need your help</h3>
+              <p className="job-hint">These could be a good fit, but Hive can’t read their job boards. Paste each company’s careers page link and Hive will read it from now on, or hide it.</p>
+              <ul className="job-vault">
+                {(profile.companies_found || []).filter((c) => c.status === 'ask').map((c) => <AskCompany key={c.name} c={c} busy={companyBusy} onCompany={onCompany} />)}
+              </ul>
+            </div>
           )}
           <button type="button" className="job-btn" onClick={() => onCompany('refresh')} disabled={companyBusy} aria-describedby="job-found-why">
             <ArrowsClockwise weight="bold" aria-hidden="true" />Find more companies

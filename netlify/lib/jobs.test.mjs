@@ -288,8 +288,7 @@ test('company discovery keeps only suggestions with an open board and skips know
   };
   const profile = { titles: ['Software Engineer'], fields: [], locations: [], remote: 'any', companies_want: ['Acme'], companies_avoid: ['Evil Corp'], words_avoid: [], weights: {}, resume_text: '' };
   const out = await discoverCompanies(profile, ['Acme'], { claude, f });
-  assert.deepEqual(out.map((c) => c.name), ['Boardco']);
-  assert.equal(out[0].status, 'new');
+  assert.deepEqual(out.map((c) => `${c.name}:${c.status}`), ['Boardco:new', 'Nobox:ask']);
   // answers
   let sql = '';
   const ctx = { as: async (fn) => fn((strings, ...v) => { sql = strings.join('?'); return [{ companies_want: ['Acme'], companies_found: [{ name: 'Boardco', why: 'x', jobs: 1, status: 'new' }] }]; }) };
@@ -297,4 +296,25 @@ test('company discovery keeps only suggestions with an open board and skips know
   assert.ok(sql.includes('companies_want'));
   assert.deepEqual(await companyAction(ctx, { action: 'hide', name: 'Boardco' }), { hide: true });
   await assert.rejects(companyAction(ctx, { action: 'prefer', name: 'Zzz' }), /gone/);
+});
+
+test('careers links: only public https pages; a pasted board link uses the board, a page is read by Claude', async () => {
+  const { careersUrl, linkedJobs, discoverCompanies, companyAction } = await import('./jobs.mjs');
+  assert.ok(careersUrl('https://example.com/careers'));
+  for (const bad of ['http://example.com', 'https://localhost/x', 'https://127.0.0.1/', 'https://10.0.0.5/a', 'https://intranet.internal/x', 'https://a:b@example.com/', 'javascript:alert(1)', 'nope']) assert.equal(careersUrl(bad), null, bad);
+  const html = '<html><body>' + 'Careers at Zed. '.repeat(30) + '<a href="/j/1">Ranch Hand</a></body></html>';
+  const f = async (url) => ({ ok: true, url: String(url), text: async () => html, json: async () => ({}) });
+  const claude = { beta: { messages: { create: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'record_page_jobs', input: { jobs: [{ title: 'Ranch Hand', location: 'Remote', url: 'https://zed.example/j/1' }] } }] }) } } };
+  const jobs = await linkedJobs({ name: 'Zed', url: 'https://zed.example/careers' }, { claude, f });
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].company, 'Zed');
+  assert.deepEqual(await linkedJobs({ name: 'Bad', url: 'http://zed.example' }, { claude, f }), []);
+  // discovery marks a fit company with no readable board as "ask"
+  const c2 = { beta: { messages: { create: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'record_companies', input: { companies: [{ name: 'Hidden Board Inc', why: 'Great fit' }] } }] }) } } };
+  const out = await discoverCompanies({ titles: ['Engineer'], fields: [], locations: [], remote: 'any', companies_want: [], companies_avoid: [], words_avoid: [], weights: {}, resume_text: '' }, [], { claude: c2, f: async () => ({ ok: false, json: async () => ({}) }) });
+  assert.deepEqual(out.map((c) => `${c.name}:${c.status}`), ['Hidden Board Inc:ask']);
+  let sql = '';
+  const ctx = { as: async (fn) => fn((strings) => { sql = strings.join('?'); return [{ companies_want: [], companies_found: [{ name: 'Hidden Board Inc', why: 'x', jobs: 0, status: 'ask' }] }]; }) };
+  assert.deepEqual(await companyAction(ctx, { action: 'link', name: 'Hidden Board Inc', url: 'https://hidden.example/careers' }), { link: true });
+  await assert.rejects(companyAction(ctx, { action: 'link', name: 'Hidden Board Inc', url: 'http://10.0.0.1' }), /careers page link/);
 });
