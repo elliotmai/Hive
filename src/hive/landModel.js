@@ -92,6 +92,20 @@ const STATE_NAMES = {
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const ABBR_OF_NAME = Object.fromEntries(Object.entries(STATE_NAMES).map(([a, n]) => [norm(n), a]));
 
+const isState = (part) => { const n = norm(part); return (/^[a-z]{2}$/.test(n) && !!STATE_NAMES[n.toUpperCase()]) || !!ABBR_OF_NAME[n]; };
+
+/** One typed place as the places it means: "TX, OK" or "Texas or Oklahoma" is two states; "Dothan, AL" stays one. */
+export function splitPlaces(entry) {
+  const out = [];
+  for (const piece of String(entry ?? '').split(/;|\/|\s+(?:or|and)\s+|&|\n/i)) {
+    const parts = piece.split(',').map((x) => x.trim()).filter(Boolean);
+    if (parts.length > 1 && parts.every(isState)) out.push(...parts);
+    else if (parts.length) out.push(parts.join(', '));
+  }
+  return out;
+}
+const flatPlaces = (list) => (Array.isArray(list) ? list : []).flatMap(splitPlaces);
+
 /** The two-letter state of a listing: from its state field, else read from the end of its address. */
 export function stateOf(l) {
   const s = String(l?.state ?? '').trim();
@@ -130,7 +144,7 @@ function placeMatch(l, entry) {
 
 /** Does a listing fall in any of the places? 'met', 'miss' or 'unknown'. */
 export function checkPlaces(l, places) {
-  const rs = (places || []).map((p) => placeMatch(l, p));
+  const rs = flatPlaces(places).map((p) => placeMatch(l, p));
   const where = [l.address, l.county, stateOf(l)].filter(Boolean).join(' · ') || null;
   if (rs.includes(true)) return { state: 'met', actual: where };
   if (!where && !String(l.title || '').trim()) return { state: 'unknown', actual: null };
@@ -214,7 +228,7 @@ export function sayCriterion(c, anchors = []) {
   }
   const f = FIELDS[c.field];
   if (!f) return c.field;
-  if (f.kind === 'places') { const p = Array.isArray(c.value) ? c.value : []; return `In ${p.length > 1 ? `${p.slice(0, -1).join(', ')} or ${p[p.length - 1]}` : p[0] || '…'}`; }
+  if (f.kind === 'places') { const p = flatPlaces(c.value); return `In ${p.length > 1 ? `${p.slice(0, -1).join(', ')} or ${p[p.length - 1]}` : p[0] || '…'}`; }
   if (f.kind === 'bool') {
     const yes = c.op === 'yes';
     return { has_water: yes ? 'Has water for stock' : 'No water', fenced: yes ? 'Fenced' : 'Not fenced', hoa: yes ? 'Has an HOA' : 'No HOA', flood: yes ? 'In a flood zone' : 'Not in a flood zone', restricted: yes ? 'Has farming limits' : 'No limits on farming' }[c.field];
@@ -291,7 +305,7 @@ export function cleanCriteria(list, anchorIds = null) {
     if (!f || f.derived && false) continue;
     if (f.kind === 'places') {
       const seen = new Set();
-      const value = (Array.isArray(c.value) ? c.value : []).map((v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter((v) => v && !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase())).slice(0, 12);
+      const value = flatPlaces(c.value).map((v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter((v) => v && !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase())).slice(0, 12);
       if (value.length) out.push({ field: c.field, op: 'in', value, weight });
       continue;
     }
@@ -301,4 +315,11 @@ export function cleanCriteria(list, anchorIds = null) {
     out.push({ field: c.field, op: c.op, value, weight });
   }
   return out.slice(0, 40);
+}
+
+/** Why a place was passed: the musts it misses, in words ("Location: In TX or OK; Price up to $800k"). */
+export function missNote(evaluation) {
+  const say = (r) => (isDriveField(r.field) ? 'Drive time' : sayCriterion(r));
+  const list = evaluation.mustMiss.map(say);
+  return list.length ? `it misses ${list.join('; ')}` : 'it misses a must';
 }

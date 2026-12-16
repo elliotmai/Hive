@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { PRESETS, checkPlaces, cleanCriteria, stateOf, driveField, estimateDrive, evaluate, headline, miles, money, questions, rank, sayCriterion } from './landModel.js';
+import { PRESETS, checkPlaces, cleanCriteria, missNote, splitPlaces, stateOf, driveField, estimateDrive, evaluate, headline, miles, money, questions, rank, sayCriterion } from './landModel.js';
 
 const expect = (v) => ({
   toBe: (x) => assert.equal(v, x), toEqual: (x) => assert.deepEqual(v, x), toHaveLength: (n) => assert.equal(v.length, n),
@@ -156,5 +156,29 @@ describe('location rules', () => {
     expect(sayCriterion(rule)).toBe('In Texas or Oklahoma');
     expect(sayCriterion({ ...rule, value: ['A', 'B', 'C'] })).toBe('In A, B or C');
     expect(cleanCriteria([{ field: 'location', op: 'x', value: [' Texas ', 'texas', '', 7], weight: 'must' }, { field: 'location', value: [] }])).toEqual([{ field: 'location', op: 'in', value: ['Texas', '7'], weight: 'must' }]);
+  });
+});
+
+describe('a list of states typed as one place', () => {
+  const ok = { address: '1 Farm Rd, Durant, OK 74701', state: 'OK', county: 'Bryan', title: 'x' };
+  const tx = { address: '2 Ranch Rd, Hico, TX 76457', state: 'Texas', county: 'Hamilton County', title: 'y' };
+  const mo = { address: '9 Branch Rd, Bucyrus, Missouri 65444', state: 'MO', county: 'Texas', title: 'z' };
+  it('splits states and keeps town, state together', () => {
+    expect(splitPlaces('TX, OK')).toEqual(['TX', 'OK']);
+    expect(splitPlaces('Texas or Oklahoma')).toEqual(['Texas', 'Oklahoma']);
+    expect(splitPlaces('Dothan, AL')).toEqual(['Dothan, AL']);
+    expect(splitPlaces('Dothan, AL; TX')).toEqual(['Dothan, AL', 'TX']);
+  });
+  it('the saved rule ["TX, OK"] means Texas or Oklahoma', () => {
+    const rule = { field: 'location', op: 'in', value: ['TX, OK'], weight: 'must' };
+    expect(evaluate(ok, [rule]).fit).toBe(true);
+    expect(evaluate(tx, [rule]).fit).toBe(true);
+    expect(evaluate(mo, [rule]).fit).toBe(false);
+    expect(cleanCriteria([rule])[0].value).toEqual(['TX', 'OK']);
+    expect(sayCriterion(rule)).toBe('In TX or OK');
+  });
+  it('names the musts a place misses', () => {
+    const e = evaluate({ ...mo, price: 3000000 }, [{ field: 'location', op: 'in', value: ['TX', 'OK'], weight: 'must' }, { field: 'price', op: 'max', value: 800000, weight: 'must' }]);
+    expect(missNote(e)).toBe('it misses In TX or OK; Price up to $800k');
   });
 });

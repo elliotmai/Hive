@@ -5,7 +5,7 @@
  * property). All of it is its owner's alone (row security in
  * supabase/migrations/20261216170000_land.sql).
  */
-import { cleanCriteria } from '../../src/hive/landModel.js';
+import { cleanCriteria, evaluate, missNote } from '../../src/hive/landModel.js';
 import { safeFeedUrl } from './hiveLandFind.mjs';
 
 export class LandError extends Error {
@@ -153,6 +153,7 @@ export async function create(ctx, input) {
   const { table } = KINDS[kind];
   try {
     const [made] = await ctx.as((tx) => tx`insert into land.${tx(table)} ${tx(row)} returning id`);
+    if (kind === 'search' && row.criteria?.length) await sweep(ctx).catch((e) => console.warn('[land] sweep failed:', e.message));
     return { id: made.id };
   } catch (e) {
     if (/land_listings_url|land_anchors_job_ref/.test(String(e.message)) || e.code === '23505') {
@@ -161,6 +162,26 @@ export async function create(ctx, input) {
     }
     throw e;
   }
+}
+
+/**
+ * Put under Passed every new place that misses a must in all of the person's wish lists.
+ * Runs whenever a wish list is saved, so changing a rule applies to places already found,
+ * not just to new ones. Places the person added by hand, or marked saved, toured or offer, stay where they are.
+ */
+export async function sweep(ctx) {
+  const searches = await ctx.as((tx) => tx`select criteria from land.searches where not archived`);
+  if (!searches.length) return 0;
+  const rows = await ctx.as((tx) => tx`select * from land.listings where status = 'new' and source in ('email', 'link') limit 1000`);
+  let n = 0;
+  for (const r of rows) {
+    const evals = searches.map((s) => evaluate(r, s.criteria || []));
+    if (!evals.every((e) => !e.fit)) continue;
+    const note = `Passed automatically: ${missNote(evals[0])}.\n${r.notes || ''}`.slice(0, 4000);
+    await ctx.as((tx) => tx`update land.listings set status = 'passed', notes = ${note} where id = ${r.id} and status = 'new'`);
+    n += 1;
+  }
+  return n;
 }
 
 export async function change(ctx, input) {
@@ -181,6 +202,7 @@ export async function change(ctx, input) {
       : tx`update land.${tx(table)} set ${tx(row)} where id = ${input.id} returning id`;
   });
   if (!done.length) throw new LandError(404, 'That is gone.');
+  if (kind === 'search' && 'criteria' in row) await sweep(ctx).catch((e) => console.warn('[land] sweep failed:', e.message));
   return { ok: true };
 }
 

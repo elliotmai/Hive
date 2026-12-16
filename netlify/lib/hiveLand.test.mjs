@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LandError, change, create, fieldsFor, jobPlaces, load, remove } from './hiveLand.mjs';
+import { LandError, change, create, fieldsFor, jobPlaces, load, remove, sweep } from './hiveLand.mjs';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const ctxFor = (rows = []) => {
@@ -66,4 +66,26 @@ test('job places: roles you want near, remote ones dropped, and no Job Search me
   const out = await jobPlaces({ as: async () => rows });
   assert.deepEqual(out.map((r) => r.id), ['a']);
   assert.deepEqual(await jobPlaces({ as: async () => { throw new Error('schema "jobs" does not exist'); } }), []);
+});
+
+test('sweep passes new found places that miss a must in every list, and leaves the rest', async () => {
+  const lists = [{ criteria: [{ field: 'price', op: 'max', value: 800000, weight: 'must' }, { field: 'location', op: 'in', value: ['TX, OK'], weight: 'must' }] }];
+  const listings = [
+    { id: 'a', status: 'new', source: 'link', price: 14990000, state: 'NC', address: 'Peachland, NC 28133', notes: '' },
+    { id: 'b', status: 'new', source: 'link', price: 530000, state: 'TX', address: 'De Kalb, TX 75559', notes: '' },
+    { id: 'c', status: 'new', source: 'link', price: null, state: '', address: '', notes: '' },
+  ];
+  const updated = [];
+  const tx = (a, ...v) => {
+    const sql = a.join('?').replace(/\s+/g, ' ').trim();
+    if (sql.startsWith('select criteria')) return Promise.resolve(lists);
+    if (sql.startsWith('select *')) return Promise.resolve(listings);
+    if (sql.startsWith('update')) { updated.push({ sql, v }); return Promise.resolve([]); }
+    return Promise.resolve([]);
+  };
+  const n = await sweep({ as: (fn) => fn(tx) });
+  assert.equal(n, 1);
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].v[1], 'a');
+  assert.match(updated[0].v[0], /^Passed automatically: it misses/);
 });

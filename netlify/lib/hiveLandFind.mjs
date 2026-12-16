@@ -21,7 +21,7 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
-import { evaluate } from '../../src/hive/landModel.js';
+import { evaluate, missNote } from '../../src/hive/landModel.js';
 import { accessToken, denFor, gmailGet, header, hiveUrl, listIds, pool, senderOf, unseal } from './finances.mjs';
 import { enrichListing, tidyListing } from './hiveLandAssist.mjs';
 import { mailText } from './jobs.mjs';
@@ -253,7 +253,7 @@ export async function runFind(ctx, scanId, { claude, f = fetch, now = new Date()
       const evals = searches.map((s) => ({ s, e: evaluate(r, s.criteria || []) }));
       if (evals.every((x) => !x.e.fit)) {
         counts.passed += 1;
-        await ctx.as((tx) => tx`update land.listings set status = 'passed', notes = ${`Passed automatically: it misses ${evals[0].e.mustMiss.map((m) => m.field).join(', ') || 'a must'}.\n${r.notes}`.slice(0, 4000)} where id = ${r.id}`);
+        await ctx.as((tx) => tx`update land.listings set status = 'passed', notes = ${`Passed automatically: ${missNote(evals[0].e)}.\n${r.notes}`.slice(0, 4000)} where id = ${r.id}`);
         continue;
       }
       const best = evals.filter((x) => x.s.watch && x.e.fit && x.e.score >= x.s.notify_min).sort((a, b) => b.e.score - a.e.score)[0];
