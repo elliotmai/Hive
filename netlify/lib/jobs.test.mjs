@@ -398,3 +398,20 @@ test('skills: missing skills from good roles become questions; answers are saved
   assert.deepEqual(out.asks, []);
   assert.deepEqual(cleanSkills([{ name: 'a', level: 'know' }, { name: 'A', level: 'no' }]).length, 1);
 });
+
+test('rules apply straight away from the saved profile, with no re-score', async () => {
+  const { applyRules } = await import('./jobs.mjs');
+  const profile = { companies_avoid: [], words_avoid: [], remote: 'remote', weights: { work_style: 'must' }, years_experience: 2, years_margin: 1 };
+  const rows = [
+    { id: 'a', title: 'Eng', company: 'X', location: 'San Francisco', description: '' },
+    { id: 'b', title: 'Eng', company: 'X', location: 'Remote', description: '10+ years of experience' },
+    { id: 'c', title: 'Eng', company: 'X', location: 'Remote', description: '3 years of experience' },
+    { id: 'd', title: 'Eng', company: 'X', location: 'Remote', description: 'Fun job' },
+  ];
+  const hidden = [];
+  const tx = (strings, ...v) => { const q = strings.join('?'); if (q.includes('select id')) return rows; if (q.includes('update jobs.listings')) hidden.push([v[0], v[1]]); return []; };
+  assert.equal(await applyRules({ as: (fn) => fn(tx) }, profile), 2);
+  assert.deepEqual(hidden.map((h) => h[1]), ['a', 'b']);
+  assert.match(hidden[1][0], /Asks for 10 years; you have 2/);
+  assert.equal(await applyRules({ as: (fn) => fn(tx) }, null), 0);
+});
