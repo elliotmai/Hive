@@ -2,17 +2,19 @@
  * Land helpers that reach outside Hive (netlify/lib/hiveLandAssist.mjs):
  *
  *   POST /api/land/read    { text } → { listing }   Claude reads pasted listing text; nothing is saved
+ *   POST /api/land/scan    {} → { started, busy }   look for new listings now (alert emails, feeds)
  *   POST /api/land/places  {} → { found, tried }   finds each of your places on the map
  *   POST /api/land/enrich  { id }   → { learned, needsAddress, needsPlaces }   fills in what public maps say
  *
  * Signed in with your Hive session.
  */
 import { contextFor } from '../lib/actions/index.mjs';
+import { kickScan, startScan } from '../lib/hiveLandFind.mjs';
 import { LandUnavailable, enrichListing, geocodeAnchors, readListing } from '../lib/hiveLandAssist.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
-export const config = { path: ['/api/land/read', '/api/land/enrich', '/api/land/places'] };
+export const config = { path: ['/api/land/read', '/api/land/enrich', '/api/land/places', '/api/land/scan'] };
 
 export async function handle(req, { verify = verifySupabaseToken, context = contextFor, read = readListing, enrich = enrichListing, places = geocodeAnchors } = {}) {
   if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
@@ -27,6 +29,12 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
       const text = String(body?.text ?? '').trim();
       if (text.length < 20) return json(400, { error: 'Paste the listing text first.' });
       return json(200, { listing: await read(text) });
+    }
+    if (path.endsWith('/scan')) {
+      const ctx = context(person);
+      const scan = await startScan(ctx);
+      if (!scan) return json(200, { started: false, busy: true });
+      return json(200, { started: await kickScan(person.uid, scan) });
     }
     if (path.endsWith('/places')) return json(200, await places(context(person)));
     const r = await enrich(context(person), body?.id);
