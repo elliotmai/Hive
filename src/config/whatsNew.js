@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: choosing a resume or a spreadsheet to upload now works on iPhone (the file picker no longer greys out .xlsx and .zip files), and read errors say what to do.',
       'Job Search: resumes can now be your Overleaf LaTeX project (Menu, Download, Source, then upload the .zip). For each role Hive picks your closest version, rewrites only bullets, summary and skills with true experience, and hands back one .tex to drop into Overleaf. Your template and layout are untouched.',
       'Job Search: Settings can import every password from a tracking spreadsheet (.xlsx) into the sealed login vault. They are sealed on Hive’s server, never shown again, and Hive doesn’t read them aloud or log them.',
       'Job Search: an application nobody has answered in 4 months (you can change it in Settings, or turn it off) is marked an assumed rejection, kept apart from a real one. If the company writes back later, or you tap that they’re still considering you, it comes back.',
