@@ -88,3 +88,25 @@ export async function takeResult(ctx, { id, outcome, text }, { claude, send, uid
   for (const c of changes.slice(0, 3)) await ping(`${c.company}: ${STAGE_WORDS[c.to] || c.to}`, `${c.title ? `${c.title}. ` : ''}Found in their portal${c.from ? `; was ${STAGE_WORDS[c.from] || c.from}` : ''}.`);
   return { moved, changes };
 }
+
+/* ----------------------------------------------------------------- PDFs -- */
+
+export const PDF_MAX = 3500000;
+
+/** The next tailored resume waiting for a PDF: the source file (.tex or .docx) to compile. Null when none. */
+export async function nextPdf(ctx) {
+  const [row] = await ctx.as((tx) => tx`select p.id, p.name as pdf_name, s.name, s.mime, s.bytes_b64
+    from jobs.files p join jobs.files s on s.application_id = p.application_id and s.kind = 'tailored' and s.mime <> 'application/pdf'
+    where p.kind = 'tailored' and p.mime = 'application/pdf' and p.status = 'reading' order by p.created_at limit 1`);
+  return row ? { id: row.id, name: row.name, mime: row.mime, bytes_b64: row.bytes_b64 } : null;
+}
+
+/** What the box made: a PDF (checked for the %PDF header and size) or why it couldn't. */
+export async function takePdf(ctx, { id, pdf_b64, error }) {
+  const bytes = typeof pdf_b64 === 'string' ? Buffer.from(pdf_b64, 'base64') : Buffer.alloc(0);
+  const ok = bytes.length > 200 && bytes.length <= PDF_MAX && bytes.subarray(0, 5).toString('latin1') === '%PDF-';
+  const rows = ok
+    ? await ctx.as((tx) => tx`update jobs.files set bytes_b64 = ${bytes.toString('base64')}, status = 'ready', error = null where id = ${id} and mime = 'application/pdf' and status = 'reading' returning id`)
+    : await ctx.as((tx) => tx`update jobs.files set status = 'failed', error = ${str(error || 'The PDF came out empty or too large.', 280)} where id = ${id} and mime = 'application/pdf' and status = 'reading' returning id`);
+  return { ok: ok && rows.length > 0 };
+}
