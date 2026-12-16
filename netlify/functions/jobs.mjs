@@ -13,6 +13,7 @@
  *   POST   /api/jobs/applications/:id/tailor  → { started }   build a resume for this role from your resumes
  *   GET    /api/jobs/files/:id                ← the file itself (a resume or a tailored one), as a download
  *   POST   /api/jobs/vault { company, portal_url?, username, password }  → { entry }  the password is sealed, never returned
+ *   POST   /api/jobs/vault-import { data (base64 .xlsx) }  → { stored, companies }  seal every password in a tracking spreadsheet
  *   DELETE /api/jobs/vault/:id                → { ok }
  *   POST   /api/jobs/act?t=…                  ← a phone button (Interested / Skip), signed by Hive, no sign-in
  *
@@ -22,12 +23,12 @@
 import { contextFor } from '../lib/actions/index.mjs';
 import { personById } from '../lib/actions/person.mjs';
 import {
-  JobError, addResume, cleanProfile, createApplication, decide, deleteFile, getFile, kickPacket, kickResume, kickScan, kickTailor, overview, patchApplication, readActToken, saveProfile, saveVault, startScan, startTailor,
+  JobError, addResume, cleanProfile, createApplication, decide, deleteFile, getFile, importLogins, kickPacket, kickResume, kickScan, kickTailor, overview, patchApplication, readActToken, saveProfile, saveVault, startScan, startTailor,
 } from '../lib/jobs.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
-export const config = { path: ['/api/jobs', '/api/jobs/profile', '/api/jobs/scan', '/api/jobs/act', '/api/jobs/listings/:id', '/api/jobs/applications', '/api/jobs/applications/:id', '/api/jobs/applications/:id/tailor', '/api/jobs/resumes', '/api/jobs/resumes/:id', '/api/jobs/files/:id', '/api/jobs/vault', '/api/jobs/vault/:id'] };
+export const config = { path: ['/api/jobs', '/api/jobs/profile', '/api/jobs/scan', '/api/jobs/act', '/api/jobs/listings/:id', '/api/jobs/applications', '/api/jobs/applications/:id', '/api/jobs/applications/:id/tailor', '/api/jobs/resumes', '/api/jobs/resumes/:id', '/api/jobs/files/:id', '/api/jobs/vault', '/api/jobs/vault-import', '/api/jobs/vault/:id'] };
 
 const ID = /^[0-9a-f-]{36}$/i;
 
@@ -130,6 +131,10 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
         return rows.length ? json(200, { ok: true }) : json(404, { error: 'No such application.' });
       }
       return json(405, { error: 'Not allowed' });
+    }
+    if (path.endsWith('/vault-import')) {
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      return json(200, await importLogins(ctx, await req.json().catch(() => ({}))));
     }
     if (path.endsWith('/vault') || path.includes('/vault/')) {
       if (req.method === 'POST' && path.endsWith('/vault')) return json(200, { entry: await saveVault(ctx, await req.json().catch(() => ({}))) });

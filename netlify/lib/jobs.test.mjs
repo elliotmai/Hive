@@ -4,6 +4,8 @@ import {
   actToken, boardJobs, cleanProfile, dedupeKey, mailText, norm, plausible, readActToken, readMail, sameCompany, scoreListings, seal, sweepStale, unseal,
 } from './jobs.mjs';
 import { handle } from '../functions/jobs.mjs';
+import { zipSync, strToU8 } from 'fflate';
+import { readLogins } from './jobsSheet.mjs';
 import { shape } from './notify.mjs';
 
 process.env.HIVE_SIGNING_KEY = 'test-signing-key-for-jobs';
@@ -149,4 +151,14 @@ test('the age limit: only listed choices, and silent applications become assumed
   assert.ok(log.some((l) => l.q.includes("a.status in ('applied', 'received', 'screening', 'interview')")), 'offers and accepted jobs are never swept');
   const off = await sweepStale({ as: (fn) => fn(() => Promise.resolve([{ stale_days: 0 }])) });
   assert.equal(off, 0);
+});
+
+test('logins are read from the Password column of any sheet, once per company and password', () => {
+  const sheet = (rows) => `<worksheet><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => `<c r="${'ABC'[j]}${i + 1}" t="inlineStr"><is><t>${v}</t></is></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const zip = zipSync({
+    'xl/worksheets/sheet1.xml': strToU8(sheet([['Company Name', 'Position', 'Password'], ['Acme', 'Dev', 'pw-one!'], ['Acme', 'QA', 'pw-one!'], ['Acme', 'Ops', 'pw-two'], ['Beta', 'Dev', ''], ['', 'x', 'orphan']])),
+    'xl/worksheets/sheet2.xml': strToU8(sheet([['Nothing', 'here', '']])),
+  });
+  assert.deepEqual(readLogins(Buffer.from(zip)), [{ company: 'Acme', password: 'pw-one!' }, { company: 'Acme', password: 'pw-two' }]);
+  assert.throws(() => readLogins(Buffer.from('not a zip')), /Excel/);
 });

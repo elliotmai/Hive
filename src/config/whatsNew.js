@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: Settings can import every password from a tracking spreadsheet (.xlsx) into the sealed login vault. They are sealed on Hive’s server, never shown again, and Hive doesn’t read them aloud or log them.',
       'Job Search: an application nobody has answered in 4 months (you can change it in Settings, or turn it off) is marked an assumed rejection, kept apart from a real one. If the company writes back later, or you tap that they’re still considering you, it comes back.',
       'Job Search: upload several resumes (Word, PDF or text) in Profile. For any application, Hive builds a resume for that role from your own Word file, keeping your fonts and layout, using the posting’s keywords where they are true, and never adding experience you don’t have. You review and download it. Your older applications can be added too.',
       'Land: it now looks for places on its own. Each morning it reads the listing-alert emails in your Gmail (Zillow, Redfin, Realtor.com, LandWatch and more) and any feeds you add, scores new places against your wish list, drops ones that miss a must, and pings your phone about the good ones. There is a Look now button, and a plain list of the sites that can’t be crawled and why.',
