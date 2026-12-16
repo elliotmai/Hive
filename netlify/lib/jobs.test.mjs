@@ -250,3 +250,10 @@ test('weights: a must on work style filters, companies are only a boost, and def
   assert.equal(m.get('a').score, 80, 'preferred company gets a boost');
   assert.equal(m.get('b').score, 70);
 });
+
+test('USAJobs contact defaults to the signed-in person\'s email, an env value wins', async () => {
+  const { searchEnv } = await import('./jobs.mjs');
+  assert.equal(searchEnv({ person: { email: 'a@b.c' } }, {}).USAJOBS_CONTACT, 'a@b.c');
+  assert.equal(searchEnv({ person: { email: 'a@b.c' } }, { USAJOBS_CONTACT: 'x@y.z' }).USAJOBS_CONTACT, 'x@y.z');
+  assert.equal(searchEnv({}, {}).USAJOBS_CONTACT, '');
+});

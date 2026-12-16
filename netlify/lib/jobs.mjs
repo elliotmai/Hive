@@ -428,7 +428,7 @@ export async function overview(ctx) {
     const [last] = await tx`select id, status, started_at, finished_at, result, error from jobs.scans order by started_at desc limit 1`;
     const mail = await tx`select count(*)::int as n from money.accounts where provider = 'gmail' and status = 'ok'`;
     const resumes = await tx`select id, name, mime, status, error, length(text_content) as chars, length(bytes_b64) as size, created_at from jobs.files where kind = 'resume' order by created_at`;
-    return { profile: profile || null, listings, applications, events, vault, last: last || null, mailAccounts: mail[0].n, resumes, sources: sourceStatus() };
+    return { profile: profile || null, listings, applications, events, vault, last: last || null, mailAccounts: mail[0].n, resumes, sources: sourceStatus(searchEnv(ctx)) };
   });
 }
 
@@ -663,6 +663,9 @@ export async function decide(ctx, listingId, decision, { claude, build = buildPa
  * One person's scan, start to finish. Never throws; a failure is saved on the
  * scan. Returns { ok, found?, error? }.
  */
+/** The environment the job sites read: USAJobs wants a contact email, so it defaults to the signed-in person's own (they asked for that), never sent anywhere else. */
+export const searchEnv = (ctx, env = process.env) => ({ ...env, USAJOBS_CONTACT: env.USAJOBS_CONTACT || ctx?.person?.email || '' });
+
 export async function runScan(ctx, scanId, { claude, f = fetch, now = new Date(), send, build = buildPacket } = {}) {
   const fail = async (error) => {
     await ctx.as((tx) => tx`update jobs.scans set status = 'failed', finished_at = now(), error = ${String(error).slice(0, 500)} where id = ${scanId}`).catch(() => {});
@@ -704,7 +707,7 @@ export async function runScan(ctx, scanId, { claude, f = fetch, now = new Date()
     counts.boards = boardResults.filter((r) => r?.length).length;
     for (const r of boardResults) candidates.push(...(r || []).filter((l) => plausible(profile, l)).slice(0, 60));
     try {
-      const found = await searchSources(profile, { f, clean: cleanListing, keep: (l) => plausible(profile, l) });
+      const found = await searchSources(profile, { f, env: searchEnv(ctx), clean: cleanListing, keep: (l) => plausible(profile, l) });
       counts.search = found.used.length;
       candidates.push(...found.listings);
     } catch (e) { console.warn('[jobs] search sites failed:', e.message); }
