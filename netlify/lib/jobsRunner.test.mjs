@@ -62,3 +62,14 @@ test('results: a captcha pings once with no status change; a readable page moves
   assert.equal(r2.changes[0].to, 'interview');
   assert.ok(pings.some((t) => /Acme/.test(t) && /interview/.test(t)));
 });
+
+test('pdf queue: the next waiting source is handed out, and only a real PDF is stored', async () => {
+  const { nextPdf, takePdf } = await import('./jobsRunner.mjs');
+  const calls = [];
+  const ctx = { as: (fn) => fn(async (strings, ...v) => { const q = strings.join('?'); calls.push([q, v]); if (q.includes('select p.id')) return [{ id: 'p1', name: 'r.tex', mime: 'application/x-tex', bytes_b64: 'eA==' }]; return [{ id: 'p1' }]; }) };
+  assert.deepEqual(await nextPdf(ctx), { id: 'p1', name: 'r.tex', mime: 'application/x-tex', bytes_b64: 'eA==' });
+  const good = Buffer.concat([Buffer.from('%PDF-1.5\n'), Buffer.alloc(400, 1)]).toString('base64');
+  assert.equal((await takePdf(ctx, { id: 'p1', pdf_b64: good })).ok, true);
+  assert.equal((await takePdf(ctx, { id: 'p1', pdf_b64: Buffer.from('not a pdf'.repeat(50)).toString('base64') })).ok, false);
+  assert.ok(calls.some(([q]) => q.includes("status = 'failed'")));
+});

@@ -47,3 +47,11 @@ WantedBy=timers.target
 - Visits a portal at most every 12 hours, only for companies where you have a sent application and have saved a portal link and login.
 - Signs in, hops to "My applications" when the portal has that link, copies the page text and sends it to Hive.
 - Does not click Apply, submit forms, solve captchas or enter codes. Applying through the runner is a separate step.
+
+## PDF maker (resumes)
+
+`jobs-pdf-runner.mjs` turns each tailored resume into a PDF. Hive keeps the `.tex` or `.docx` and queues a PDF row; this script compiles it on your box and sends the PDF back. It needs `latexmk`, a TeX Live install with the usual packages (`texlive-latex-extra`, `texlive-fonts-recommended`, `texlive-fonts-extra`) and `libreoffice-writer`. Run it every two minutes with a timer next to the portal runner, using the same key:
+
+```
+HIVE_URL=https://hive.flyingdoublemranch.com JOBS_RUNNER_KEY=$(cat /opt/hive-runner/key) node jobs-pdf-runner.mjs
+```
