@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: upload several resumes (Word, PDF or text) in Profile. For any application, Hive builds a resume for that role from your own Word file, keeping your fonts and layout, using the posting’s keywords where they are true, and never adding experience you don’t have. You review and download it. Your older applications can be added too.',
       'Tasks: adding several tasks at once no longer makes copies of each one. They are added together and reach Google Tasks once.',
       'Brain: a new Live tab shows your Claude sessions as they work, step by step. Pick one to watch what it is doing, what it says between steps and its reasoning, with pauses marked. Only you can see yours.',
       'Land: a new app for finding land and homes. Tell it what you want as rules (at least 40 acres, a barn, away from neighborhoods, how many minutes from work), paste in listings you find, and it ranks them, says exactly which rule each one misses, and lists what to ask the seller.',

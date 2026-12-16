@@ -8,6 +8,10 @@
  *   POST   /api/jobs/applications { company, title, url?, status? }  → { id }   a role you found yourself
  *   PATCH  /api/jobs/applications/:id { status?, note?, notes?, url?, on? }  → { ok }
  *   DELETE /api/jobs/applications/:id         → { ok }
+ *   POST   /api/jobs/resumes { filename, name?, data (base64) }  → { id, status }   one of your resumes (.docx, .pdf, .txt)
+ *   DELETE /api/jobs/resumes/:id              → { ok }
+ *   POST   /api/jobs/applications/:id/tailor  → { started }   build a resume for this role from your resumes
+ *   GET    /api/jobs/files/:id                ← the file itself (a resume or a tailored one), as a download
  *   POST   /api/jobs/vault { company, portal_url?, username, password }  → { entry }  the password is sealed, never returned
  *   DELETE /api/jobs/vault/:id                → { ok }
  *   POST   /api/jobs/act?t=…                  ← a phone button (Interested / Skip), signed by Hive, no sign-in
@@ -18,12 +22,12 @@
 import { contextFor } from '../lib/actions/index.mjs';
 import { personById } from '../lib/actions/person.mjs';
 import {
-  JobError, cleanProfile, createApplication, decide, kickPacket, kickScan, overview, patchApplication, readActToken, saveProfile, saveVault, startScan,
+  JobError, addResume, cleanProfile, createApplication, decide, deleteFile, getFile, kickPacket, kickResume, kickScan, kickTailor, overview, patchApplication, readActToken, saveProfile, saveVault, startScan, startTailor,
 } from '../lib/jobs.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
-export const config = { path: ['/api/jobs', '/api/jobs/profile', '/api/jobs/scan', '/api/jobs/act', '/api/jobs/listings/:id', '/api/jobs/applications', '/api/jobs/applications/:id', '/api/jobs/vault', '/api/jobs/vault/:id'] };
+export const config = { path: ['/api/jobs', '/api/jobs/profile', '/api/jobs/scan', '/api/jobs/act', '/api/jobs/listings/:id', '/api/jobs/applications', '/api/jobs/applications/:id', '/api/jobs/applications/:id/tailor', '/api/jobs/resumes', '/api/jobs/resumes/:id', '/api/jobs/files/:id', '/api/jobs/vault', '/api/jobs/vault/:id'] };
 
 const ID = /^[0-9a-f-]{36}$/i;
 
@@ -35,7 +39,7 @@ async function choose(person, ctx, listingId, decision, { kickPkt = kickPacket }
   return out;
 }
 
-export async function handle(req, params = {}, { verify = verifySupabaseToken, context = contextFor, lookup = personById, kick = kickScan, kickPkt = kickPacket } = {}) {
+export async function handle(req, params = {}, { verify = verifySupabaseToken, context = contextFor, lookup = personById, kick = kickScan, kickPkt = kickPacket, kickPdf = kickResume, kickTail = kickTailor } = {}) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/$/, '');
 
@@ -71,6 +75,34 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
       if (!(await kick(person.uid, scan))) {
         await ctx.as((tx) => tx`update jobs.scans set status = 'failed', finished_at = now(), error = 'Couldn’t start' where id = ${scan}`);
         return json(502, { error: 'Hive couldn’t start the scan. Try again.' });
+      }
+      return json(200, { started: true });
+    }
+    if (path.endsWith('/resumes')) {
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const made = await addResume(ctx, await req.json().catch(() => ({})));
+      if (made.status === 'reading') await kickPdf(person.uid, made.id);
+      return json(200, made);
+    }
+    if (path.includes('/resumes/')) {
+      if (req.method !== 'DELETE' || !ID.test(params.id || '')) return json(405, { error: 'Not allowed' });
+      return (await deleteFile(ctx, params.id)) ? json(200, { ok: true }) : json(404, { error: 'No such resume.' });
+    }
+    if (path.includes('/files/')) {
+      if (req.method !== 'GET' || !ID.test(params.id || '')) return json(405, { error: 'Not allowed' });
+      const file = await getFile(ctx, params.id);
+      if (!file) return json(404, { error: 'No such file.' });
+      return new Response(Buffer.from(file.bytes_b64, 'base64'), { status: 200, headers: {
+        'content-type': file.mime, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+        'content-disposition': `attachment; filename="${file.name.replace(/[^\w .-]+/g, '_')}"`,
+      } });
+    }
+    if (path.endsWith('/tailor')) {
+      if (req.method !== 'POST' || !ID.test(params.id || '')) return json(405, { error: 'Not allowed' });
+      if (!(await startTailor(ctx, params.id))) return json(200, { started: true, already: true });
+      if (!(await kickTail(person.uid, params.id))) {
+        await ctx.as((tx) => tx`update jobs.applications set tailor = ${JSON.stringify({ status: 'failed', error: 'Couldn’t start. Try again.' })}::jsonb where id = ${params.id}`);
+        return json(502, { error: 'Hive couldn’t start that. Try again.' });
       }
       return json(200, { started: true });
     }

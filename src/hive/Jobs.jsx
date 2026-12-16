@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowSquareOut, ArrowsClockwise, Briefcase, CaretLeft, Check, Copy, EnvelopeSimple, LockKey, MagnifyingGlass, Plus, Prohibit, ThumbsUp, Trash, Warning, X,
+  ArrowSquareOut, ArrowsClockwise, Briefcase, CaretLeft, Check, Copy, DownloadSimple, EnvelopeSimple, FileArrowUp, FileText, LockKey, MagnifyingGlass, Plus, Prohibit, ThumbsUp, Trash, Warning, X,
 } from '@phosphor-icons/react';
 import '@/styles/jobs.css';
 import { idToken } from './account';
@@ -82,6 +82,15 @@ export function Jobs({ onHome, signedIn }) {
     return () => clearInterval(t);
   }, [writing, load]);
 
+  // Resumes being read and tailored resumes being built fill in on their own.
+  const working = (state.resumes || []).some((r) => r.status === 'reading')
+    || (state.applications || []).some((a) => ['queued', 'running'].includes(a.tailor?.status));
+  useEffect(() => {
+    if (!working) return undefined;
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [working, load]);
+
   // First visit: no profile yet, so start there.
   useEffect(() => { if (!state.loading && !state.error && !state.profile) setTab('profile'); }, [state.loading, state.error, state.profile]);
 
@@ -138,6 +147,42 @@ export function Jobs({ onHome, signedIn }) {
     if (r.ok) { setNote({ ok: true, text: `${body.company} is added.` }); load(); return null; }
     return r.data?.error || 'Couldn’t add it.';
   };
+  const uploadResume = async (file) => {
+    if (!file) return 'Choose a file.';
+    if (file.size > 3 * 1024 * 1024) return 'That file is over 3 MB. Save it again without images.';
+    const data = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result).split(',')[1] || '');
+      fr.onerror = rej;
+      fr.readAsDataURL(file);
+    }).catch(() => '');
+    if (!data) return 'Couldn’t read that file.';
+    const r = await api('/resumes', { method: 'POST', body: { filename: file.name, data } });
+    if (r.ok) { setNote({ ok: true, text: r.data?.status === 'reading' ? `${file.name} is added. Hive is reading it.` : `${file.name} is added.` }); load(); return null; }
+    return r.data?.error || 'Couldn’t add that resume.';
+  };
+  const delResume = async (f) => {
+    const r = await api(`/resumes/${f.id}`, { method: 'DELETE' });
+    flash(r, `${f.name} is deleted.`, 'Couldn’t delete it.');
+    load();
+  };
+  const tailor = async (a) => {
+    const r = await api(`/applications/${a.id}/tailor`, { method: 'POST' });
+    if (!r.ok) flash(r, '', 'Couldn’t start the resume.');
+    load();
+  };
+  const download = async (fileId, name, mime) => {
+    const token = await idToken();
+    try {
+      const res = await fetch(`/api/jobs/files/${fileId}`, { headers: { authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error('bad');
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url; a.download = name || (mime?.includes('pdf') ? 'resume.pdf' : 'resume.docx');
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch { setNote({ ok: false, text: 'Couldn’t download that file. Try again.' }); }
+  };
   const addLogin = async (body) => {
     const r = await api('/vault', { method: 'POST', body });
     if (r.ok) { setNote({ ok: true, text: `Login for ${body.company} is stored and sealed.` }); load(); return null; }
@@ -191,9 +236,9 @@ export function Jobs({ onHome, signedIn }) {
           )}
           {ready && tab === 'matches' && <Matches listings={listings} profile={profile} onDecide={decide} onScan={scan} scanning={scanning} onTab={setTab} />}
           {ready && tab === 'pipeline' && (
-            <Pipeline applications={applications} events={events} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} />
+            <Pipeline applications={applications} events={events} resumes={state.resumes || []} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} onTailor={tailor} onDownload={download} />
           )}
-          {ready && tab === 'profile' && <Profile profile={profile} busy={busy === 'profile'} onSave={saveProfile} />}
+          {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} busy={busy === 'profile'} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
             <Settings profile={profile} last={state.last} mailAccounts={state.mailAccounts} vault={state.vault || []} busy={busy} scanning={scanning}
               onSave={saveProfile} onScan={scan} onAddLogin={addLogin} onDelLogin={delLogin} />
@@ -364,7 +409,7 @@ function Matches({ listings, profile, onDecide, onScan, scanning, onTab }) {
 
 /* ------------------------------------------------------------ Pipeline -- */
 
-function Pipeline({ applications, events, open, onOpen, onMove, onPatch, onRemove, onAdd }) {
+function Pipeline({ applications, events, resumes, open, onOpen, onMove, onPatch, onRemove, onAdd, onTailor, onDownload }) {
   const [adding, setAdding] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const columns = COLUMNS.filter((c) => c.id !== 'done' || showDone);
@@ -414,7 +459,7 @@ function Pipeline({ applications, events, open, onOpen, onMove, onPatch, onRemov
           {showDone ? 'Hide finished' : `Show ${finished} finished`}
         </button>
       )}
-      {current && <div ref={panel}><Detail key={current.id} app={current} events={events.filter((e) => e.application_id === current.id)} onClose={() => onOpen(null)} onMove={onMove} onPatch={onPatch} onRemove={onRemove} /></div>}
+      {current && <div ref={panel}><Detail key={current.id} app={current} resumes={resumes} onTailor={onTailor} onDownload={onDownload} events={events.filter((e) => e.application_id === current.id)} onClose={() => onOpen(null)} onMove={onMove} onPatch={onPatch} onRemove={onRemove} /></div>}
     </>
   );
 }
@@ -442,8 +487,9 @@ function AddApp({ onAdd }) {
   );
 }
 
-function Detail({ app, events, onClose, onMove, onPatch, onRemove }) {
+function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, onPatch, onRemove }) {
   const [notes, setNotes] = useState(app.notes || '');
+  const [desc, setDesc] = useState(app.description || '');
   const [confirm, setConfirm] = useState(false);
   const [copied, setCopied] = useState(false);
   const p = app.packet;
@@ -480,6 +526,8 @@ function Detail({ app, events, onClose, onMove, onPatch, onRemove }) {
         <p className="job-hint">Hive is writing the packet from your resume. This takes a minute. If it doesn’t appear, check that your resume is in Profile and automation isn’t Off in Settings.</p>
       )}
 
+      <TailorBox app={app} resumes={resumes} desc={desc} setDesc={setDesc} onPatch={onPatch} onTailor={onTailor} onDownload={onDownload} />
+
       <h3>History</h3>
       {events.length ? (
         <ol className="job-timeline">
@@ -510,11 +558,56 @@ function Detail({ app, events, onClose, onMove, onPatch, onRemove }) {
   );
 }
 
+function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload }) {
+  const t = app.tailor;
+  const docx = (resumes || []).filter((r) => r.status === 'ready' && r.mime?.includes('wordprocessingml'));
+  const running = t && ['queued', 'running'].includes(t.status);
+  const closed = ['rejected', 'withdrawn', 'accepted'].includes(app.status);
+  const why = !docx.length ? 'Add a Word (.docx) resume in Profile first. Hive edits your own file so the formatting stays yours.' : running ? 'Hive is building it now.' : '';
+  const dirty = desc !== (app.description || '');
+  return (
+    <div className="job-tailor">
+      <h3>Resume for this role</h3>
+      <p className="job-hint">Hive rewrites your own resume for this job: it reorders and rewords what’s true, uses the posting’s keywords where they honestly fit, and keeps your fonts and layout. It never adds experience or numbers you don’t already have.</p>
+      {!closed && (
+        <label className="job-field-block">Job posting text
+          <textarea rows={5} value={desc} maxLength={20000} onChange={(e) => setDesc(e.target.value)}
+            placeholder={app.url ? 'Paste the job description. If you leave this empty, Hive tries to read the posting link.' : 'Paste the job description here.'} />
+        </label>
+      )}
+      <div className="job-detail-row">
+        {dirty && <button type="button" className="job-btn" onClick={() => onPatch(app, { description: desc })}>Save posting text</button>}
+        <button type="button" className="job-btn is-primary" disabled={!!why || dirty} aria-describedby={why ? `why-${app.id}` : undefined}
+          onClick={() => onTailor(app)}><FileText weight="bold" aria-hidden="true" />{t?.status === 'done' ? 'Build it again' : 'Build my resume for this role'}</button>
+      </div>
+      {why && <p className="job-hint" id={`why-${app.id}`}>{why}</p>}
+      {dirty && !why && <p className="job-hint">Save the posting text first so Hive uses it.</p>}
+      {running && <p className="job-working" role="status"><ArrowsClockwise weight="bold" className="job-spin" aria-hidden="true" />Reading the posting and your resumes. This takes a minute or two.</p>}
+      {t?.status === 'failed' && <p className="job-err" role="alert">{t.error || 'Couldn’t build it. Try again.'}</p>}
+      {t?.status === 'done' && (
+        <div className="job-tailored">
+          <div className="job-detail-row">
+            {t.file && <button type="button" className="job-btn is-primary" onClick={() => onDownload(t.file, t.name)}><DownloadSimple weight="bold" aria-hidden="true" />Download {t.name || 'resume'}</button>}
+            {t.base && <small>Built from {t.base}</small>}
+          </div>
+          {t.thin && <p className="job-hint">The posting text was short, so the match is looser. Paste the full description and build again for a sharper fit.</p>}
+          {t.changes?.length > 0 && (<><h4>What changed</h4><ul className="job-points">{t.changes.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
+          {t.matched?.length > 0 && (<><h4>Keywords you match</h4><p className="job-chips">{t.matched.map((k) => <span key={k}>{k}</span>)}</p></>)}
+          {t.missing?.length > 0 && (<><h4>Asked for, but not in your resumes</h4><p className="job-chips is-gap">{t.missing.map((k) => <span key={k}>{k}</span>)}</p><p className="job-hint">Hive left these out on purpose. Add them only if they’re true.</p></>)}
+          {t.kept?.length > 0 && (<><h4>Left as it was</h4><ul className="job-points">{t.kept.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
+          {t.risks?.length > 0 && (<><h4>Could trip an ATS</h4><ul className="job-points">{t.risks.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
+          <p className="job-hint">Read it before you send it. Hive changes wording, not facts, but you know your history best.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------- Profile -- */
 
 const LINES = (list) => (list || []).join('\n');
 
-function Profile({ profile, busy, onSave }) {
+function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDownload }) {
   const [f, setF] = useState(() => ({
     titles: LINES(profile?.titles), fields: LINES(profile?.fields), locations: LINES(profile?.locations), remote: profile?.remote || 'any',
     companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid),
@@ -556,7 +649,45 @@ function Profile({ profile, busy, onSave }) {
       </Field>
       {err && <p className="job-err" role="alert">{err}</p>}
       <div><button type="submit" className="job-btn is-primary" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button></div>
+      <ResumeFiles resumes={resumes} onUpload={onUpload} onDelete={onDelResume} onDownload={onDownload} />
     </form>
+  );
+}
+
+function ResumeFiles({ resumes, onUpload, onDelete, onDownload }) {
+  const [err, setErr] = useState('');
+  const [sending, setSending] = useState(false);
+  const input = useRef(null);
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSending(true);
+    setErr((await onUpload(file)) || '');
+    setSending(false);
+  };
+  return (
+    <section className="job-files">
+      <h2>Your resumes</h2>
+      <p className="job-hint">Upload every version you have. Hive pools the experience from all of them, then builds a resume for each role from your Word file so the style stays yours. PDF and text files add experience; for exact formatting, include a .docx.</p>
+      {resumes.length > 0 && (
+        <ul className="job-vault">
+          {resumes.map((r) => (
+            <li key={r.id}>
+              <div><b>{r.name}</b>
+                <small>{r.status === 'reading' ? 'Reading…' : r.status === 'failed' ? `Couldn’t read it. ${r.error || ''}` : `${r.mime?.includes('wordprocessingml') ? 'Word' : r.mime?.includes('pdf') ? 'PDF' : 'Text'} · ${(r.chars || 0).toLocaleString()} characters`}</small></div>
+              <span className="job-row-actions">
+                {r.status === 'ready' && <button type="button" className="job-btn is-quiet" onClick={() => onDownload(r.id, r.name)} aria-label={`Download ${r.name}`}><DownloadSimple weight="bold" aria-hidden="true" /></button>}
+                <button type="button" className="job-btn is-quiet is-bad" onClick={() => onDelete(r)} aria-label={`Delete ${r.name}`}><Trash weight="bold" aria-hidden="true" />Delete</button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input ref={input} type="file" hidden accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" onChange={pick} />
+      <button type="button" className="job-btn" disabled={sending} onClick={() => input.current?.click()}><FileArrowUp weight="bold" aria-hidden="true" />{sending ? 'Uploading…' : 'Upload a resume'}</button>
+      {err && <p className="job-err" role="alert">{err}</p>}
+    </section>
   );
 }
 
