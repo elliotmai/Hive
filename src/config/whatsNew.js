@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: when Hive finds a company that could fit but can’t read its job board, it asks you for the careers page link (Profile, “Need your help”) and reads that page from then on.',
       'Job Search: Hive now finds companies for you. It suggests ones like your favorites that have open job boards, reads them every scan, and lists them in Profile where you can Prefer or Hide each.',
       'Job Search: a “Look again” button at the top of Matches runs a fresh search right away.',
       'Job Search: Hive now learns from what you mark Interested and Skip. Your choices shape how listings are scored, on top of what you typed in Profile.',
