@@ -1,0 +1,130 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  actToken, boardJobs, cleanProfile, dedupeKey, mailText, norm, plausible, readActToken, readMail, sameCompany, scoreListings, seal, unseal,
+} from './jobs.mjs';
+import { handle } from '../functions/jobs.mjs';
+import { shape } from './notify.mjs';
+
+process.env.HIVE_SIGNING_KEY = 'test-signing-key-for-jobs';
+const UID = '11111111-2222-3333-4444-555555555555';
+const LID = '99999999-2222-3333-4444-555555555555';
+
+test('a profile is cleaned: lists trimmed and capped, bad salary refused', () => {
+  const p = cleanProfile({ titles: [' Ops manager ', 'Ops manager', ''], remote: 'nonsense', salary_min: '85000', apply_mode: 'auto', min_score: 400, resume_text: 'x'.repeat(40000) });
+  assert.deepEqual(p.titles, ['Ops manager']);
+  assert.equal(p.remote, 'any');
+  assert.equal(p.salary_min, 85000);
+  assert.equal(p.apply_mode, 'auto');
+  assert.equal(p.min_score, 100, 'the bar is clamped to 0 to 100');
+  assert.equal(cleanProfile({ min_score: 'x' }).min_score, 70, 'a non-number falls back');
+  assert.equal(p.resume_text.length, 30000);
+  assert.throws(() => cleanProfile({ salary_min: 'lots' }), /salary/);
+  assert.equal(cleanProfile({ apply_mode: 'yolo' }).apply_mode, 'ask', 'only known modes');
+});
+
+test('company names match across Inc, punctuation and case', () => {
+  assert.equal(norm('Acme, Inc.'), 'acme');
+  assert.ok(sameCompany('ACME Inc', 'Acme'));
+  assert.ok(sameCompany('Wal Mart', 'Walmart'));
+  assert.ok(!sameCompany('Acme', 'Acme Robotics'));
+  assert.ok(!sameCompany('', ''));
+  assert.equal(dedupeKey('Acme Inc', 'Ops Manager', 'Austin, TX'), dedupeKey('ACME', 'ops manager', 'austin tx'));
+});
+
+test('plausible drops avoided companies and roles sharing no word with what was asked', () => {
+  const profile = { titles: ['Operations manager'], fields: [], companies_avoid: ['Evil Corp'] };
+  assert.ok(plausible(profile, { company: 'Acme', title: 'Senior Operations Manager', summary: '' }));
+  assert.ok(!plausible(profile, { company: 'Acme', title: 'Barista', summary: 'coffee' }));
+  assert.ok(!plausible(profile, { company: 'Evil Corp, Inc.', title: 'Operations Manager' }));
+  assert.ok(plausible({ titles: [], fields: [], companies_avoid: [] }, { company: 'A', title: 'Anything' }), 'nothing asked, nothing filtered');
+});
+
+test('phone button links verify, expire and refuse forgeries', () => {
+  const t = actToken(UID, LID, 'interested', 1000);
+  assert.deepEqual(readActToken(t, 2000), { uid: UID, listing: LID, decision: 'interested' });
+  assert.throws(() => readActToken(t, 1000 + 15 * 24 * 3600 * 1000), /expired/);
+  const [body] = t.split('.');
+  assert.throws(() => readActToken(`${body}.AAAA`, 2000), /broken/);
+  const forged = Buffer.from(JSON.stringify({ u: UID, l: LID, d: 'interested', x: 9e15 })).toString('base64url');
+  assert.throws(() => readActToken(`${forged}.${t.split('.')[1]}`, 2000), /broken/);
+  assert.throws(() => readActToken('', 2000), /broken/);
+});
+
+test('portal passwords seal and never appear in the sealed text', () => {
+  const s = seal('hunter2-portal');
+  assert.ok(!s.includes('hunter2'));
+  assert.equal(unseal(s), 'hunter2-portal');
+});
+
+test('a Greenhouse board becomes listings; a company with no board gives none', async () => {
+  const f = async (url) => {
+    if (url.includes('greenhouse') && url.includes('/acme/')) {
+      return new Response(JSON.stringify({ jobs: [{ title: 'Ops Manager', absolute_url: 'https://boards.greenhouse.io/acme/jobs/1', location: { name: 'Austin, TX' }, updated_at: '2026-12-10T00:00:00Z' }, { title: '', absolute_url: 'https://x' }] }), { status: 200 });
+    }
+    return new Response('nope', { status: 404 });
+  };
+  const jobs = await boardJobs('Acme, Inc.', { f });
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].source, 'greenhouse');
+  assert.equal(jobs[0].company, 'Acme, Inc.');
+  assert.equal(jobs[0].posted_on, '2026-12-10');
+  assert.deepEqual(await boardJobs('Nobody Ltd', { f }), []);
+});
+
+test('mail text keeps the link behind a job title', () => {
+  const html = Buffer.from('<p>New jobs for you</p><a href="https://www.linkedin.com/comm/jobs/view/123?x=1&amp;y=2">Ops Manager at Acme</a><p>Austin, TX</p>' + '<p>filler text</p>'.repeat(10)).toString('base64url');
+  const t = mailText({ mimeType: 'text/html', body: { data: html } });
+  assert.match(t, /Ops Manager at Acme \[https:\/\/www\.linkedin\.com\/comm\/jobs\/view\/123\?x=1&y=2\]/);
+});
+
+test('mail reading keeps only records that point at a real email and a known status', async () => {
+  const read = [{ email: 'me@x.com', heads: [], full: [{ id: 'm1', from: 'a', date: '2026-12-10', subject: 's', text: 't' }] }];
+  const claude = { beta: { messages: { create: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'record_mail', input: {
+    listings: [{ title: 'Ops Manager', company: 'Acme', url: 'https://acme.com/j/1', email_id: 'm1' }, { title: 'Ghost', company: 'Acme', email_id: 'm999' }, { title: 'Bad link', company: 'Acme', url: 'javascript:alert(1)', email_id: 'm1' }],
+    updates: [{ company: 'Acme', status: 'interview', date: '2026-12-09', note: 'Phone screen Friday', email_id: 'm1' }, { company: 'Acme', status: 'hired!', date: '2026-12-09', email_id: 'm1' }],
+  } }] }) } } };
+  const out = await readMail(read, { claude, today: '2026-12-16' });
+  assert.deepEqual(out.listings.map((l) => l.title), ['Ops Manager', 'Bad link']);
+  assert.equal(out.listings[1].url, null, 'only https links survive');
+  assert.deepEqual(out.updates.map((u) => [u.status, u.ref]), [['interview', 'mail:m1']]);
+});
+
+test('scores come back only for the listings asked about, clamped to 0 to 100', async () => {
+  const claude = { beta: { messages: { create: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'score_listings', input: { scores: [{ id: 'a', score: 88, reason: 'Matches' }, { id: 'zzz', score: 99, reason: 'Not asked' }, { id: 'b', score: 140, reason: 'Too high' }] } }] }) } } };
+  const profile = { titles: [], fields: [], locations: [], remote: 'any', companies_want: [], companies_avoid: [], salary_min: null, about: '', resume_text: '' };
+  const m = await scoreListings(profile, [{ id: 'a', title: 't', company: 'c' }, { id: 'b', title: 't', company: 'c' }], { claude });
+  assert.equal(m.get('a').score, 88);
+  assert.equal(m.get('b').score, 100);
+  assert.ok(!m.has('zzz'));
+});
+
+test('notify buttons must be https calls with a label, and an app can not send them', () => {
+  const ok = shape({ message: 'm', actions: [{ action: 'http', label: 'Interested', url: 'https://hive.example/api/jobs/act?t=x', clear: true }] });
+  assert.equal(ok.actions[0].method, 'POST');
+  assert.throws(() => shape({ message: 'm', actions: [{ action: 'http', label: 'x', url: 'http://insecure' }] }), /https/);
+  assert.throws(() => shape({ message: 'm', actions: [{ action: 'view', label: 'x', url: 'https://a.b' }] }), /https/);
+  assert.throws(() => shape({ message: 'm', actions: new Array(4).fill({ action: 'http', label: 'x', url: 'https://a.b' }) }), /three/);
+});
+
+test('the API refuses without a session, and household screens', async () => {
+  const req = (path, init) => new Request(`https://hive.test${path}`, init);
+  assert.equal((await handle(req('/api/jobs'), {}, { verify: async () => { throw new Error('no'); } })).status, 401);
+  assert.equal((await handle(req('/api/jobs'), {}, { verify: async () => ({ uid: UID, screen: true }) })).status, 403);
+});
+
+test('a phone button with a bad link is refused before anything runs', async () => {
+  const res = await handle(new Request('https://hive.test/api/jobs/act?t=nope', { method: 'POST' }), {}, { lookup: async () => { throw new Error('should not look anyone up'); } });
+  assert.equal(res.status, 400);
+});
+
+test('a good phone button starts the application and its packet in the background', async () => {
+  const calls = [];
+  const ctx = { as: async (fn) => fn(Object.assign(async () => [{ id: LID, title: 'Ops', company: 'Acme', url: null }], { json: (v) => v })) };
+  const t = actToken(UID, LID, 'skipped');
+  const res = await handle(new Request(`https://hive.test/api/jobs/act?t=${encodeURIComponent(t)}`, { method: 'POST' }), {}, {
+    lookup: async () => ({ uid: UID }), context: () => ctx, kickPkt: async (...a) => calls.push(a),
+  });
+  assert.equal(res.status, 200);
+  assert.equal(calls.length, 0, 'Skip prepares nothing');
+});

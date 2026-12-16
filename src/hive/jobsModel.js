@@ -1,0 +1,124 @@
+/**
+ * Job Search's arithmetic and wording (src/hive/Jobs.jsx), kept apart from
+ * React so it can be tested (jobsModel.test.js): the stages, the funnel, how
+ * long replies take, and what to do next.
+ */
+export const STAGES = ['preparing', 'ready', 'applied', 'received', 'screening', 'interview', 'offer', 'accepted', 'rejected', 'withdrawn'];
+
+export const STAGE_NAME = {
+  preparing: 'Preparing', ready: 'Ready to send', applied: 'Applied', received: 'In review', screening: 'Screening', interview: 'Interviewing',
+  offer: 'Offer', accepted: 'Accepted', rejected: 'Not moving forward', withdrawn: 'Withdrawn',
+};
+
+/** Stages a person can move an application to by hand, in the order shown. */
+export const PICKABLE = ['preparing', 'ready', 'applied', 'received', 'screening', 'interview', 'offer', 'accepted', 'rejected', 'withdrawn'];
+
+const ORDER = Object.fromEntries(STAGES.map((s, i) => [s, i]));
+export const isLive = (s) => !['accepted', 'rejected', 'withdrawn'].includes(s);
+/** Past the point of having applied. */
+const SENT = new Set(['applied', 'received', 'screening', 'interview', 'offer', 'accepted', 'rejected']);
+/** Heard something back that isn't just a receipt. */
+const HEARD = new Set(['screening', 'interview', 'offer', 'accepted']);
+
+/** Board columns: what's being done, what's out, what's moving, how it ended. */
+export const COLUMNS = [
+  { id: 'todo', name: 'To send', stages: ['preparing', 'ready'] },
+  { id: 'out', name: 'Waiting', stages: ['applied', 'received'] },
+  { id: 'moving', name: 'In conversation', stages: ['screening', 'interview', 'offer'] },
+  { id: 'done', name: 'Finished', stages: ['accepted', 'rejected', 'withdrawn'] },
+];
+
+const dayMs = 86400000;
+const parse = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / dayMs);
+
+/**
+ * The numbers on the overview. `events` is every history line; the first
+ * reply is the first screening, interview, offer or rejection after applying.
+ * `bar` is the person's match bar: only new roles scoring at least that count as matches.
+ */
+export function stats(applications = [], events = [], listings = [], bar = 0) {
+  const live = applications.filter((a) => isLive(a.status));
+  const sent = applications.filter((a) => SENT.has(a.status) || a.applied_on);
+  const heard = applications.filter((a) => HEARD.has(a.status) || a.status === 'rejected');
+  const byApp = new Map();
+  for (const e of events) { if (!byApp.has(e.application_id)) byApp.set(e.application_id, []); byApp.get(e.application_id).push(e); }
+  const waits = [];
+  for (const a of sent) {
+    if (!a.applied_on) continue;
+    const reply = (byApp.get(a.id) || []).filter((e) => ['screening', 'interview', 'offer', 'rejected'].includes(e.status)).map((e) => e.happened_on).sort()[0];
+    if (reply) waits.push(Math.max(0, daysBetween(a.applied_on, reply)));
+  }
+  return {
+    live: live.length,
+    sent: sent.length,
+    waiting: applications.filter((a) => a.status === 'applied' || a.status === 'received').length,
+    conversations: applications.filter((a) => ['screening', 'interview', 'offer'].includes(a.status)).length,
+    offers: applications.filter((a) => ['offer', 'accepted'].includes(a.status)).length,
+    rate: sent.length ? Math.round((heard.length / sent.length) * 100) : null,
+    medianWait: waits.length ? median(waits) : null,
+    newMatches: listings.filter((l) => l.status === 'new' && l.score != null && l.score >= bar).length,
+  };
+}
+
+function median(xs) {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+}
+
+/** The funnel: how many reached each step (rejections still count as having applied). */
+export function funnel(applications = []) {
+  const reached = (min) => applications.filter((a) => {
+    if (a.status === 'withdrawn') return false;
+    if (a.status === 'rejected') return min === 'applied' || min === 'received';
+    return ORDER[a.status] >= ORDER[min];
+  }).length;
+  return [
+    { id: 'applied', name: 'Applied', n: reached('applied') },
+    { id: 'screening', name: 'Talking', n: reached('screening') },
+    { id: 'interview', name: 'Interviewing', n: reached('interview') },
+    { id: 'offer', name: 'Offer', n: reached('offer') },
+  ];
+}
+
+/** Applications sent per week for the last `weeks` weeks, oldest first. */
+export function perWeek(applications = [], weeks = 8, today = new Date()) {
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  end.setDate(end.getDate() - ((end.getDay() + 6) % 7)); // this Monday
+  const out = [];
+  for (let i = weeks - 1; i >= 0; i -= 1) {
+    const start = new Date(end); start.setDate(start.getDate() - i * 7);
+    const stop = new Date(start); stop.setDate(stop.getDate() + 7);
+    const n = applications.filter((a) => a.applied_on && parse(a.applied_on) >= start.getTime() && parse(a.applied_on) < stop.getTime()).length;
+    out.push({ start: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`, n });
+  }
+  return out;
+}
+
+/** Applications quiet for a while: sent and waiting with no news in `days`. */
+export function quiet(applications = [], days = 10, today = new Date()) {
+  const now = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  return applications.filter((a) => (a.status === 'applied' || a.status === 'received') && Math.round((now - new Date(a.updated_at).setHours(0, 0, 0, 0)) / dayMs) >= days);
+}
+
+/** What to do next, most urgent first: [{ id, text, app? }]. */
+export function nextUp({ applications = [], listings = [], profile, today = new Date() } = {}) {
+  const out = [];
+  for (const a of applications.filter((x) => x.status === 'interview')) out.push({ id: `i:${a.id}`, kind: 'interview', text: `Interview with ${a.company}: ${a.title}`, app: a.id });
+  for (const a of applications.filter((x) => x.status === 'offer')) out.push({ id: `o:${a.id}`, kind: 'offer', text: `Offer from ${a.company}: decide or reply`, app: a.id });
+  for (const a of applications.filter((x) => x.status === 'ready')) out.push({ id: `r:${a.id}`, kind: 'ready', text: `Review and send: ${a.title} at ${a.company}`, app: a.id });
+  const fresh = listings.filter((l) => l.status === 'new' && (l.score ?? 0) >= (profile?.min_score ?? 70));
+  if (fresh.length) out.push({ id: 'matches', kind: 'matches', text: `${fresh.length} new match${fresh.length === 1 ? '' : 'es'} waiting for your call` });
+  for (const a of quiet(applications, 10, today).slice(0, 2)) out.push({ id: `q:${a.id}`, kind: 'quiet', text: `No word from ${a.company} in a while. Follow up?`, app: a.id });
+  return out;
+}
+
+/** "92" → a label for a fit score. */
+export const fitName = (score) => (score >= 85 ? 'Strong fit' : score >= 70 ? 'Good fit' : score >= 50 ? 'Partial fit' : 'Long shot');
+
+/** $85,000 or 85k-style text for a salary number. */
+export const salary = (n) => (n ? `$${Number(n).toLocaleString('en-US')}` : '');
+
+/** Lines (one per line or comma separated) to a clean list. */
+export const toList = (text) => [...new Set(String(text || '').split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean))];
