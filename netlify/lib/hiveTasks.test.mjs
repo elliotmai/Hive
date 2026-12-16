@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seal } from './finances.mjs';
-import { TaskError, readOwner, createTask, deleteTask, pull, push, syncAll, taskFields } from './hiveTasks.mjs';
+import { TaskError, readOwner, createTask, syncAccount, deleteTask, pull, push, syncAll, taskFields } from './hiveTasks.mjs';
 
 process.env.HIVE_SIGNING_KEY = 'test-signing-key-for-tasks';
 process.env.GOOGLE_CLIENT_SECRET = 'test-secret';
@@ -53,6 +53,8 @@ function store(rows = []) {
       db.rows.push({ id: `l${db.rows.length + 1}`, title: v[0], notes: v[1], due: v[2], shared: v[3], account_id: v[4], updated_at: new Date(), deleted: false });
       return Promise.resolve([{ id: `l${db.rows.length}` }]);
     }
+    if (/update google.accounts set tasks_syncing_at = clock_timestamp/.test(sql)) { if (db.locked) return Promise.resolve([]); db.locked = true; return Promise.resolve([{ id: ACC.id }]); }
+    if (/update google.accounts set tasks_syncing_at = null/.test(sql)) { db.locked = false; return Promise.resolve([]); }
     if (/from google.accounts where id = .* and tasks_on/.test(sql)) return Promise.resolve([{ id: ACC.id, email: ACC.email }]);
     if (/select id, email, status, token_cipher/.test(sql)) return Promise.resolve([{ id: ACC.id, email: ACC.email, status: 'ok', token_cipher: seal('refresh') }]);
     if (/update tasks.items set deleted = true/.test(sql)) { find(v[0]).deleted = true; find(v[0]).updated_at = new Date(); return Promise.resolve([]); }
@@ -143,4 +145,26 @@ test('a task with a due date goes to Google as a valid date even when the databa
   const f = google();
   await push(ctx, ACC, 'tok', { f });
   assert.equal(f.state.tasks[0].due, '2026-12-02T00:00:00.000Z');
+});
+
+test('a batch of tasks reaches Google once each, even with a second sync at the same time', async () => {
+  const f = google();
+  const ctx = store();
+  const items = [{ title: 'Walmart', due: '2026-12-16' }, { title: 'gas', due: '2026-12-16' }, { title: 'Mow', due: '2026-12-18' }];
+  const [made, other] = await Promise.all([
+    createTask(ctx, { items, accountId: ACC.id }, { f, wait: async () => {} }),
+    syncAccount(ctx, ACC, { f }),
+  ]);
+  assert.equal(made.ids.length, 3);
+  assert.ok(other.skipped || other.sent >= 0);
+  await syncAccount(ctx, ACC, { f });
+  assert.deepEqual(f.state.tasks.map((t) => t.title).sort(), ['Mow', 'Walmart', 'gas']);
+  assert.equal(ctx.db.rows.length, 3);
+  assert.ok(ctx.db.rows.every((r) => r.google_id));
+});
+
+test('a second sync while one runs does nothing', async () => {
+  const ctx = store();
+  ctx.db.locked = true;
+  assert.deepEqual(await syncAccount(ctx, ACC, { f: google() }), { skipped: true });
 });

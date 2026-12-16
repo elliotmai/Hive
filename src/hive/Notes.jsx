@@ -37,16 +37,19 @@ export function Notes({ onHome, signedIn }) {
   const smart = useSmartAdd('notes', quick, rules);
   const parsed = quick.trim() ? smart.items : null;
   const [busyAdd, setBusyAdd] = useState(false);
+  const adding = useRef(false);
   const addQuick = async (e) => {
     e.preventDefault();
-    if (!quick.trim() || busyAdd) return;
+    if (!quick.trim() || adding.current) return; // a ref, not state: two quick presses must not both get through
+    adding.current = true;
     setBusyAdd(true);
-    if (smart.pending) { await smart.refresh(); if (live.current) setBusyAdd(false); return; } // show Claude's reading first
+    if (smart.pending) { await smart.refresh(); adding.current = false; if (live.current) setBusyAdd(false); return; } // show Claude's reading first
     const list = await smart.settle();
-    setBusyAdd(false);
-    if (!live.current || !list.length) return;
     const typed = quick;
     setQuick('');
+    adding.current = false;
+    setBusyAdd(false);
+    if (!live.current || !list.length) return;
     const rs = await Promise.all(list.map((n) => callApi('/api/notes', { method: 'POST', body: { title: n.title, body: n.body, labels: (n.labels || []).join(', '), pinned: Boolean(n.pinned), shared: Boolean(n.shared) } })));
     if (!live.current) return;
     if (rs.some((r) => !r.ok)) { setQuick(typed); setNote(rs.find((r) => !r.ok).data?.error || 'Couldn’t add that. Try again.'); load(); return; }
