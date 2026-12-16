@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Land: your wish list is now a real filter. Places found on their own that miss a must (outside your locations, over your max price, too few acres) are hidden from Matches, with a count and a Show them link, and are moved to Passed when you save a rule. Typing “TX, OK” as one location now means Texas or Oklahoma.',
       'Job Search: tailored resumes now also come as a PDF, made on your own computer. The .tex (or .docx) is still saved, so you can edit it.',
       'Job Search: on a tailored resume, tap any skill under “Asked for, but not in your resumes” to say Know it, Can learn quickly or No. Hive saves it to your profile skills and scores again.',
       'Job Search: a new Contract and freelance lane in Matches, from We Work Remotely, Jobicy, Himalayas, Remotive and Remote OK, with rates when posted, plus a list of platforms (Toptal, Gun.io, Arc.dev, Contra, Lemon.io) where you sign up yourself.',

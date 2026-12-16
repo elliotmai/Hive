@@ -5,7 +5,7 @@ import {
 import '@/styles/land.css';
 import { callApi } from '@/data/api';
 import {
-  CONDITIONS, FIELDS, PRESETS, STATUSES, WEIGHTS, driveField, evaluate, headline, isDriveField, minutesLabel, money, questions, rank, sayCriterion,
+  CONDITIONS, FIELDS, PRESETS, STATUSES, WEIGHTS, driveField, evaluate, headline, splitPlaces, isDriveField, minutesLabel, money, questions, rank, sayCriterion,
 } from './landModel';
 
 /**
@@ -126,11 +126,19 @@ export function Land({ onHome, signedIn }) {
     return (state.jobs || []).filter((j) => !have.has(j.id));
   }, [state.jobs, anchors]);
 
-  const ranked = useMemo(() => rank(listings, criteria, { status: filter }), [listings, criteria, filter]);
+  // Places found on their own that miss a must are tucked away (not deleted): your wish list is the filter.
+  const [showHidden, setShowHidden] = useState(false);
+  const hiddenIds = useMemo(() => {
+    const out = new Set();
+    if (!criteria.length) return out;
+    for (const l of listings) if (l.status === 'new' && ['email', 'link'].includes(l.source) && !evaluate(l, criteria).fit) out.add(l.id);
+    return out;
+  }, [listings, criteria]);
+  const ranked = useMemo(() => rank(listings.filter((l) => showHidden || !hiddenIds.has(l.id)), criteria, { status: filter }), [listings, criteria, filter, showHidden, hiddenIds]);
   const counts = useMemo(() => ({
-    active: listings.filter((l) => l.status !== 'passed').length,
+    active: listings.filter((l) => l.status !== 'passed' && (showHidden || !hiddenIds.has(l.id))).length,
     ...Object.fromEntries(STATUSES.filter(([v]) => v !== 'new').map(([v]) => [v, listings.filter((l) => l.status === v).length])),
-  }), [listings]);
+  }), [listings, showHidden, hiddenIds]);
 
   const listing = openId ? listings.find((l) => l.id === openId) : null;
 
@@ -209,7 +217,13 @@ export function Land({ onHome, signedIn }) {
                       <ul className="ld-list">
                         {ranked.map((r) => <li key={r.listing.id}><Card r={r} anchors={anchors} onOpen={() => setOpenId(r.listing.id)} /></li>)}
                       </ul>
-                      {listings.length > 0 && <p className="ld-quiet ld-foot">Ranked against “{search?.name}”. A fact nobody has given counts for half, and shows as a question to ask.</p>}
+                      {hiddenIds.size > 0 && filter === 'active' && (
+                        <p className="ld-quiet ld-foot">
+                          {showHidden ? `Showing ${hiddenIds.size} that miss` : `${hiddenIds.size} hidden because they miss`} a must in “{search?.name}”.{' '}
+                          <button type="button" className="ld-link" onClick={() => setShowHidden((v) => !v)}>{showHidden ? 'Hide them' : 'Show them'}</button>
+                        </p>
+                      )}
+                      {listings.length > 0 && <p className="ld-quiet ld-foot">Ranked against “{search?.name}”. A fact nobody has given counts for half, and shows as a question to ask. Places that miss a must are hidden.</p>}
                     </>
                   )}
 
@@ -711,15 +725,18 @@ function RuleForm({ sheet, onClose, send, anchors }) {
   const { search, index } = sheet;
   const cur = index !== undefined ? search.criteria[index] : null;
   const f = useForm({ field: cur?.field || 'acres', op: cur?.op || 'min', value: cur?.field === 'location' ? '' : (cur?.value ?? ''), weight: cur?.weight || 'important' });
-  const [places, setPlaces] = useState(() => (cur?.field === 'location' && Array.isArray(cur.value) ? cur.value : []));
+  const [places, setPlaces] = useState(() => (cur?.field === 'location' && Array.isArray(cur.value) ? cur.value.flatMap(splitPlaces) : []));
   const [draft, setDraft] = useState('');
   const { form, set, setForm, busy, setBusy, err, setErr, live } = f;
   const isDrive = isDriveField(form.field);
   const def = FIELDS[form.field];
   const kind = isDrive ? 'drive' : def?.kind;
   const addPlace = () => {
-    const p = draft.replace(/\s+/g, ' ').trim();
-    if (p && !places.some((x) => x.toLowerCase() === p.toLowerCase())) setPlaces((l) => [...l, p].slice(0, 12));
+    setPlaces((l) => {
+      const out = [...l];
+      for (const p of splitPlaces(draft.replace(/\s+/g, ' ').trim())) if (!out.some((x) => x.toLowerCase() === p.toLowerCase())) out.push(p);
+      return out.slice(0, 12);
+    });
     setDraft('');
   };
   const pickField = (e) => {
@@ -729,8 +746,8 @@ function RuleForm({ sheet, onClose, send, anchors }) {
   };
   const save = async (next) => {
     setBusy(true); setErr('');
-    const typed = draft.replace(/\s+/g, ' ').trim();
-    const all = typed && !places.some((x) => x.toLowerCase() === typed.toLowerCase()) ? [...places, typed] : places;
+    const all = [...places];
+    for (const p of splitPlaces(draft.replace(/\s+/g, ' ').trim())) if (!all.some((x) => x.toLowerCase() === p.toLowerCase())) all.push(p);
     const rule = kind === 'places' ? { field: 'location', op: 'in', value: all, weight: form.weight } : kind === 'bool' ? { field: form.field, op: form.op, weight: form.weight } : { field: form.field, op: isDrive ? 'max' : form.op, value: Number(form.value), weight: form.weight };
     const list = [...search.criteria];
     if (next === 'delete') list.splice(index, 1); else if (cur) list[index] = rule; else list.push(rule);
