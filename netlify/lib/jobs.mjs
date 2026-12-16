@@ -338,6 +338,9 @@ const profileText = (p) => [
   (p.words_avoid || []).length ? `Wants nothing to do with these words or fields (score 0 for any listing about them): ${p.words_avoid.join('; ')}` : '',
   `Lowest yearly salary: ${p.salary_min ? `$${p.salary_min}` : '(not said)'}`,
   p.about ? `In their words: ${p.about}` : '',
+  p.learned?.interested?.length || p.learned?.skipped?.length
+    ? `What they chose on past listings. Learn their taste from these, beyond what they typed: favor roles like the ones they wanted and mark down roles like the ones they skipped (a moderate push; musts and typed requirements still win).\nWanted:\n${p.learned.interested.join('\n') || '(none yet)'}\nSkipped:\n${p.learned.skipped.join('\n') || '(none yet)'}`
+    : '',
   `Resume (all of their resumes together):\n${p.resume_text.slice(0, 24000) || '(not given)'}`,
 ].filter(Boolean).join('\n');
 
@@ -402,7 +405,19 @@ export async function getProfile(ctx, { pool = false } = {}) {
   if (!row || !pool) return row || null;
   const files = await ctx.as((tx) => tx`select name, text_content from jobs.files where kind = 'resume' and status = 'ready' order by created_at`);
   const parts = [row.resume_text.trim(), ...files.map((f) => `--- Resume "${f.name}" ---\n${f.text_content.trim()}`)].filter(Boolean);
-  return { ...row, resume_text: parts.join('\n\n').slice(0, 60000) };
+  return { ...row, resume_text: parts.join('\n\n').slice(0, 60000), learned: await learnedChoices(ctx) };
+}
+
+/**
+ * What the person has said yes and no to, as plain lines for the scorer to learn their taste from.
+ * Listings Hive itself dropped (blocked words, not remote) are not their choices and are left out.
+ */
+export async function learnedChoices(ctx, { each = 25 } = {}) {
+  const rows = await ctx.as((tx) => tx`select title, company, location, status from jobs.listings
+    where status in ('interested', 'skipped') and coalesce(reason, '') not like 'Blocked by%' and coalesce(reason, '') not like 'Not remote%'
+    order by found_at desc limit 200`);
+  const pick = (st) => rows.filter((r) => r.status === st).slice(0, each).map((r) => `- ${r.title} at ${r.company}${r.location ? ` (${r.location})` : ''}`);
+  return { interested: pick('interested'), skipped: pick('skipped') };
 }
 
 export async function saveProfile(ctx, p) {
