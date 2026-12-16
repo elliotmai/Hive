@@ -179,3 +179,12 @@ test('importing logins and uploading a LaTeX project run end to end against a fa
   const added = await addResume(ctx, { filename: 'Resume.zip', data: zip });
   assert.equal(added.status, 'ready');
 });
+
+test('blocked words drop a role by title, company or text, whole words only', () => {
+  const profile = { titles: [], fields: [], companies_avoid: [], words_avoid: ['Avionics', 'night shift'] };
+  assert.ok(!plausible(profile, { company: 'A', title: 'Avionics Technician' }));
+  assert.ok(!plausible(profile, { company: 'A', title: 'Engineer', summary: 'Work on avionics, flight software.' }));
+  assert.ok(!plausible(profile, { company: 'A', title: 'Tech', summary: 'Some night-shift hours' }));
+  assert.ok(plausible(profile, { company: 'A', title: 'Software engineer', summary: 'Web apps' }));
+  assert.ok(plausible({ titles: [], fields: [], companies_avoid: [] }, { company: 'A', title: 'Avionics' }), 'no list, nothing blocked');
+});
