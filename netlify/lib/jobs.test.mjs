@@ -275,3 +275,26 @@ test('learning: past yes and no choices reach the scorer, Hive-dropped ones do n
   await scoreListings({ titles: [], fields: [], locations: [], remote: 'any', companies_want: [], companies_avoid: [], weights: {}, resume_text: '', learned: l }, [{ id: 'a', title: 't', company: 'c' }], { claude });
   assert.ok(prompt.includes('Ranch manager at A') && prompt.includes('Sales rep at B'));
 });
+
+test('company discovery keeps only suggestions with an open board and skips known or avoided ones', async () => {
+  const { discoverCompanies, companyAction } = await import('./jobs.mjs');
+  const claude = { beta: { messages: { create: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'record_companies', input: { companies: [
+    { name: 'Boardco', why: 'Fits' }, { name: 'Nobox', why: 'No board' }, { name: 'Acme', why: 'Already preferred' }, { name: 'Evil Corp', why: 'Avoided' },
+  ] } }] }) } } };
+  const f = async (url) => {
+    const u = String(url);
+    if (u.includes('greenhouse') && u.includes('/boardco/')) return { ok: true, json: async () => ({ jobs: [{ title: 'Software Engineer', absolute_url: 'https://x.test/1', location: { name: 'Remote' } }] }) };
+    return { ok: false, json: async () => ({}) };
+  };
+  const profile = { titles: ['Software Engineer'], fields: [], locations: [], remote: 'any', companies_want: ['Acme'], companies_avoid: ['Evil Corp'], words_avoid: [], weights: {}, resume_text: '' };
+  const out = await discoverCompanies(profile, ['Acme'], { claude, f });
+  assert.deepEqual(out.map((c) => c.name), ['Boardco']);
+  assert.equal(out[0].status, 'new');
+  // answers
+  let sql = '';
+  const ctx = { as: async (fn) => fn((strings, ...v) => { sql = strings.join('?'); return [{ companies_want: ['Acme'], companies_found: [{ name: 'Boardco', why: 'x', jobs: 1, status: 'new' }] }]; }) };
+  assert.deepEqual(await companyAction(ctx, { action: 'prefer', name: 'boardco' }), { prefer: true });
+  assert.ok(sql.includes('companies_want'));
+  assert.deepEqual(await companyAction(ctx, { action: 'hide', name: 'Boardco' }), { hide: true });
+  await assert.rejects(companyAction(ctx, { action: 'prefer', name: 'Zzz' }), /gone/);
+});
