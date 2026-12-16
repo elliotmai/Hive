@@ -9,6 +9,8 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: tailored resumes now also come as a PDF, made on your own computer. The .tex (or .docx) is still saved, so you can edit it.',
+      'Job Search: on a tailored resume, tap any skill under “Asked for, but not in your resumes” to say Know it, Can learn quickly or No. Hive saves it to your profile skills and scores again.',
       'Job Search: a new Contract and freelance lane in Matches, from We Work Remotely, Jobicy, Himalayas, Remotive and Remote OK, with rates when posted, plus a list of platforms (Toptal, Gun.io, Arc.dev, Contra, Lemon.io) where you sign up yourself.',
       'Job Search: roles that break a must-have are hidden for good, with a collapsed “Hidden by your rules” list showing why. Roles asking for more than your years of experience plus a margin you choose (default 2) are hidden too; your years come from your resumes and you can edit them in Profile.',
       'Job Search: when good roles want a skill you haven’t told Hive about, it asks in one batch (Know it, Can learn quickly, No), remembers your answers, scores again, and only puts skills you know on a tailored resume.',

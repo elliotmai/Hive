@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowSquareOut, ArrowsClockwise, Briefcase, CaretLeft, Check, Copy, DownloadSimple, EnvelopeSimple, FileArrowUp, FileText, LockKey, MagnifyingGlass, Plus, Prohibit, ThumbsUp, Trash, Warning, X,
 } from '@phosphor-icons/react';
@@ -62,6 +62,9 @@ const ago = (iso) => {
   return h < 36 ? `${h} hour${h === 1 ? '' : 's'} ago` : when(iso);
 };
 
+/** What the page knows about the person's skills, so a gap on a tailored resume can be answered where it shows. */
+const SkillsCtx = createContext({ skills: [], save: async () => false, busy: false });
+
 export function Jobs({ onHome, signedIn }) {
   const [tab, setTab] = useState('overview');
   const [state, setState] = useState({ loading: true });
@@ -94,7 +97,8 @@ export function Jobs({ onHome, signedIn }) {
 
   // Resumes being read and tailored resumes being built fill in on their own.
   const working = (state.resumes || []).some((r) => r.status === 'reading')
-    || (state.applications || []).some((a) => ['queued', 'running'].includes(a.tailor?.status));
+    || (state.applications || []).some((a) => ['queued', 'running'].includes(a.tailor?.status))
+    || (state.pdfs || []).some((p) => p.status === 'reading');
   useEffect(() => {
     if (!working) return undefined;
     const t = setInterval(load, 5000);
@@ -228,6 +232,7 @@ export function Jobs({ onHome, signedIn }) {
 
   const ready = !state.loading && !state.error && signedIn;
   return (
+    <SkillsCtx.Provider value={{ skills: profile?.skills || [], save: answerSkills, busy: busy === 'skills' }}>
     <div className="job">
       <header className="job-top">
         <button type="button" className="job-home" onClick={onHome}><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
@@ -268,7 +273,7 @@ export function Jobs({ onHome, signedIn }) {
           )}
           {ready && tab === 'matches' && <Matches listings={listings} profile={profile} hidden={state.hidden} onDecide={decide} onScan={scan} scanning={scanning} onTab={setTab} onSkills={answerSkills} skillBusy={busy === 'skills'} />}
           {ready && tab === 'pipeline' && (
-            <Pipeline applications={applications} events={events} resumes={state.resumes || []} gaps={portalGaps(applications, state.vault || [])} onPortal={openPortal} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} onTailor={tailor} onDownload={download} />
+            <Pipeline applications={applications} events={events} resumes={state.resumes || []} pdfs={state.pdfs || []} gaps={portalGaps(applications, state.vault || [])} onPortal={openPortal} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} onTailor={tailor} onDownload={download} />
           )}
           {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} onSkills={answerSkills} skillBusy={busy === 'skills'} busy={busy === 'profile'} onCompany={company} companyBusy={busy === 'company' || scanning} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
@@ -278,6 +283,7 @@ export function Jobs({ onHome, signedIn }) {
         </div>
       </main>
     </div>
+    </SkillsCtx.Provider>
   );
 }
 
@@ -402,11 +408,13 @@ function Matches({ listings, profile, hidden, onDecide, onScan, scanning, onTab,
   const [lane, setLane] = useState('job');
   const [q, setQ] = useState('');
   const contractN = listings.filter((l) => l.kind === 'contract' && l.status === 'new').length;
-  const shown = listings.filter((l) => (l.kind === 'contract' ? 'contract' : 'job') === lane).filter((l) => (show === 'all' ? true : l.status === show))
-    .filter((l) => !q.trim() || `${l.title} ${l.company} ${l.location || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
   const bar = profile?.min_score ?? 70;
+  // New shows only roles that score at or above your bar (or aren't scored yet); the rest wait under Everything.
+  const clears = (l) => l.status !== 'new' || l.score == null || l.score >= bar;
+  const shown = listings.filter((l) => (l.kind === 'contract' ? 'contract' : 'job') === lane).filter((l) => (show === 'all' ? true : l.status === show && (show !== 'new' || clears(l))))
+    .filter((l) => !q.trim() || `${l.title} ${l.company} ${l.location || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
   const inLane = listings.filter((l) => (l.kind === 'contract' ? 'contract' : 'job') === lane);
-  const counts = { new: inLane.filter((l) => l.status === 'new').length, interested: inLane.filter((l) => l.status === 'interested').length };
+  const counts = { new: inLane.filter((l) => l.status === 'new' && clears(l)).length, interested: inLane.filter((l) => l.status === 'interested').length };
 
   return (
     <>
@@ -474,7 +482,7 @@ function Matches({ listings, profile, hidden, onDecide, onScan, scanning, onTab,
 
 /* ------------------------------------------------------------ Pipeline -- */
 
-function Pipeline({ applications, events, resumes, open, onOpen, onMove, onPatch, onRemove, onAdd, onTailor, onDownload, gaps, onPortal }) {
+function Pipeline({ applications, events, resumes, pdfs, open, onOpen, onMove, onPatch, onRemove, onAdd, onTailor, onDownload, gaps, onPortal }) {
   const [adding, setAdding] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const columns = COLUMNS.filter((c) => c.id !== 'done' || showDone);
@@ -524,7 +532,7 @@ function Pipeline({ applications, events, resumes, open, onOpen, onMove, onPatch
           {showDone ? 'Hide finished' : `Show ${finished} finished`}
         </button>
       )}
-      {current && <div ref={panel}><Detail key={current.id} app={current} resumes={resumes} onTailor={onTailor} onDownload={onDownload} events={events.filter((e) => e.application_id === current.id)} onClose={() => onOpen(null)} onMove={onMove} onPatch={onPatch} onRemove={onRemove} gap={gaps.find((g) => g.company === current.company)} onPortal={onPortal} /></div>}
+      {current && <div ref={panel}><Detail key={current.id} app={current} resumes={resumes} onTailor={onTailor} onDownload={onDownload} pdf={(pdfs || []).find((p) => p.application_id === current.id)} events={events.filter((e) => e.application_id === current.id)} onClose={() => onOpen(null)} onMove={onMove} onPatch={onPatch} onRemove={onRemove} gap={gaps.find((g) => g.company === current.company)} onPortal={onPortal} /></div>}
     </>
   );
 }
@@ -552,7 +560,7 @@ function AddApp({ onAdd }) {
   );
 }
 
-function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, onPatch, onRemove, gap, onPortal }) {
+function Detail({ app, pdf, events, resumes, onTailor, onDownload, onClose, onMove, onPatch, onRemove, gap, onPortal }) {
   const [notes, setNotes] = useState(app.notes || '');
   const [desc, setDesc] = useState(app.description || '');
   const [confirm, setConfirm] = useState(false);
@@ -603,7 +611,7 @@ function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, o
         <p className="job-hint">Hive is writing the packet from your resume. This takes a minute. If it doesn’t appear, check that your resume is in Profile and automation isn’t Off in Settings.</p>
       )}
 
-      <TailorBox app={app} resumes={resumes} desc={desc} setDesc={setDesc} onPatch={onPatch} onTailor={onTailor} onDownload={onDownload} />
+      <TailorBox app={app} pdf={pdf} resumes={resumes} desc={desc} setDesc={setDesc} onPatch={onPatch} onTailor={onTailor} onDownload={onDownload} />
 
       <h3>History</h3>
       {events.length ? (
@@ -635,7 +643,7 @@ function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, o
   );
 }
 
-function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload }) {
+function TailorBox({ app, pdf, resumes, desc, setDesc, onPatch, onTailor, onDownload }) {
   const t = app.tailor;
   const docx = (resumes || []).filter((r) => r.status === 'ready' && (r.mime?.includes('wordprocessingml') || r.mime?.includes('x-tex') || r.mime?.includes('x-latex')));
   const running = t && ['queued', 'running'].includes(t.status);
@@ -665,18 +673,46 @@ function TailorBox({ app, resumes, desc, setDesc, onPatch, onTailor, onDownload 
         <div className="job-tailored">
           <div className="job-detail-row">
             {t.file && <button type="button" className="job-btn is-primary" onClick={() => onDownload(t.file, t.name)}><DownloadSimple weight="bold" aria-hidden="true" />Download {t.name || 'resume'}</button>}
+            {pdf?.status === 'ready' && <button type="button" className="job-btn is-primary" onClick={() => onDownload(pdf.id, pdf.name)}><DownloadSimple weight="bold" aria-hidden="true" />Download PDF</button>}
             {t.base && <small>Built from {t.base}</small>}
           </div>
+          {pdf?.status === 'reading' && <p className="job-hint" role="status">Making the PDF on your own computer. It shows up here in a minute or two. If it doesn’t, that computer is off; the {t.how === 'tex' ? '.tex' : '.docx'} above is ready now.</p>}
+          {pdf?.status === 'failed' && <p className="job-hint">The PDF didn’t compile{pdf.error ? `: ${pdf.error}` : ''}. The {t.how === 'tex' ? '.tex' : '.docx'} above is fine to use.</p>}
           {t.thin && <p className="job-hint">The posting text was short, so the match is looser. Paste the full description and build again for a sharper fit.</p>}
           {t.changes?.length > 0 && (<><h4>What changed</h4><ul className="job-points">{t.changes.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
           {t.matched?.length > 0 && (<><h4>Keywords you match</h4><p className="job-chips">{t.matched.map((k) => <span key={k}>{k}</span>)}</p></>)}
-          {t.missing?.length > 0 && (<><h4>Asked for, but not in your resumes</h4><p className="job-chips is-gap">{t.missing.map((k) => <span key={k}>{k}</span>)}</p><p className="job-hint">Hive left these out on purpose. Add them only if they’re true.</p></>)}
+          {t.missing?.length > 0 && (<><h4>Asked for, but not in your resumes</h4><MissingSkills names={t.missing} /><p className="job-hint">Hive left these out on purpose. Tap one to tell Hive if you know it: it goes in your profile, and only “Know it” can go on a resume.</p></>)}
           {t.kept?.length > 0 && (<><h4>Left as it was</h4><ul className="job-points">{t.kept.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
           {t.risks?.length > 0 && (<><h4>Could trip an ATS</h4><ul className="job-points">{t.risks.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
           <p className="job-hint">Read it before you send it. Hive changes wording, not facts, but you know your history best.</p>
         </div>
       )}
     </div>
+  );
+}
+
+/** Gaps from a tailored resume, each tappable: answer once and Hive remembers it in the profile skills. */
+function MissingSkills({ names }) {
+  const { skills, save, busy } = useContext(SkillsCtx);
+  const [openName, setOpenName] = useState(null);
+  const level = (n) => skills.find((x) => x.name.toLowerCase() === n.toLowerCase())?.level;
+  const mark = { know: 'Know it', learn: 'Can learn quickly', no: 'No' };
+  const answer = async (name, lv) => { if (await save([{ name, level: lv }])) setOpenName(null); };
+  return (
+    <ul className="job-gaps">
+      {names.map((n) => (
+        <li key={n}>
+          <button type="button" className={`job-gap is-${level(n) || 'open'}`} aria-expanded={openName === n} onClick={() => setOpenName(openName === n ? null : n)}>
+            {n}{level(n) ? ` · ${mark[level(n)]}` : ''}
+          </button>
+          {openName === n && (
+            <div className="job-chips" role="group" aria-label={`Do you know ${n}?`}>
+              {SKILL_CHOICES.map(([v, t]) => <button key={v} type="button" disabled={busy} aria-pressed={level(n) === v} onClick={() => answer(n, v)}>{t}</button>)}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

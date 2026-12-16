@@ -8,10 +8,10 @@ import Anthropic from '@anthropic-ai/sdk';
 import { contextFor } from '../lib/actions/index.mjs';
 import { personById } from '../lib/actions/person.mjs';
 import { hiveUrl } from '../lib/finances.mjs';
-import { nextCheck, runnerKeyOk, takeResult } from '../lib/jobsRunner.mjs';
+import { nextCheck, nextPdf, runnerKeyOk, takePdf, takeResult } from '../lib/jobsRunner.mjs';
 import { notify } from '../lib/notify.mjs';
 
-export const config = { path: ['/api/jobs/runner/next', '/api/jobs/runner/result'] };
+export const config = { path: ['/api/jobs/runner/next', '/api/jobs/runner/result', '/api/jobs/runner/pdf-next', '/api/jobs/runner/pdf-result'] };
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const ID = /^[0-9a-f-]{36}$/i;
@@ -22,6 +22,16 @@ export async function handle(req, { claude = new Anthropic(), send = notify, uid
   const path = new URL(req.url).pathname.replace(/\/$/, '');
   try {
     const ctx = context(await lookup(uid));
+    if (path.endsWith('/pdf-next')) {
+      if (req.method !== 'GET') return json(405, { error: 'Not allowed' });
+      return json(200, { task: await nextPdf(ctx) });
+    }
+    if (path.endsWith('/pdf-result')) {
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const b = await req.json().catch(() => ({}));
+      if (!ID.test(String(b.id))) return json(400, { error: 'Unknown file.' });
+      return json(200, await takePdf(ctx, { id: b.id, pdf_b64: b.pdf_b64, error: typeof b.error === 'string' ? b.error : '' }));
+    }
     if (path.endsWith('/next')) {
       if (req.method !== 'GET') return json(405, { error: 'Not allowed' });
       return json(200, { task: await nextCheck(ctx) });
