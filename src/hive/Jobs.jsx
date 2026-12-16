@@ -4,7 +4,7 @@ import {
 } from '@phosphor-icons/react';
 import '@/styles/jobs.css';
 import { idToken } from './account';
-import { COLUMNS, PICKABLE, STAGE_NAME, fitName, funnel, isLive, nextUp, perWeek, stats, toList } from './jobsModel';
+import { COLUMNS, PICKABLE, SOURCE_NAME, STAGE_NAME, fitName, funnel, isLive, nextUp, perWeek, stats, toList } from './jobsModel';
 
 /**
  * Job Search: personal, built into Hive. Each person sees only their own
@@ -254,7 +254,7 @@ export function Jobs({ onHome, signedIn }) {
           )}
           {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} busy={busy === 'profile'} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
-            <Settings profile={profile} last={state.last} mailAccounts={state.mailAccounts} vault={state.vault || []} busy={busy} scanning={scanning}
+            <Settings profile={profile} last={state.last} mailAccounts={state.mailAccounts} sources={state.sources || []} vault={state.vault || []} busy={busy} scanning={scanning}
               onSave={saveProfile} onScan={scan} onAddLogin={addLogin} onDelLogin={delLogin} onImportLogins={importLogins} />
           )}
         </div>
@@ -402,7 +402,7 @@ function Matches({ listings, profile, onDecide, onScan, scanning, onTab }) {
               <h3>{l.title}</h3>
               <p className="job-card-co">{l.company}{l.location ? ` · ${l.location}` : ''}{l.salary_text ? ` · ${l.salary_text}` : ''}</p>
               {l.reason && <p className="job-reason">{l.reason}</p>}
-              <small>Found {when(l.found_at)} via {l.source === 'email' ? 'your email' : l.source}</small>
+              <small>Found {when(l.found_at)} via {SOURCE_NAME[l.source] || l.source}</small>
             </div>
             <div className="job-card-actions">
               {l.url && <a className="job-btn is-quiet" href={l.url} target="_blank" rel="noopener noreferrer"><ArrowSquareOut weight="bold" aria-hidden="true" />Posting</a>}
@@ -739,7 +739,7 @@ const MODES = [
   { id: 'auto', name: 'Prepare matches for me', text: 'For up to three strong matches a scan, write the packet without asking and put it in Ready to send. You still send it.' },
 ];
 
-function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, onScan, onAddLogin, onDelLogin, onImportLogins }) {
+function Settings({ profile, last, mailAccounts, sources, vault, busy, scanning, onSave, onScan, onAddLogin, onDelLogin, onImportLogins }) {
   const [impErr, setImpErr] = useState('');
   const [impBusy, setImpBusy] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -760,6 +760,17 @@ function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, 
           <button type="button" className="job-btn is-primary" onClick={onScan} disabled={busy === 'scan' || scanning}><MagnifyingGlass weight="bold" aria-hidden="true" />{scanning ? 'Looking…' : 'Look now'}</button>
           <label className="job-check"><input type="checkbox" checked={profile.scan_daily} onChange={(e) => change({ scan_daily: e.target.checked })} />Look every morning</label>
         </div>
+        {sources.length > 0 && (
+          <ul className="job-sources" aria-label="Job sites Hive reads">
+            {sources.map((s) => (
+              <li key={s.id} className={s.on ? 'is-on' : ''}>
+                <div><b>{s.name}</b><small>{s.note}</small></div>
+                <span className="job-flag">{s.on ? <><Check weight="bold" aria-hidden="true" />On</> : 'Needs a key'}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="job-hint">Indeed and LinkedIn don’t allow automated reading, so their jobs only come in through the alert emails you get from them.</p>
         {last && <p className="job-hint">
           {last.status === 'failed' ? `Last try failed: ${last.error}` : last.finished_at ? `Last looked ${ago(last.finished_at)}${result ? `: ${result.emails} emails read, ${result.fresh} new roles, ${result.matches} matches, ${result.updates} application updates.` : '.'}` : 'Looking now…'}
         </p>}

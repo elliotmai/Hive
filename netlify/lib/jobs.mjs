@@ -32,6 +32,7 @@
  *
  * Environment: ANTHROPIC_API_KEY, HIVE_SIGNING_KEY, HIVE_ACTOR_DATABASE_URL.
  */
+import { searchSources, sourceStatus } from './jobsSearch.mjs';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   FinanceError, gmailGet, header, hiveUrl, listIds, messageText, pool, accessToken, denFor, senderOf, htmlText, decodePart, seal, unseal,
@@ -406,7 +407,7 @@ export async function overview(ctx) {
     const [last] = await tx`select id, status, started_at, finished_at, result, error from jobs.scans order by started_at desc limit 1`;
     const mail = await tx`select count(*)::int as n from money.accounts where provider = 'gmail' and status = 'ok'`;
     const resumes = await tx`select id, name, mime, status, error, length(text_content) as chars, length(bytes_b64) as size, created_at from jobs.files where kind = 'resume' order by created_at`;
-    return { profile: profile || null, listings, applications, events, vault, last: last || null, mailAccounts: mail[0].n, resumes };
+    return { profile: profile || null, listings, applications, events, vault, last: last || null, mailAccounts: mail[0].n, resumes, sources: sourceStatus() };
   });
 }
 
@@ -681,6 +682,11 @@ export async function runScan(ctx, scanId, { claude, f = fetch, now = new Date()
     const boardResults = await pool(profile.companies_want, 4, (c) => boardJobs(c, { f }));
     counts.boards = boardResults.filter((r) => r?.length).length;
     for (const r of boardResults) candidates.push(...(r || []).filter((l) => plausible(profile, l)).slice(0, 60));
+    try {
+      const found = await searchSources(profile, { f, clean: cleanListing, keep: (l) => plausible(profile, l) });
+      counts.search = found.used.length;
+      candidates.push(...found.listings);
+    } catch (e) { console.warn('[jobs] search sites failed:', e.message); }
     candidates = candidates.filter((l) => !profile.companies_avoid.some((c) => sameCompany(c, l.company)) && !blocked(profile, l));
     counts.found = candidates.length;
 

@@ -14,6 +14,9 @@ export const STAGE_NAME = {
 export const PICKABLE = ['preparing', 'ready', 'applied', 'received', 'screening', 'interview', 'offer', 'accepted', 'rejected', 'withdrawn'];
 
 const ORDER = Object.fromEntries(STAGES.map((s, i) => [s, i]));
+/** Where a listing came from, for the card. Remotive and Remote OK ask to be named as the source. */
+export const SOURCE_NAME = { email: 'your email', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', manual: 'you', remotive: 'Remotive', remoteok: 'Remote OK', adzuna: 'Adzuna', usajobs: 'USAJobs', serpapi: 'Google Jobs' };
+
 export const isLive = (s) => !['accepted', 'rejected', 'withdrawn'].includes(s);
 /** Past the point of having applied. */
 const SENT = new Set(['applied', 'received', 'screening', 'interview', 'offer', 'accepted', 'rejected']);
