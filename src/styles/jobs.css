@@ -250,3 +250,10 @@
 .job .job-skills li > span { flex: 1 1 8rem; font-weight: 600; }
 .job .job-skills select, .job .job-skill-add input { min-height: 44px; }
 .job .job-skill-add input { flex: 1 1 10rem; }
+
+/* Tappable resume gaps */
+.job .job-gaps { list-style: none; margin: 0 0 var(--s2); padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-start; }
+.job .job-gaps li { display: grid; gap: var(--s2); }
+.job .job-gap { min-height: 44px; padding: 0 var(--s4); border-radius: 999px; border: 1px dashed var(--line); background: transparent; font-size: var(--t-sm); font-weight: 600; }
+.job .job-gap.is-know { border-style: solid; border-color: var(--job); }
+.job .job-gap.is-learn { border-style: solid; }
