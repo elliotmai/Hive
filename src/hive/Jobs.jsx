@@ -443,7 +443,7 @@ function Pipeline({ applications, events, resumes, open, onOpen, onMove, onPatch
                       <button type="button" className={`job-app${open === a.id ? ' is-open' : ''}`} aria-expanded={open === a.id} onClick={() => onOpen(open === a.id ? null : a.id)}>
                         <b>{a.company}</b>
                         <span>{a.title}</span>
-                        <span className={`job-stage is-${a.status}`}>{STAGE_NAME[a.status]}</span>
+                        <span className={`job-stage is-${a.status}`}>{a.assumed_from ? 'Assumed rejected' : STAGE_NAME[a.status]}</span>
                         {a.status === 'preparing' && !a.packet && <small>Writing packet…</small>}
                       </button>
                     </li>
@@ -502,6 +502,12 @@ function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, o
         <div><h2>{app.title}</h2><p>{app.company}</p></div>
         <button type="button" className="job-icon" onClick={onClose} aria-label="Close"><X weight="bold" aria-hidden="true" /></button>
       </header>
+      {app.assumed_from && (
+        <div className="job-assumed" role="status">
+          <p><b>Assumed rejected.</b> You haven’t heard back in a while, so Hive moved this out of your way. It comes back on its own if they write.</p>
+          <button type="button" className="job-btn" onClick={() => onMove(app, app.assumed_from)}>They’re still considering me</button>
+        </div>
+      )}
       <div className="job-detail-row">
         <label className="job-field-inline">Stage
           <select value={app.status} onChange={(e) => onMove(app, e.target.value)}>
@@ -621,7 +627,7 @@ function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDown
       ...profile, titles: toList(f.titles), fields: toList(f.fields), locations: toList(f.locations), remote: f.remote,
       companies_want: toList(f.companies_want), companies_avoid: toList(f.companies_avoid),
       salary_min: f.salary_min === '' ? null : Number(f.salary_min), about: f.about, resume_text: f.resume_text,
-      apply_mode: profile?.apply_mode || 'ask', min_score: profile?.min_score ?? 70, scan_daily: profile?.scan_daily !== false,
+      apply_mode: profile?.apply_mode || 'ask', min_score: profile?.min_score ?? 70, scan_daily: profile?.scan_daily !== false, stale_days: profile?.stale_days ?? 120,
     }) || '');
   };
   return (
@@ -743,6 +749,12 @@ function Settings({ profile, last, mailAccounts, vault, busy, scanning, onSave, 
             {[50, 60, 70, 80, 90].map((n) => <option key={n} value={n}>{n} or higher</option>)}
           </select>
         </label>
+        <label className="job-field-inline">Assume a rejection after
+          <select value={profile.stale_days ?? 120} onChange={(e) => change({ stale_days: Number(e.target.value) })}>
+            {[[0, 'Never'], [60, '2 months'], [90, '3 months'], [120, '4 months'], [180, '6 months'], [365, '1 year']].map(([n, t]) => <option key={n} value={n}>{t}</option>)}
+          </select>
+        </label>
+        <p className="job-hint">An application nobody has answered for that long moves to Rejected, marked as assumed. If the company later emails about it, or you move it back, it returns. Offers and accepted jobs are never touched.</p>
         <p className="job-hint">Hive doesn’t submit applications to employers by itself yet. It finds, scores, writes and tracks; you send the packet on the company’s site, then tap “I sent it”.</p>
       </section>
 

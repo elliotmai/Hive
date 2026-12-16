@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  actToken, boardJobs, cleanProfile, dedupeKey, mailText, norm, plausible, readActToken, readMail, sameCompany, scoreListings, seal, unseal,
+  actToken, boardJobs, cleanProfile, dedupeKey, mailText, norm, plausible, readActToken, readMail, sameCompany, scoreListings, seal, sweepStale, unseal,
 } from './jobs.mjs';
 import { handle } from '../functions/jobs.mjs';
 import { shape } from './notify.mjs';
@@ -127,4 +127,26 @@ test('a good phone button starts the application and its packet in the backgroun
   });
   assert.equal(res.status, 200);
   assert.equal(calls.length, 0, 'Skip prepares nothing');
+});
+
+test('the age limit: only listed choices, and silent applications become assumed rejections', async () => {
+  assert.equal(cleanProfile({}).stale_days, 120, 'four months unless changed');
+  assert.equal(cleanProfile({ stale_days: 0 }).stale_days, 0, 'zero turns it off');
+  assert.equal(cleanProfile({ stale_days: 7 }).stale_days, 120, 'an odd value falls back');
+  const log = [];
+  const tx = (strings, ...vals) => {
+    const q = strings.join('?');
+    log.push({ q, vals });
+    if (q.includes('select stale_days')) return Promise.resolve([{ stale_days: 90 }]);
+    if (q.includes('select a.id')) return Promise.resolve([{ id: 'a1', status: 'applied' }, { id: 'a2', status: 'interview' }]);
+    if (q.includes('insert into jobs.events')) return Promise.resolve([{ id: 'e' }]);
+    return Promise.resolve([]);
+  };
+  const n = await sweepStale({ as: (fn) => fn(tx) });
+  assert.equal(n, 2);
+  const moved = log.filter((l) => l.q.includes("status = 'rejected', assumed_from"));
+  assert.deepEqual(moved.map((l) => l.vals[0]), ['applied', 'interview'], 'each remembers the stage it was in');
+  assert.ok(log.some((l) => l.q.includes("a.status in ('applied', 'received', 'screening', 'interview')")), 'offers and accepted jobs are never swept');
+  const off = await sweepStale({ as: (fn) => fn(() => Promise.resolve([{ stale_days: 0 }])) });
+  assert.equal(off, 0);
 });
