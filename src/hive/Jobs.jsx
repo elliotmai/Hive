@@ -137,6 +137,14 @@ export function Jobs({ onHome, signedIn }) {
     else if (action === 'refresh') setNote({ ok: true, text: 'Looking for more companies. They show up in Profile in a minute or two.' });
     load();
   };
+  const answerSkills = async (answers) => {
+    setBusy('skills');
+    const r = await api('/skills', { method: 'POST', body: { answers } });
+    setBusy(null);
+    flash(r, 'Saved. Hive will score your matches again with these.', 'Couldn’t save those answers.');
+    load();
+    return r.ok;
+  };
   const saveProfile = async (body) => {
     setBusy('profile');
     const r = await api('/profile', { method: 'PUT', body });
@@ -258,11 +266,11 @@ export function Jobs({ onHome, signedIn }) {
             <Overview profile={profile} numbers={numbers} applications={applications} events={events} listings={listings} last={state.last}
               onTab={setTab} onOpen={(id) => { setTab('pipeline'); setOpen(id); }} onScan={scan} busy={busy} scanning={scanning} gaps={portalGaps(applications, state.vault || [])} onPortal={openPortal} />
           )}
-          {ready && tab === 'matches' && <Matches listings={listings} profile={profile} onDecide={decide} onScan={scan} scanning={scanning} onTab={setTab} />}
+          {ready && tab === 'matches' && <Matches listings={listings} profile={profile} hidden={state.hidden} onDecide={decide} onScan={scan} scanning={scanning} onTab={setTab} onSkills={answerSkills} skillBusy={busy === 'skills'} />}
           {ready && tab === 'pipeline' && (
             <Pipeline applications={applications} events={events} resumes={state.resumes || []} gaps={portalGaps(applications, state.vault || [])} onPortal={openPortal} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} onTailor={tailor} onDownload={download} />
           )}
-          {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} busy={busy === 'profile'} onCompany={company} companyBusy={busy === 'company' || scanning} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
+          {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} onSkills={answerSkills} skillBusy={busy === 'skills'} busy={busy === 'profile'} onCompany={company} companyBusy={busy === 'company' || scanning} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
             <Settings profile={profile} last={state.last} mailAccounts={state.mailAccounts} sources={state.sources || []} vault={state.vault || []} busy={busy} scanning={scanning}
               onSave={saveProfile} onScan={scan} portalFor={portalFor} onPortalUsed={() => setPortalFor('')} onAddLogin={addLogin} onDelLogin={delLogin} onImportLogins={importLogins} />
@@ -389,16 +397,25 @@ const Stat = ({ n, label }) => <div className="job-stat"><b className="job-num">
 
 /* ------------------------------------------------------------- Matches -- */
 
-function Matches({ listings, profile, onDecide, onScan, scanning, onTab }) {
+function Matches({ listings, profile, hidden, onDecide, onScan, scanning, onTab, onSkills, skillBusy }) {
   const [show, setShow] = useState('new');
+  const [lane, setLane] = useState('job');
   const [q, setQ] = useState('');
-  const shown = listings.filter((l) => (show === 'all' ? true : l.status === show))
+  const contractN = listings.filter((l) => l.kind === 'contract' && l.status === 'new').length;
+  const shown = listings.filter((l) => (l.kind === 'contract' ? 'contract' : 'job') === lane).filter((l) => (show === 'all' ? true : l.status === show))
     .filter((l) => !q.trim() || `${l.title} ${l.company} ${l.location || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
   const bar = profile?.min_score ?? 70;
-  const counts = { new: listings.filter((l) => l.status === 'new').length, interested: listings.filter((l) => l.status === 'interested').length };
+  const inLane = listings.filter((l) => (l.kind === 'contract' ? 'contract' : 'job') === lane);
+  const counts = { new: inLane.filter((l) => l.status === 'new').length, interested: inLane.filter((l) => l.status === 'interested').length };
 
   return (
     <>
+      {!!profile?.skill_asks?.length && <SkillQuestions asks={profile.skill_asks} onSave={onSkills} busy={skillBusy} />}
+      <div className="job-chips job-lanes" role="group" aria-label="Kind of work">
+        <button type="button" aria-pressed={lane === 'job'} onClick={() => setLane('job')}>Jobs</button>
+        <button type="button" aria-pressed={lane === 'contract'} onClick={() => setLane('contract')}>Contract and freelance{contractN ? ` ${contractN}` : ''}</button>
+      </div>
+      {lane === 'contract' && <ContractPlatforms />}
       <div className="job-bar">
         <button type="button" className="job-btn is-primary" onClick={onScan} disabled={scanning || !profile} aria-describedby="job-look-why">
           <ArrowsClockwise weight="bold" aria-hidden="true" />{scanning ? 'Looking…' : 'Look again'}
@@ -419,6 +436,12 @@ function Matches({ listings, profile, onDecide, onScan, scanning, onTab }) {
           {q ? 'Try a shorter search, or clear it to see every role.' : profile ? 'Hive checks every morning and pings your phone when something fits. Widen your titles or add companies in Profile to see more.' : 'Fill in Profile first.'}
           {!q && !profile && <button type="button" className="job-link" onClick={() => onTab('profile')}> Open Profile</button>}
         </Empty>
+      )}
+      {!!hidden?.total && (
+        <details className="job-hidden">
+          <summary>Hidden by your rules ({hidden.total})</summary>
+          <ul>{hidden.reasons.map((r) => <li key={r.why}><b className="job-num">{r.n}</b> {r.why}</li>)}</ul>
+        </details>
       )}
       <ul className="job-cards">
         {shown.map((l) => (
@@ -679,10 +702,11 @@ function AskCompany({ c, busy, onCompany }) {
 
 const LINES = (list) => (list || []).join('\n');
 
-function Profile({ profile, resumes, busy, onCompany, companyBusy, onSave, onUpload, onDelResume, onDownload }) {
+function Profile({ profile, resumes, onSkills, skillBusy, busy, onCompany, companyBusy, onSave, onUpload, onDelResume, onDownload }) {
   const [f, setF] = useState(() => ({
     titles: LINES(profile?.titles), fields: LINES(profile?.fields), locations: LINES(profile?.locations), remote: profile?.remote || 'any',
     companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid), words_avoid: LINES(profile?.words_avoid), weights: { titles: 'important', fields: 'important', locations: 'important', work_style: 'important', salary: 'important', companies: 'important', ...(profile?.weights || {}) },
+    years_experience: profile?.years_auto === false ? (profile?.years_experience ?? '') : '', years_margin: profile?.years_margin ?? 2, skills: profile?.skills || [], newSkill: '',
     salary_min: profile?.salary_min ?? '', about: profile?.about || '', resume_text: profile?.resume_text || '',
   }));
   const [err, setErr] = useState('');
@@ -693,12 +717,14 @@ function Profile({ profile, resumes, busy, onCompany, companyBusy, onSave, onUpl
     setErr(await onSave({
       ...profile, titles: toList(f.titles), fields: toList(f.fields), locations: toList(f.locations), remote: f.remote,
       companies_want: toList(f.companies_want), companies_avoid: toList(f.companies_avoid), words_avoid: toList(f.words_avoid), weights: f.weights,
+      years_experience: f.years_experience === '' ? null : Number(f.years_experience), years_margin: Number(f.years_margin), skills: f.skills,
       salary_min: f.salary_min === '' ? null : Number(f.salary_min), about: f.about, resume_text: f.resume_text,
       apply_mode: profile?.apply_mode || 'ask', min_score: profile?.min_score ?? 70, scan_daily: profile?.scan_daily !== false, stale_days: profile?.stale_days ?? 120,
     }) || '');
   };
   return (
     <form className="job-form" onSubmit={submit}>
+      {!!profile?.skill_asks?.length && <SkillQuestions asks={profile.skill_asks} onSave={onSkills} busy={skillBusy} />}
       <div className="job-intro">
         <h2>{profile ? 'What you’re looking for' : 'Start here: what are you looking for?'}</h2>
         <p>Hive matches roles against this and your resume. One item per line. Everything stays private to you.</p>
@@ -750,6 +776,29 @@ function Profile({ profile, resumes, busy, onCompany, companyBusy, onSave, onUpl
           <span id="job-found-why" className="job-sr">{companyBusy ? 'Hive is already looking.' : 'Asks Hive to suggest and check new companies now.'}</span>
         </section>
       )}
+      <div className="job-two">
+        <Field label="Years of experience" hint={profile?.years_experience != null && profile?.years_auto !== false ? `Left blank, Hive reads it from your resumes: it found ${profile.years_experience}.` : 'Leave blank and Hive reads it from your resumes.'}>
+          <input type="number" min="0" max="60" inputMode="numeric" value={f.years_experience} onChange={set('years_experience')} placeholder={profile?.years_experience != null ? String(profile.years_experience) : 'From your resumes'} />
+        </Field>
+        <Field label="Hide roles asking for more than" hint="Roles that state no requirement always stay.">
+          <select value={f.years_margin} onChange={set('years_margin')}>{[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n === 0 ? 'Exactly your years' : `Your years + ${n}`}</option>)}</select>
+        </Field>
+      </div>
+      <Field label="Skills you told Hive about" hint="Know it counts like your resume. Can learn quickly is a small gap. No is a real gap.">
+        <ul className="job-skills">
+          {f.skills.map((x) => (
+            <li key={x.name}>
+              <span>{x.name}</span>
+              <select aria-label={`${x.name} level`} value={x.level} onChange={(e) => setF({ ...f, skills: f.skills.map((y) => (y === x ? { ...y, level: e.target.value } : y)) })}>{SKILL_CHOICES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+              <button type="button" className="job-icon" aria-label={`Remove ${x.name}`} onClick={() => setF({ ...f, skills: f.skills.filter((y) => y !== x) })}><X weight="bold" aria-hidden="true" /></button>
+            </li>
+          ))}
+          <li className="job-skill-add">
+            <input value={f.newSkill} onChange={set('newSkill')} placeholder="Add a skill, like Kubernetes" maxLength={40} aria-label="Skill to add" />
+            <button type="button" className="job-btn" disabled={!f.newSkill.trim()} onClick={() => setF({ ...f, skills: [...f.skills, { name: f.newSkill.trim(), level: 'know' }], newSkill: '' })}><Plus weight="bold" aria-hidden="true" />Add</button>
+          </li>
+        </ul>
+      </Field>
       <Field label="Your resume" hint="Paste the text. Hive writes applications only from what’s here, and never invents experience.">
         <textarea className="job-resume" rows={14} value={f.resume_text} onChange={set('resume_text')} maxLength={30000} />
       </Field>
@@ -818,6 +867,52 @@ function Field({ label, hint, children }) {
 
 const LEVELS = [['must', 'Must have'], ['important', 'Important'], ['nice', 'Nice to have']];
 /** Field with a "how much this matters" choice under it. */
+const SKILL_CHOICES = [['know', 'Know it'], ['learn', 'Can learn quickly'], ['no', 'No']];
+
+/** Skills good roles want that Hive hasn't been told about, asked together, answered in one tap each. */
+function SkillQuestions({ asks, onSave, busy }) {
+  const [pick, setPick] = useState({});
+  const n = Object.keys(pick).length;
+  const save = async () => { if (await onSave(Object.entries(pick).map(([name, level]) => ({ name, level })))) setPick({}); };
+  return (
+    <section className="job-skillq" aria-label="Skills Hive wants to ask about">
+      <h3>Do you know these?</h3>
+      <p className="job-hint">Roles that fit you ask for these, and they aren’t in your profile or resumes. Answer what you can; Hive remembers and scores again. Only “Know it” can go on a resume.</p>
+      <ul>
+        {asks.map((a) => (
+          <li key={a.name}>
+            <div><b>{a.name}</b><small>{a.roles > 1 ? `${a.roles} roles` : a.example}</small></div>
+            <div className="job-chips" role="group" aria-label={`Do you know ${a.name}?`}>
+              {SKILL_CHOICES.map(([v, t]) => <button key={v} type="button" aria-pressed={pick[a.name] === v} onClick={() => setPick({ ...pick, [a.name]: pick[a.name] === v ? undefined : v })}>{t}</button>)}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="job-btn is-primary" disabled={!n || busy} onClick={save} aria-describedby="job-skill-why">{busy ? 'Saving…' : n ? `Save ${n} answer${n === 1 ? '' : 's'}` : 'Save answers'}</button>
+      <span id="job-skill-why" className="job-sr">{n ? 'Saves the skills you picked.' : 'Pick an answer for at least one skill first.'}</span>
+    </section>
+  );
+}
+
+const PLATFORMS = [
+  ['Toptal', 'https://www.toptal.com/talent/apply', 'Vetted freelance developers. You apply and pass its screening; well paid, clients come to you.'],
+  ['Gun.io', 'https://gun.io/', 'Vetted freelance engineers matched to contract work. You apply on its site.'],
+  ['Arc.dev', 'https://arc.dev/talent', 'Remote contract and full-time developer roles. You make a profile and apply.'],
+  ['Contra', 'https://contra.com/', 'Free freelancer profile and portfolio; clients message you. You sign up.'],
+  ['Lemon.io', 'https://lemon.io/for-developers/', 'Matches vetted developers to startup contracts. You apply on its site.'],
+];
+
+/** Platforms with no public job feed: Hive can't read them, so the person signs up or applies himself. */
+function ContractPlatforms() {
+  return (
+    <details className="job-platforms">
+      <summary>Platforms where you sign up or apply yourself</summary>
+      <p className="job-hint">These match you to clients after you apply, and have no public job feed Hive can read. The roles below come from open feeds (We Work Remotely, Jobicy, Himalayas, Remotive, Remote OK).</p>
+      <ul>{PLATFORMS.map(([n, u, d]) => <li key={n}><a href={u} target="_blank" rel="noreferrer noopener">{n}<ArrowSquareOut weight="bold" aria-hidden="true" /></a><span>{d}</span></li>)}</ul>
+    </details>
+  );
+}
+
 function Weighted({ label, hint, level, onLevel, children }) {
   return (
     <div className="job-weighted">
