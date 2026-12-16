@@ -58,6 +58,7 @@ const stripTags = (s) => decodeEntities(s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,
 /** Items of an RSS or Atom document: title, link and a text summary. Small and forgiving on purpose. */
 export function parseFeed(xml, max = 40) {
   const out = [];
+  if (/^\s*\{/.test(String(xml))) return parseFederalRegister(xml, max);
   const blocks = String(xml).match(/<(item|entry)[\s>][\s\S]*?<\/\1>/gi) || [];
   for (const b of blocks.slice(0, max)) {
     const tag = (n) => (b.match(new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`, 'i')) || [])[1] || '';
@@ -68,6 +69,15 @@ export function parseFeed(xml, max = 40) {
     out.push({ title: title.slice(0, 200), link: link.slice(0, 600), text: stripTags(tag('description') || tag('summary') || tag('content')).slice(0, 1500) });
   }
   return out;
+}
+
+/** The Federal Register's open JSON API (documents.json): each result becomes one item. */
+export function parseFederalRegister(json, max = 40) {
+  let data;
+  try { data = JSON.parse(json); } catch { return []; }
+  return (Array.isArray(data?.results) ? data.results : []).slice(0, max)
+    .filter((r) => r && r.title && /^https:\/\//i.test(r.html_url || ''))
+    .map((r) => ({ title: String(r.title).slice(0, 200), link: String(r.html_url).slice(0, 600), text: `${r.publication_date || ''} ${stripTags(String(r.abstract || ''))}`.trim().slice(0, 1500) }));
 }
 
 /** Only a public https address: no addresses made of numbers, no internal-looking names. */

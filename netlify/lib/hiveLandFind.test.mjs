@@ -127,3 +127,15 @@ test('a look with nothing to read says what to set up', async () => {
   const none = fakeCtx({ searches: [] });
   assert.match((await runFind(none.ctx, 's', {})).error, /wish list/);
 });
+
+test('parseFeed reads the Federal Register JSON used for federal land sales', () => {
+  const json = JSON.stringify({ results: [
+    { title: 'Realty Action: Competitive Sale of 80 Acres in Lemhi County, Idaho', html_url: 'https://www.federalregister.gov/documents/2026/12/01/2026-1/x', publication_date: '2026-12-01', abstract: 'BLM proposes to sell <b>80 acres</b> by competitive sale.' },
+    { title: 'No link', html_url: 'http://x.example/a', abstract: '' },
+  ] });
+  const got = parseFeed(json);
+  assert.equal(got.length, 1);
+  assert.match(got[0].text, /80 acres/);
+  assert.doesNotMatch(got[0].text, /<b>/);
+  assert.deepEqual(parseFeed('{not json'), []);
+});
