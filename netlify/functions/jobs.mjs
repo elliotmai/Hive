@@ -23,7 +23,7 @@
 import { contextFor } from '../lib/actions/index.mjs';
 import { personById } from '../lib/actions/person.mjs';
 import {
-  JobError, addResume, answerSkills, cleanProfile, createApplication, decide, deleteFile, getFile, companyAction, importLogins, kickJob, kickPacket, kickResume, kickScan, kickTailor, markRescore, overview, patchApplication, readActToken, profileChanged, getProfile, saveProfile, saveVault, startScan, startTailor,
+  JobError, addResume, answerSkills, applyRules, cleanProfile, createApplication, decide, deleteFile, getFile, companyAction, importLogins, kickJob, kickPacket, kickResume, kickScan, kickTailor, markRescore, overview, patchApplication, readActToken, profileChanged, getProfile, saveProfile, saveVault, startScan, startTailor,
 } from '../lib/jobs.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
@@ -76,6 +76,7 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
       const next = cleanProfile(await req.json().catch(() => ({})));
       const before = await getProfile(ctx);
       const saved = await saveProfile(ctx, next);
+      await applyRules(ctx, await getProfile(ctx)).catch(() => {});
       if (before && profileChanged(before, saved)) await rescoreSoon(ctx, person.uid);
       return json(200, { profile: saved });
     }
