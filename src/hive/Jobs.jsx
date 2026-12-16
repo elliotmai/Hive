@@ -4,7 +4,7 @@ import {
 } from '@phosphor-icons/react';
 import '@/styles/jobs.css';
 import { idToken } from './account';
-import { COLUMNS, PICKABLE, SOURCE_NAME, STAGE_NAME, fitName, funnel, isLive, nextUp, perWeek, stats, toList } from './jobsModel';
+import { COLUMNS, PICKABLE, SOURCE_NAME, STAGE_NAME, fitName, funnel, isLive, nextUp, perWeek, portalGaps, stats, toList } from './jobsModel';
 
 /**
  * Job Search: personal, built into Hive. Each person sees only their own
@@ -127,6 +127,8 @@ export function Jobs({ onHome, signedIn }) {
     else if (decision === 'interested') setNote({ ok: true, text: `${l.title} at ${l.company} is in Applications. Hive is writing the packet.` });
     load();
   };
+  const [portalFor, setPortalFor] = useState('');
+  const openPortal = (name) => { setPortalFor(name); setTab('settings'); };
   const company = async (action, name, url) => {
     setBusy('company');
     const r = await api('/companies', { method: 'POST', body: { action, name, url } });
@@ -254,16 +256,16 @@ export function Jobs({ onHome, signedIn }) {
 
           {ready && tab === 'overview' && (
             <Overview profile={profile} numbers={numbers} applications={applications} events={events} listings={listings} last={state.last}
-              onTab={setTab} onOpen={(id) => { setTab('pipeline'); setOpen(id); }} onScan={scan} busy={busy} scanning={scanning} />
+              onTab={setTab} onOpen={(id) => { setTab('pipeline'); setOpen(id); }} onScan={scan} busy={busy} scanning={scanning} gaps={portalGaps(applications, state.vault || [])} onPortal={openPortal} />
           )}
           {ready && tab === 'matches' && <Matches listings={listings} profile={profile} onDecide={decide} onScan={scan} scanning={scanning} onTab={setTab} />}
           {ready && tab === 'pipeline' && (
-            <Pipeline applications={applications} events={events} resumes={state.resumes || []} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} onTailor={tailor} onDownload={download} />
+            <Pipeline applications={applications} events={events} resumes={state.resumes || []} gaps={portalGaps(applications, state.vault || [])} onPortal={openPortal} open={open} onOpen={setOpen} onMove={move} onPatch={patch} onRemove={remove} onAdd={addApp} onTailor={tailor} onDownload={download} />
           )}
           {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} busy={busy === 'profile'} onCompany={company} companyBusy={busy === 'company' || scanning} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
             <Settings profile={profile} last={state.last} mailAccounts={state.mailAccounts} sources={state.sources || []} vault={state.vault || []} busy={busy} scanning={scanning}
-              onSave={saveProfile} onScan={scan} onAddLogin={addLogin} onDelLogin={delLogin} onImportLogins={importLogins} />
+              onSave={saveProfile} onScan={scan} portalFor={portalFor} onPortalUsed={() => setPortalFor('')} onAddLogin={addLogin} onDelLogin={delLogin} onImportLogins={importLogins} />
           )}
         </div>
       </main>
@@ -277,7 +279,7 @@ function Empty({ title, children, action }) {
 
 /* ------------------------------------------------------------ Overview -- */
 
-function Overview({ profile, numbers, applications, events, listings, last, onTab, onOpen, onScan, busy, scanning }) {
+function Overview({ profile, numbers, applications, events, listings, last, onTab, onOpen, onScan, busy, scanning, gaps, onPortal }) {
   const todo = nextUp({ applications, listings, profile });
   const steps = funnel(applications);
   const weeks = perWeek(applications, 8);
@@ -303,6 +305,20 @@ function Overview({ profile, numbers, applications, events, listings, last, onTa
         </p>
         {last?.finished_at && <small>Last looked {ago(last.finished_at)}.</small>}
       </section>
+
+      {gaps.length > 0 && (
+        <section className="job-next" aria-label="Portal details needed">
+          <h2>Hive can’t watch these yet</h2>
+          <p className="job-hint">Add each company’s application portal link and login so Hive can keep track of it. Hive tells you about any status change it finds.</p>
+          <ul>
+            {gaps.slice(0, 6).map((g) => (
+              <li key={g.company}>
+                <button type="button" className="is-ask" onClick={() => onPortal(g.company)}>{g.company}: add the portal {g.missing === 'login' ? 'link and login' : 'link'}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {todo.length > 0 && (
         <section className="job-next" aria-label="Next up">
@@ -435,7 +451,7 @@ function Matches({ listings, profile, onDecide, onScan, scanning, onTab }) {
 
 /* ------------------------------------------------------------ Pipeline -- */
 
-function Pipeline({ applications, events, resumes, open, onOpen, onMove, onPatch, onRemove, onAdd, onTailor, onDownload }) {
+function Pipeline({ applications, events, resumes, open, onOpen, onMove, onPatch, onRemove, onAdd, onTailor, onDownload, gaps, onPortal }) {
   const [adding, setAdding] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const columns = COLUMNS.filter((c) => c.id !== 'done' || showDone);
@@ -485,7 +501,7 @@ function Pipeline({ applications, events, resumes, open, onOpen, onMove, onPatch
           {showDone ? 'Hide finished' : `Show ${finished} finished`}
         </button>
       )}
-      {current && <div ref={panel}><Detail key={current.id} app={current} resumes={resumes} onTailor={onTailor} onDownload={onDownload} events={events.filter((e) => e.application_id === current.id)} onClose={() => onOpen(null)} onMove={onMove} onPatch={onPatch} onRemove={onRemove} /></div>}
+      {current && <div ref={panel}><Detail key={current.id} app={current} resumes={resumes} onTailor={onTailor} onDownload={onDownload} events={events.filter((e) => e.application_id === current.id)} onClose={() => onOpen(null)} onMove={onMove} onPatch={onPatch} onRemove={onRemove} gap={gaps.find((g) => g.company === current.company)} onPortal={onPortal} /></div>}
     </>
   );
 }
@@ -513,7 +529,7 @@ function AddApp({ onAdd }) {
   );
 }
 
-function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, onPatch, onRemove }) {
+function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, onPatch, onRemove, gap, onPortal }) {
   const [notes, setNotes] = useState(app.notes || '');
   const [desc, setDesc] = useState(app.description || '');
   const [confirm, setConfirm] = useState(false);
@@ -528,6 +544,12 @@ function Detail({ app, events, resumes, onTailor, onDownload, onClose, onMove, o
         <div><h2>{app.title}</h2><p>{app.company}</p></div>
         <button type="button" className="job-icon" onClick={onClose} aria-label="Close"><X weight="bold" aria-hidden="true" /></button>
       </header>
+      {gap && (
+        <div className="job-assumed" role="status">
+          <p><b>Hive can’t watch this company yet.</b> Add its portal {gap.missing === 'login' ? 'link and login' : 'link'} so status changes are tracked.</p>
+          <button type="button" className="job-btn" onClick={() => onPortal(app.company)}>Add portal details</button>
+        </div>
+      )}
       {app.assumed_from && (
         <div className="job-assumed" role="status">
           <p><b>Assumed rejected.</b> You haven’t heard back in a while, so Hive moved this out of your way. It comes back on its own if they write.</p>
@@ -816,12 +838,18 @@ const MODES = [
   { id: 'auto', name: 'Prepare matches for me', text: 'For up to three strong matches a scan, write the packet without asking and put it in Ready to send. You still send it.' },
 ];
 
-function Settings({ profile, last, mailAccounts, sources, vault, busy, scanning, onSave, onScan, onAddLogin, onDelLogin, onImportLogins }) {
+function Settings({ profile, last, mailAccounts, sources, vault, busy, scanning, onSave, onScan, portalFor, onPortalUsed, onAddLogin, onDelLogin, onImportLogins }) {
   const [impErr, setImpErr] = useState('');
   const [impBusy, setImpBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState({ company: '', portal_url: '', username: '', password: '' });
   const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!portalFor) return;
+    setF((x) => ({ ...x, company: portalFor }));
+    setAdding(true);
+    onPortalUsed();
+  }, [portalFor, onPortalUsed]);
   if (!profile) return <Empty title="Fill in Profile first">Settings come after Hive knows what you’re looking for.</Empty>;
   const change = (patch) => onSave({ ...profile, ...patch });
   const result = last?.result;
