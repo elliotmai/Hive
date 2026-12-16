@@ -14,6 +14,24 @@ export const STAGE_NAME = {
 export const PICKABLE = ['preparing', 'ready', 'applied', 'received', 'screening', 'interview', 'offer', 'accepted', 'rejected', 'withdrawn'];
 
 const ORDER = Object.fromEntries(STAGES.map((s, i) => [s, i]));
+const key = (s) => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '');
+
+/**
+ * Companies with a live application (sent or further along) where Hive has no portal link and login
+ * to watch: no vault entry, or one with no link. [{ company, missing: 'login' | 'link' }]
+ */
+export function portalGaps(applications = [], vault = []) {
+  const live = ['applied', 'received', 'screening', 'interview', 'offer'];
+  const seen = new Map();
+  for (const a of applications) {
+    if (!live.includes(a.status) || !key(a.company) || seen.has(key(a.company))) continue;
+    const v = vault.filter((x) => key(x.company) === key(a.company));
+    if (!v.length) seen.set(key(a.company), { company: a.company, missing: 'login' });
+    else if (!v.some((x) => x.portal_url)) seen.set(key(a.company), { company: a.company, missing: 'link' });
+  }
+  return [...seen.values()];
+}
+
 /** Where a listing came from, for the card. Remotive and Remote OK ask to be named as the source. */
 export const SOURCE_NAME = { email: 'your email', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', manual: 'you', remotive: 'Remotive', remoteok: 'Remote OK', adzuna: 'Adzuna', usajobs: 'USAJobs', serpapi: 'Google Jobs' };
 

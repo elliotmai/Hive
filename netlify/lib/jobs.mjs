@@ -719,7 +719,9 @@ const STILL_OPEN = (s) => !['rejected', 'withdrawn', 'accepted'].includes(s);
  * title when there are several), move forward only, and start an application
  * for a "thanks for applying" with none yet. Returns how many were new.
  */
-export async function applyUpdates(ctx, updates) {
+const STAGE_WORDS = { applied: 'application sent', received: 'application received', screening: 'in screening', interview: 'interview', offer: 'offer', accepted: 'accepted', rejected: 'rejected', withdrawn: 'withdrawn', preparing: 'preparing', ready: 'ready to send' };
+
+export async function applyUpdates(ctx, updates, changes = []) {
   let n = 0;
   for (const u of updates) {
     const done = await ctx.as(async (tx) => {
@@ -742,6 +744,7 @@ export async function applyUpdates(ctx, updates) {
       if (forward) {
         await tx`update jobs.applications set status = ${u.status}, assumed_from = null, updated_at = now(),
           applied_on = coalesce(applied_on, ${['applied', 'received'].includes(u.status) ? u.date : null}::date) where id = ${target.id}`;
+        changes.push({ company: target.company || u.company, title: target.title || u.title || '', from: target.fresh ? null : target.status, to: u.status });
       }
       return true;
     }).catch((e) => { console.warn('[jobs] an update could not be saved:', e.message); return false; });
@@ -849,9 +852,10 @@ export async function runScan(ctx, scanId, { claude, f = fetch, now = new Date()
     counts.emails = read.reduce((n, a) => n + a.heads.length, 0);
 
     let candidates = [];
+    const changed = [];
     if (read.some((a) => a.full.length)) {
       const mail = await readMail(read, { claude, today });
-      counts.updates = await applyUpdates(ctx, mail.updates);
+      counts.updates = await applyUpdates(ctx, mail.updates, changed);
       candidates.push(...mail.listings);
     }
     // After replies are applied, so a company that wrote back is not marked silent.
@@ -914,7 +918,10 @@ export async function runScan(ctx, scanId, { claude, f = fetch, now = new Date()
         });
       }
       if (matches.length > 3) await note({ title: `${matches.length - 3} more matches`, message: 'Open Job Search to see them.', click: `${base}/#jobs`, tags: ['briefcase'], priority: 2, app: 'jobs' });
-      if (counts.updates) await note({ title: 'Application update', message: `${counts.updates} new update${counts.updates === 1 ? '' : 's'} on your applications.`, click: `${base}/#jobs`, tags: ['email'], priority: 3, app: 'jobs' });
+      for (const c of changed.slice(0, 3)) {
+        await note({ title: `${c.company}: ${STAGE_WORDS[c.to] || c.to}`, message: `${c.title ? `${c.title}. ` : ''}${c.from ? `Moved from ${STAGE_WORDS[c.from] || c.from}.` : 'New application update.'}`.slice(0, 200), click: `${base}/#jobs`, tags: ['email'], priority: c.to === 'rejected' ? 3 : 4, app: 'jobs' });
+      }
+      if (counts.updates > Math.min(3, changed.length)) await note({ title: 'Application updates', message: `${counts.updates - Math.min(3, changed.length)} more update${counts.updates - Math.min(3, changed.length) === 1 ? '' : 's'} on your applications.`, click: `${base}/#jobs`, tags: ['email'], priority: 3, app: 'jobs' });
     }
     return { ok: true, found: counts };
   } catch (e) {
