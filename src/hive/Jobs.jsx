@@ -630,7 +630,7 @@ const LINES = (list) => (list || []).join('\n');
 function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDownload }) {
   const [f, setF] = useState(() => ({
     titles: LINES(profile?.titles), fields: LINES(profile?.fields), locations: LINES(profile?.locations), remote: profile?.remote || 'any',
-    companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid),
+    companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid), words_avoid: LINES(profile?.words_avoid),
     salary_min: profile?.salary_min ?? '', about: profile?.about || '', resume_text: profile?.resume_text || '',
   }));
   const [err, setErr] = useState('');
@@ -639,7 +639,7 @@ function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDown
     e.preventDefault();
     setErr(await onSave({
       ...profile, titles: toList(f.titles), fields: toList(f.fields), locations: toList(f.locations), remote: f.remote,
-      companies_want: toList(f.companies_want), companies_avoid: toList(f.companies_avoid),
+      companies_want: toList(f.companies_want), companies_avoid: toList(f.companies_avoid), words_avoid: toList(f.words_avoid),
       salary_min: f.salary_min === '' ? null : Number(f.salary_min), about: f.about, resume_text: f.resume_text,
       apply_mode: profile?.apply_mode || 'ask', min_score: profile?.min_score ?? 70, scan_daily: profile?.scan_daily !== false, stale_days: profile?.stale_days ?? 120,
     }) || '');
@@ -661,6 +661,7 @@ function Profile({ profile, resumes, busy, onSave, onUpload, onDelResume, onDown
         </Field>
         <Field label="Companies to watch" hint="Hive reads their public job boards (Greenhouse, Lever, Ashby) every morning"><textarea rows={4} value={f.companies_want} onChange={set('companies_want')} /></Field>
         <Field label="Companies to skip"><textarea rows={4} value={f.companies_avoid} onChange={set('companies_avoid')} /></Field>
+        <Field label="Words to block" hint="Roles with any of these in the title or description are dropped, never scored or pinged"><textarea rows={3} value={f.words_avoid} onChange={set('words_avoid')} placeholder={'avionics'} /></Field>
         <Field label="Lowest yearly salary" hint="Roles that show less than this score low"><input type="number" inputMode="numeric" min="0" step="1000" value={f.salary_min} onChange={set('salary_min')} placeholder="85000" /></Field>
         <Field label="Anything else" hint="What matters to you in a job"><textarea rows={3} value={f.about} onChange={set('about')} maxLength={2000} /></Field>
       </div>

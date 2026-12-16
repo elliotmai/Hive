@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: new “Words to block” in Profile. Roles with a blocked word (like avionics) in the title or description are dropped before scoring or alerts.',
       'Job Search: fixed the spreadsheet password import and the Overleaf project upload, which failed with “Hive couldn’t do that just now”.',
       'Job Search: choosing a resume or a spreadsheet to upload now works on iPhone (the file picker no longer greys out .xlsx and .zip files), and read errors say what to do.',
       'Job Search: resumes can now be your Overleaf LaTeX project (Menu, Download, Source, then upload the .zip). For each role Hive picks your closest version, rewrites only bullets, summary and skills with true experience, and hands back one .tex to drop into Overleaf. Your template and layout are untouched.',
