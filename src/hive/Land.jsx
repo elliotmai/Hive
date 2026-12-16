@@ -710,11 +710,18 @@ function ListingForm({ sheet, onClose, send, onGone, onMade }) {
 function RuleForm({ sheet, onClose, send, anchors }) {
   const { search, index } = sheet;
   const cur = index !== undefined ? search.criteria[index] : null;
-  const f = useForm({ field: cur?.field || 'acres', op: cur?.op || 'min', value: cur?.value ?? '', weight: cur?.weight || 'important' });
+  const f = useForm({ field: cur?.field || 'acres', op: cur?.op || 'min', value: cur?.field === 'location' ? '' : (cur?.value ?? ''), weight: cur?.weight || 'important' });
+  const [places, setPlaces] = useState(() => (cur?.field === 'location' && Array.isArray(cur.value) ? cur.value : []));
+  const [draft, setDraft] = useState('');
   const { form, set, setForm, busy, setBusy, err, setErr, live } = f;
   const isDrive = isDriveField(form.field);
   const def = FIELDS[form.field];
   const kind = isDrive ? 'drive' : def?.kind;
+  const addPlace = () => {
+    const p = draft.replace(/\s+/g, ' ').trim();
+    if (p && !places.some((x) => x.toLowerCase() === p.toLowerCase())) setPlaces((l) => [...l, p].slice(0, 12));
+    setDraft('');
+  };
   const pickField = (e) => {
     const field = e.target.value;
     const d = FIELDS[field];
@@ -722,7 +729,9 @@ function RuleForm({ sheet, onClose, send, anchors }) {
   };
   const save = async (next) => {
     setBusy(true); setErr('');
-    const rule = kind === 'bool' ? { field: form.field, op: form.op, weight: form.weight } : { field: form.field, op: isDrive ? 'max' : form.op, value: Number(form.value), weight: form.weight };
+    const typed = draft.replace(/\s+/g, ' ').trim();
+    const all = typed && !places.some((x) => x.toLowerCase() === typed.toLowerCase()) ? [...places, typed] : places;
+    const rule = kind === 'places' ? { field: 'location', op: 'in', value: all, weight: form.weight } : kind === 'bool' ? { field: form.field, op: form.op, weight: form.weight } : { field: form.field, op: isDrive ? 'max' : form.op, value: Number(form.value), weight: form.weight };
     const list = [...search.criteria];
     if (next === 'delete') list.splice(index, 1); else if (cur) list[index] = rule; else list.push(rule);
     const ok = await send('PATCH', { what: 'search', id: search.id, criteria: list }, next === 'delete' ? 'Rule removed.' : 'Saved.');
@@ -730,7 +739,7 @@ function RuleForm({ sheet, onClose, send, anchors }) {
     setBusy(false);
     if (ok) onClose(); else setErr('Couldn’t save that rule. Check the number.');
   };
-  const valid = kind === 'bool' || (form.value !== '' && Number.isFinite(Number(form.value)) && Number(form.value) >= 0);
+  const valid = kind === 'bool' || (kind === 'places' && (places.length > 0 || draft.trim() !== '')) || (kind !== 'places' && form.value !== '' && Number.isFinite(Number(form.value)) && Number(form.value) >= 0);
   return (
     <form onSubmit={(e) => { e.preventDefault(); save(); }}>
       <SheetHead title={cur ? 'Edit rule' : 'Add a rule'} onClose={onClose} />
@@ -740,7 +749,22 @@ function RuleForm({ sheet, onClose, send, anchors }) {
           {anchors.map((a) => <option key={a.id} value={driveField(a.id)}>Drive time from {a.label}</option>)}
         </select>
       </label>
-      {kind === 'bool' ? (
+      {kind === 'places' ? (
+        <div className="ld-places">
+          <label className="ld-field" htmlFor="ld-place-in">Add a place
+            <span className="ld-place-add">
+              <input id="ld-place-in" type="text" value={draft} placeholder="Montana, Hill County, Dothan AL" onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addPlace(); } }} />
+              <button type="button" className="ld-btn" onClick={addPlace} disabled={!draft.trim()}><Plus weight="bold" aria-hidden="true" />Add</button>
+            </span>
+          </label>
+          {places.length > 0 && (
+            <ul className="ld-chips-list" aria-label="Places">
+              {places.map((p) => <li key={p}><span>{p}</span><button type="button" aria-label={`Remove ${p}`} onClick={() => setPlaces((l) => l.filter((x) => x !== p))}><X weight="bold" aria-hidden="true" /></button></li>)}
+            </ul>
+          )}
+          <p className="ld-quiet">A place fits if it is in any of these. Use a state (Texas or TX), a county (Hill County), or a town and state (Dothan, AL).</p>
+        </div>
+      ) : kind === 'bool' ? (
         <div className="ld-seg" role="radiogroup" aria-label="Which answer">
           {def.ops.map((o) => <button key={o} type="button" role="radio" aria-checked={form.op === o} className={form.op === o ? 'is-on' : ''} onClick={() => setForm((x) => ({ ...x, op: o }))}>{o === 'yes' ? 'Has it' : 'Doesn’t have it'}</button>)}
         </div>
@@ -764,7 +788,7 @@ function RuleForm({ sheet, onClose, send, anchors }) {
         {cur && <button type="button" className="ld-btn" disabled={busy} onClick={() => save('delete')}><Trash weight="bold" aria-hidden="true" />Remove</button>}
         <button type="submit" className="ld-btn is-primary" disabled={busy || !valid}>{busy ? 'Saving…' : 'Save'}</button>
       </footer>
-      {!valid && <p className="ld-why" id="ld-why-off">Enter a number to save this rule.</p>}
+      {!valid && <p className="ld-why" id="ld-why-off">{kind === 'places' ? 'Add at least one place to save this rule.' : 'Enter a number to save this rule.'}</p>}
     </form>
   );
 }
