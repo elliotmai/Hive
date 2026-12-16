@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: Hive now points out companies you’ve applied to where it has no portal link or login, with one tap to add them. Status changes it finds in your email now ping you with the company and the new stage.',
       'Job Search: matching now reads each role’s full description, qualifications and requirements, not just the title. A requirement you clearly lack (a degree, a clearance, years of experience) caps the score, and blocked words are checked in the whole posting.',
       'Job Search: when Hive finds a company that could fit but can’t read its job board, it asks you for the careers page link (Profile, “Need your help”) and reads that page from then on.',
       'Job Search: Hive now finds companies for you. It suggests ones like your favorites that have open job boards, reads them every scan, and lists them in Profile where you can Prefer or Hide each.',

@@ -333,3 +333,17 @@ test('matching reads the whole posting: board descriptions are kept, scored on, 
   await scoreListings({ titles: [], fields: [], locations: [], remote: 'any', companies_want: [], companies_avoid: [], weights: {}, resume_text: '' }, [{ id: 'a', ...jobs[0] }], { claude });
   assert.ok(prompt.includes('5+ years of Rust'), 'the requirements reach the scorer');
 });
+
+test('status changes found in email are reported with company and stage for the ping', async () => {
+  const { applyUpdates } = await import('./jobs.mjs');
+  const apps = [{ id: 'a1', company: 'Acme', title: 'Engineer', status: 'applied', assumed_from: null }];
+  const ctx = { as: async (fn) => fn(Object.assign((strings) => {
+    const q = strings.join('?');
+    if (q.includes('select id, company, title, status')) return apps;
+    if (q.includes('insert into jobs.events') || q.includes('jobs.events')) return [{ id: 'e1' }];
+    return [];
+  }, {})) };
+  const changes = [];
+  assert.equal(await applyUpdates(ctx, [{ company: 'Acme', title: 'Engineer', status: 'interview', note: 'Invite', ref: 'm1', date: '2026-12-16' }], changes), 1);
+  assert.deepEqual(changes[0], { company: 'Acme', title: 'Engineer', from: 'applied', to: 'interview' });
+});

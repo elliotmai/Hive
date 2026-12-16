@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, STAGES, funnel, nextUp, perWeek, quiet, stats, toList } from './jobsModel.js';
+import { COLUMNS, STAGES, funnel, nextUp, perWeek, portalGaps, quiet, stats, toList } from './jobsModel.js';
 
 const app = (id, status, extra = {}) => ({ id, company: `Co ${id}`, title: 'Engineer', status, applied_on: null, updated_at: '2026-12-01T12:00:00Z', ...extra });
 
@@ -61,4 +61,11 @@ test('next up puts interviews and offers first, then ready packets, matches, qui
 
 test('lists split on lines, commas and semicolons without repeats', () => {
   assert.deepEqual(toList('Austin, TX\nRemote; austin, TX\n\n Dallas'), ['Austin', 'TX', 'Remote', 'austin', 'Dallas']);
+});
+
+test('portal gaps: sent applications at companies with no portal link or login', () => {
+  const apps = [app(1, 'applied', { company: 'Acme Inc.' }), app(2, 'interview', { company: 'Beta' }), app(3, 'rejected', { company: 'Gone' }), app(4, 'preparing', { company: 'Draft' }), app(5, 'received', { company: 'Acme Inc.' })];
+  const vault = [{ company: 'beta', portal_url: null, username: 'u' }];
+  assert.deepEqual(portalGaps(apps, vault), [{ company: 'Acme Inc.', missing: 'login' }, { company: 'Beta', missing: 'link' }]);
+  assert.deepEqual(portalGaps(apps, [{ company: 'acme inc', portal_url: 'https://a.test' }, { company: 'BETA', portal_url: 'https://b.test' }]), []);
 });
