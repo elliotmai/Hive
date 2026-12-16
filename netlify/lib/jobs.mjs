@@ -617,9 +617,27 @@ export async function saveProfile(ctx, p) {
   return { ...row, weights: weightsOf(row.weights), skills: jsonList(row.skills), skill_asks: jsonList(row.skill_asks) };
 }
 
+/**
+ * Hide every open listing that breaks the person's saved rules (work style, avoided companies and words, pay, years of experience).
+ * Needs no Claude, so it runs on every page load and right after a save: the rules never wait on the slower re-score.
+ */
+export async function applyRules(ctx, profile) {
+  if (!profile) return 0;
+  const open = await ctx.as((tx) => tx`select id, title, company, location, salary_text, summary, description, kind from jobs.listings where status = 'new'`);
+  let n = 0;
+  for (const l of open) {
+    const why = dropReason(profile, l);
+    if (!why) continue;
+    await ctx.as((tx) => tx`update jobs.listings set status = 'skipped', reason = ${`Hidden: ${why}`} where id = ${l.id} and status = 'new'`);
+    n += 1;
+  }
+  return n;
+}
+
 /** Everything the page shows, without secrets. */
 export async function overview(ctx) {
   await sweepStale(ctx).catch((e) => console.warn('[jobs] stale sweep failed:', e.message));
+  await applyRules(ctx, await getProfile(ctx)).catch((e) => console.warn('[jobs] rules sweep failed:', e.message));
   return ctx.as(async (tx) => {
     const [rawProfile] = await tx`select * from jobs.profile`;
     const profile = rawProfile && { ...rawProfile, skills: jsonList(rawProfile.skills), skill_asks: jsonList(rawProfile.skill_asks), weights: weightsOf(rawProfile.weights), companies_found: weightsOfList(rawProfile.companies_found) };

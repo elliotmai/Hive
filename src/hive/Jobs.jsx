@@ -402,11 +402,13 @@ function Matches({ listings, profile, hidden, onDecide, onScan, scanning, onTab,
   const [lane, setLane] = useState('job');
   const [q, setQ] = useState('');
   const contractN = listings.filter((l) => l.kind === 'contract' && l.status === 'new').length;
-  const shown = listings.filter((l) => (l.kind === 'contract' ? 'contract' : 'job') === lane).filter((l) => (show === 'all' ? true : l.status === show))
-    .filter((l) => !q.trim() || `${l.title} ${l.company} ${l.location || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
   const bar = profile?.min_score ?? 70;
+  // New shows only roles that score at or above your bar (or aren't scored yet); the rest wait under Everything.
+  const clears = (l) => l.status !== 'new' || l.score == null || l.score >= bar;
+  const shown = listings.filter((l) => (l.kind === 'contract' ? 'contract' : 'job') === lane).filter((l) => (show === 'all' ? true : l.status === show && (show !== 'new' || clears(l))))
+    .filter((l) => !q.trim() || `${l.title} ${l.company} ${l.location || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
   const inLane = listings.filter((l) => (l.kind === 'contract' ? 'contract' : 'job') === lane);
-  const counts = { new: inLane.filter((l) => l.status === 'new').length, interested: inLane.filter((l) => l.status === 'interested').length };
+  const counts = { new: inLane.filter((l) => l.status === 'new' && clears(l)).length, interested: inLane.filter((l) => l.status === 'interested').length };
 
   return (
     <>
