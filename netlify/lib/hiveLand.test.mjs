@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LandError, change, create, fieldsFor, load, remove } from './hiveLand.mjs';
+import { LandError, change, create, fieldsFor, jobPlaces, load, remove } from './hiveLand.mjs';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const ctxFor = (rows = []) => {
   const calls = [];
   const tx = (a, ...v) => {
     if (Array.isArray(a) && a.raw) {
-      const sql = a.join('?').replace(/\s+/g, ' ');
+      const sql = a.join('?').replace(/\s+/g, ' ').trim();
       calls.push({ sql, v });
       return Promise.resolve(sql.startsWith('select') || sql.startsWith('update') ? rows : [{ id: 'new' }]);
     }
@@ -47,7 +47,7 @@ test('anchors: label needed, coordinates bounded', () => {
 
 test('load, create, change and remove go through the person', async () => {
   const ctx = ctxFor([]);
-  assert.deepEqual(await load(ctx), { searches: [], anchors: [], listings: [] });
+  assert.deepEqual(await load(ctx), { searches: [], anchors: [], listings: [], jobs: [] });
   assert.deepEqual(await create(ctxFor(), { what: 'listing', title: 'A' }), { id: 'new' });
   await assert.rejects(change(ctxFor([]), { what: 'listing', id: ID, notes: 'x' }), /gone/);
   await assert.rejects(change(ctxFor([]), { what: 'listing', id: 'nope', notes: 'x' }), /Which one/);
@@ -59,4 +59,11 @@ test('load, create, change and remove go through the person', async () => {
   await remove(ctx3, { what: 'anchor', id: ID });
   assert.equal(ctx3.calls.length, 3);
   await assert.rejects(remove(ctx3, { what: 'x', id: ID }), LandError);
+});
+
+test('job places: roles you want near, remote ones dropped, and no Job Search means none', async () => {
+  const rows = [{ id: 'a', company: 'Acme', title: 'Vet tech', location: 'Stroud, OK', stage: 'interested' }, { id: 'b', company: 'Z', title: 'Dev', location: ' Remote ', stage: 'applied' }];
+  const out = await jobPlaces({ as: async () => rows });
+  assert.deepEqual(out.map((r) => r.id), ['a']);
+  assert.deepEqual(await jobPlaces({ as: async () => { throw new Error('schema "jobs" does not exist'); } }), []);
 });

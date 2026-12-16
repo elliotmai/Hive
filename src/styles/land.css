@@ -95,6 +95,8 @@
 .ld .ld-dl dt { color: var(--muted); font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
 .ld .ld-dl dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ld .ld-notes { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; max-width: 65ch; }
+.ld .ld-jobs { display: grid; gap: var(--s2); }
+.ld .ld-jobs .ld-line { cursor: default; }
 .ld .ld-wish { display: grid; gap: var(--s4); }
 
 .ld .ld-btn { min-height: 44px; padding: 0 var(--s4); border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); font-weight: 600; display: inline-flex; align-items: center; gap: var(--s2); text-decoration: none; color: var(--ink); }
@@ -132,3 +134,5 @@
 .ld .ld-why { margin: 0; color: var(--muted); font-size: var(--t-sm); }
 .ld .ld-sheet footer { display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 .ld .ld-sheet footer .ld-btn:first-child:not(.is-primary) { margin-right: auto; }
+.ld section[aria-label="Places to be near"] { display: grid; gap: var(--s3); }
+.ld section[aria-label="Places to be near"] .ld-h { margin-bottom: 0; }

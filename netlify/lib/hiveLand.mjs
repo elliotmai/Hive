@@ -103,7 +103,27 @@ export async function load(ctx) {
          neighbors, has_water, fenced, hoa, flood, restricted, restrictions, notes, status, source, drive, guessed, enriched_at, created_at
        from land.listings order by created_at desc limit 1000`,
   ]));
-  return { searches, anchors, listings };
+  return { searches, anchors, listings, jobs: await jobPlaces(ctx) };
+}
+
+/**
+ * Roles from Job Search worth living near: ones marked interested, and ones you are
+ * actually going for (not rejected or withdrawn), that name a place. Read as the person.
+ * Job Search owns these rows; Land only reads them and keeps its own anchor copies.
+ * If Job Search isn't set up for this database, there are simply none.
+ */
+export async function jobPlaces(ctx) {
+  try {
+    const rows = await ctx.as((tx) => tx`
+      select distinct on (l.id) l.id, l.company, l.title, l.location, coalesce(a.status, 'interested') as stage
+      from jobs.listings l left join jobs.applications a on a.listing_id = l.id
+      where coalesce(l.location, '') <> ''
+        and (l.status = 'interested' or (a.id is not null and a.status not in ('rejected', 'withdrawn')))
+      order by l.id, a.updated_at desc nulls last limit 60`);
+    return rows.filter((r) => !/^\s*(remote|anywhere|united states|usa?|nationwide)\s*$/i.test(r.location));
+  } catch {
+    return [];
+  }
 }
 
 export async function create(ctx, input) {
