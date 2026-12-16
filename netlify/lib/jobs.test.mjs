@@ -291,7 +291,7 @@ test('company discovery keeps only suggestions with an open board and skips know
   assert.deepEqual(out.map((c) => `${c.name}:${c.status}`), ['Boardco:new', 'Nobox:ask']);
   // answers
   let sql = '';
-  const ctx = { as: async (fn) => fn((strings, ...v) => { sql = strings.join('?'); return [{ companies_want: ['Acme'], companies_found: [{ name: 'Boardco', why: 'x', jobs: 1, status: 'new' }] }]; }) };
+  const ctx = { as: async (fn) => fn(Object.assign((strings, ...v) => { sql = strings.join('?'); return [{ companies_want: ['Acme'], companies_found: [{ name: 'Boardco', why: 'x', jobs: 1, status: 'new' }] }]; }, { json: (v) => v })) };
   assert.deepEqual(await companyAction(ctx, { action: 'prefer', name: 'boardco' }), { prefer: true });
   assert.ok(sql.includes('companies_want'));
   assert.deepEqual(await companyAction(ctx, { action: 'hide', name: 'Boardco' }), { hide: true });
@@ -314,7 +314,7 @@ test('careers links: only public https pages; a pasted board link uses the board
   const out = await discoverCompanies({ titles: ['Engineer'], fields: [], locations: [], remote: 'any', companies_want: [], companies_avoid: [], words_avoid: [], weights: {}, resume_text: '' }, [], { claude: c2, f: async () => ({ ok: false, json: async () => ({}) }) });
   assert.deepEqual(out.map((c) => `${c.name}:${c.status}`), ['Hidden Board Inc:ask']);
   let sql = '';
-  const ctx = { as: async (fn) => fn((strings) => { sql = strings.join('?'); return [{ companies_want: [], companies_found: [{ name: 'Hidden Board Inc', why: 'x', jobs: 0, status: 'ask' }] }]; }) };
+  const ctx = { as: async (fn) => fn(Object.assign((strings) => { sql = strings.join('?'); return [{ companies_want: [], companies_found: [{ name: 'Hidden Board Inc', why: 'x', jobs: 0, status: 'ask' }] }]; }, { json: (v) => v })) };
   assert.deepEqual(await companyAction(ctx, { action: 'link', name: 'Hidden Board Inc', url: 'https://hidden.example/careers' }), { link: true });
   await assert.rejects(companyAction(ctx, { action: 'link', name: 'Hidden Board Inc', url: 'http://10.0.0.1' }), /careers page link/);
 });
@@ -337,13 +337,25 @@ test('matching reads the whole posting: board descriptions are kept, scored on, 
 test('status changes found in email are reported with company and stage for the ping', async () => {
   const { applyUpdates } = await import('./jobs.mjs');
   const apps = [{ id: 'a1', company: 'Acme', title: 'Engineer', status: 'applied', assumed_from: null }];
-  const ctx = { as: async (fn) => fn(Object.assign((strings) => {
+  const ctx = { as: async (fn) => fn((strings) => {
     const q = strings.join('?');
     if (q.includes('select id, company, title, status')) return apps;
     if (q.includes('insert into jobs.events') || q.includes('jobs.events')) return [{ id: 'e1' }];
     return [];
-  }, {})) };
+  }) };
   const changes = [];
   assert.equal(await applyUpdates(ctx, [{ company: 'Acme', title: 'Engineer', status: 'interview', note: 'Invite', ref: 'm1', date: '2026-12-16' }], changes), 1);
   assert.deepEqual(changes[0], { company: 'Acme', title: 'Engineer', from: 'applied', to: 'interview' });
+});
+
+test('weights: a row stored as a JSON string still reads, and writes use real jsonb', async () => {
+  const { weightsOf, levelOf, saveProfile, cleanProfile } = await import('./jobs.mjs');
+  assert.equal(weightsOf('{"work_style":"must"}').work_style, 'must');
+  assert.equal(levelOf({ weights: '{"work_style":"must"}' }, 'work_style'), 'must');
+  assert.equal(levelOf({ weights: 'not json' }, 'work_style'), 'important');
+  let sent;
+  const tx = (strings, ...vals) => { sent = vals; return Promise.resolve([{ weights: vals.find((v) => v && v.__json) ? { work_style: 'must' } : null }]); };
+  tx.json = (v) => ({ __json: true, v });
+  await saveProfile({ as: (fn) => fn(tx) }, cleanProfile({ weights: { work_style: 'must' } }));
+  assert.ok(sent.some((v) => v && v.__json && v.v.work_style === 'must'), 'weights go through tx.json, not JSON.stringify');
 });
