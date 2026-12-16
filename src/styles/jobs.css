@@ -216,3 +216,6 @@
 .job-assumed { margin: .5rem 0 1rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; }
 .job-assumed p { margin: 0 0 .5rem; }
 .job-assumed .job-btn { min-height: 44px; }
+.job .job-pick { position: relative; cursor: pointer; }
+.job .job-pick:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.job .job-pick.is-busy { opacity: .7; cursor: progress; }
