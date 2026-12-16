@@ -25,6 +25,7 @@ const cacheRead = () => { try { return JSON.parse(store.get(CACHE_KEY) || 'null'
 
 const TABS = [['matches', 'Matches'], ['wish', 'Wish list'], ['places', 'Places']];
 const KIND_LABEL = { work: 'Work', job: 'A job', family: 'Family', other: 'Other' };
+const JOB_STAGE = { interested: 'Interested', preparing: 'Preparing', ready: 'Ready', applied: 'Applied', received: 'Received', screening: 'Screening', interview: 'Interview', offer: 'Offer', accepted: 'Accepted' };
 const TRI = [['', 'Not sure'], ['true', 'Yes'], ['false', 'No']];
 const triOf = (v) => (v === true ? 'true' : v === false ? 'false' : '');
 const clean = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === '' ? null : v]));
@@ -62,9 +63,9 @@ export function Land({ onHome, signedIn }) {
     const r = await callApi('/api/land');
     if (!live.current) return;
     if (r.ok) {
-      const { searches, anchors, listings } = r.data;
-      setState({ loading: false, searches, anchors, listings });
-      store.set(CACHE_KEY, JSON.stringify({ searches, anchors, listings }));
+      const { searches, anchors, listings, jobs = [] } = r.data;
+      setState({ loading: false, searches, anchors, listings, jobs });
+      store.set(CACHE_KEY, JSON.stringify({ searches, anchors, listings, jobs }));
     } else setState((s) => ({ ...s, loading: false, error: r.data?.error || 'Land couldn’t load. Try again.' }));
   }, []);
   useEffect(() => { if (signedIn) load(); }, [signedIn, load]);
@@ -108,6 +109,22 @@ export function Land({ onHome, signedIn }) {
     }
     if (live.current) setNote(todo.length ? 'Drive times are up to date.' : 'No saved places to update yet.');
   }, [listings, enrich]);
+
+  /** Roles from Job Search as places to be near: save them, find them on the map, then refresh the drive times. */
+  const addJobs = useCallback(async (list) => {
+    setNote(`Adding ${list.length} ${list.length === 1 ? 'place' : 'places'} from Job Search…`);
+    for (const j of list) {
+      await callApi('/api/land', { method: 'POST', body: { what: 'anchor', label: `${j.company}: ${j.title}`.slice(0, 80), kind: 'job', address: j.location, job_ref: j.id } });
+    }
+    await callApi('/api/land/places', { method: 'POST', body: {} });
+    if (!live.current) return;
+    await load();
+    refreshAll();
+  }, [load, refreshAll]);
+  const jobs = useMemo(() => {
+    const have = new Set(anchors.map((a) => a.job_ref).filter(Boolean));
+    return (state.jobs || []).filter((j) => !have.has(j.id));
+  }, [state.jobs, anchors]);
 
   const ranked = useMemo(() => rank(listings, criteria, { status: filter }), [listings, criteria, filter]);
   const counts = useMemo(() => ({
@@ -197,7 +214,7 @@ export function Land({ onHome, signedIn }) {
                   )}
 
                   {tab === 'wish' && <Wish searches={searches} search={search} anchors={anchors} setSheet={setSheet} setPick={(id) => { setPick(id); store.set(PICK_KEY, id); }} />}
-                  {tab === 'places' && <Places anchors={anchors} setSheet={setSheet} refreshAll={refreshAll} hasListings={listings.length > 0} />}
+                  {tab === 'places' && <Places anchors={anchors} jobs={jobs} addJobs={addJobs} setSheet={setSheet} refreshAll={refreshAll} hasListings={listings.length > 0} />}
                 </>
               )}
             </>
@@ -378,7 +395,7 @@ function Wish({ searches, search, anchors, setSheet, setPick }) {
 
 /* ---------- places ---------- */
 
-function Places({ anchors, setSheet, refreshAll, hasListings }) {
+function Places({ anchors, jobs, addJobs, setSheet, refreshAll, hasListings }) {
   return (
     <section aria-label="Places to be near">
       <p className="ld-quiet">Add where you work, or where a job you want is. Every place you save shows its drive time, and you can make “within 30 minutes of work” a rule.</p>
@@ -386,7 +403,23 @@ function Places({ anchors, setSheet, refreshAll, hasListings }) {
         <button type="button" className="ld-btn is-primary" onClick={() => setSheet({ type: 'anchor' })}><Plus weight="bold" aria-hidden="true" />Add a place</button>
         {anchors.length > 0 && hasListings && <button type="button" className="ld-btn" onClick={refreshAll}><ArrowsClockwise weight="bold" aria-hidden="true" />Update all drive times</button>}
       </div>
-      {!anchors.length && <p className="ld-quiet">None yet.</p>}
+      {!anchors.length && !jobs.length && <p className="ld-quiet">None yet.</p>}
+      {jobs.length > 0 && (
+        <div className="ld-jobs">
+          <h2 className="ld-h">From Job Search</h2>
+          <p className="ld-quiet">Roles you’re interested in or applying for. Add the ones you want to live near and every listing shows its drive time to them.</p>
+          <ul className="ld-plain">
+            {jobs.map((j) => (
+              <li key={j.id} className="ld-line"><MapPin weight="bold" aria-hidden="true" />
+                <span><strong>{j.company}: {j.title}</strong><small>{j.location} · {JOB_STAGE[j.stage] || j.stage}</small></span>
+                <button type="button" className="ld-btn" onClick={() => addJobs([j])} aria-label={`Add ${j.company} as a place`}>Add</button>
+              </li>
+            ))}
+          </ul>
+          {jobs.length > 1 && <button type="button" className="ld-btn is-primary" onClick={() => addJobs(jobs)}><Plus weight="bold" aria-hidden="true" />Add all {jobs.length}</button>}
+        </div>
+      )}
+      {anchors.length > 0 && <h2 className="ld-h">Your places</h2>}
       <ul className="ld-plain">
         {anchors.map((a) => (
           <li key={a.id}>

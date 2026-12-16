@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LandUnavailable, driveBetween, enrich, enrichListing, floodAt, geocode, homesNear, readListing, tidyListing } from './hiveLandAssist.mjs';
+import { LandUnavailable, driveBetween, enrich, enrichListing, floodAt, geocode, geocodeAnchors, homesNear, readListing, tidyListing } from './hiveLandAssist.mjs';
 
 const fakeClaude = (input) => ({ messages: { create: async (a) => { fakeClaude.last = a; return { content: [{ type: 'tool_use', input }] }; } } });
 const reply = (j, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => j });
@@ -101,4 +101,12 @@ test('enrichListing updates the row and says what it learned and what is missing
   assert.equal(r.needsPlaces, true);
   assert.ok(sqls.some((s) => s.startsWith('update land.listings')));
   assert.equal((await enrichListing(ctx, 'bad')).status, 400);
+});
+
+test('geocodeAnchors finds a point for each place that lacks one', async () => {
+  const updates = [];
+  const tx = (a, ...v) => { if (Array.isArray(a) && a.raw) { const sql = a.join('?'); if (/^\s*select/.test(sql)) return Promise.resolve([{ id: 'p1', address: '1 Main' }, { id: 'p2', address: 'nowhere' }]); updates.push(v); } return Promise.resolve([]); };
+  const f = route({ 'geocoding.geo.census.gov': (u) => reply(String(u).includes('nowhere') ? { result: { addressMatches: [] } } : { result: { addressMatches: [{ coordinates: { x: -97, y: 35 } }] } }) });
+  assert.deepEqual(await geocodeAnchors({ as: (fn) => fn(tx) }, { fetchImpl: f }), { found: 1, tried: 2 });
+  assert.deepEqual(updates[0], [35, -97, 'p1']);
 });
