@@ -202,3 +202,14 @@
 .job .job-modes small { font-size: var(--t-sm); }
 .job .job-vault { list-style: none; margin: 0 0 var(--s4); padding: 0; border-top: 1px solid var(--line); }
 .job .job-vault li { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); min-height: 56px; }
+
+/* Resumes and tailoring */
+.job-tailor { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.job-tailor textarea { width: 100%; box-sizing: border-box; max-width: 100%; }
+.job-working { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; }
+.job-chips { display: flex; flex-wrap: wrap; gap: .375rem; margin: .25rem 0 .5rem; }
+.job-chips span { padding: .25rem .625rem; border-radius: 6px; font-size: .8125rem; background: color-mix(in oklch, #8c2f39 12%, var(--surface)); }
+.job-chips.is-gap span { background: transparent; border: 1px dashed var(--line); }
+.job-files { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.job-row-actions { display: flex; gap: .25rem; align-items: center; }
+.job-files .job-btn, .job-tailor .job-btn { min-height: 44px; }
