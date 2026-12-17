@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowSquareOut, ArrowsClockwise, Briefcase, CaretLeft, Check, Copy, DownloadSimple, EnvelopeSimple, FileArrowUp, FileText, LockKey, MagnifyingGlass, Plus, Prohibit, ThumbsUp, Trash, Warning, X,
 } from '@phosphor-icons/react';
@@ -65,7 +65,22 @@ const ago = (iso) => {
 /** What the page knows about the person's skills, so a gap on a tailored resume can be answered where it shows. */
 const SkillsCtx = createContext({ skills: [], save: async () => false, busy: false });
 
-export function Jobs({ onHome, signedIn }) {
+/** Keeps a crash in one screen from blanking Job Search, and logs what it was (the message stays in the console, never sent anywhere). */
+class JobsBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error, info) { console.error('[jobs] screen crashed:', error?.message, info?.componentStack?.split('\n').slice(0, 4).join(' | ')); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <div className="job"><p className="job-err" role="alert">Job Search hit a snag. <button type="button" className="job-link" onClick={() => window.location.reload()}>Reload</button></p></div>;
+  }
+}
+
+export function Jobs(props) {
+  return <JobsBoundary><JobsScreen {...props} /></JobsBoundary>;
+}
+
+function JobsScreen({ onHome, signedIn }) {
   const [tab, setTab] = useState('overview');
   const [state, setState] = useState({ loading: true });
   const [note, setNote] = useState(null);
@@ -453,12 +468,12 @@ function Matches({ listings, profile, hidden, onDecide, onScan, scanning, onTab,
       )}
       <ul className="job-cards">
         {shown.map((l) => (
-          <li key={l.id} className={`job-card${l.status === 'skipped' ? ' is-skipped' : ''}`}>
+          <li key={l.id} className={`job-card${l.status === 'skipped' ? ' is-skipped' : ''}${l.url ? ' has-link' : ''}`}>
             <div className={`job-score${l.score == null ? ' is-none' : l.score >= bar ? ' is-high' : ''}`} aria-label={l.score == null ? 'Not scored' : `${l.score} out of 100, ${fitName(l.score)}`}>
               <b className="job-num">{l.score ?? '–'}</b><small>{l.score == null ? 'unscored' : fitName(l.score)}</small>
             </div>
             <div className="job-card-main">
-              <h3>{l.title}</h3>
+              <h3>{l.url ? <a className="job-card-link" href={l.url} target="_blank" rel="noopener noreferrer">{l.title}<span className="job-sr"> (opens the posting)</span></a> : l.title}</h3>
               <p className="job-card-co">{l.company}{l.location ? ` · ${l.location}` : ''}{l.salary_text ? ` · ${l.salary_text}` : ''}</p>
               {l.reason && <p className="job-reason">{l.reason}</p>}
               <small>Found {when(l.found_at)} via {SOURCE_NAME[l.source] || l.source}</small>
