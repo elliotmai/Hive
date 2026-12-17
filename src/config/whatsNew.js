@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.16',
     date: 'December 2026',
     items: [
+      'Job Search: tailored resumes and applications stay high-level now (role, skills, scope, outcomes) and shorten bullets that went deep into a project’s internals.',
       'Job Search: a tailored resume now leads with its PDF (a button that shows “Making your PDF…” while it compiles). The .tex or .docx moves to a smaller Source button.',
       'Job Search: new "Never mention" list in Profile. Resumes and applications skip those names, and anything marked proprietary or with a contract number.',
       'Job Search: tap anywhere on a match to open its posting. The Interested and Skip buttons still work on their own.',
