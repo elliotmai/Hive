@@ -36,7 +36,7 @@ export function parseLog(md) {
 
 const hashOf = (t) => createHash('sha256').update(t.trim()).digest('hex');
 
-const GENERALIZE = `Rewrite each work-log line as one resume-ready bullet. Remove every project, program, system, product, customer, coworker and repository name, every ticket key, merge request number, commit hash, file path and internal row count. Keep the action, the kind of work, the stack, and a metric only if it is a plain performance ratio or percentage. If a line cannot be made generic without its names, answer SKIP for it. Reply with exactly one output line per input line, in order: the bullet, or SKIP.`;
+const GENERALIZE = `Rewrite each work-log line as one resume-ready bullet. Replace every project, program, system, product, customer, coworker and repository name with a short generic description of what it is ("an enterprise report-archive platform", "a data-lineage tool", "a teammate"). Drop ticket keys, merge request numbers, commit hashes, file paths and internal row counts. Keep the action, the kind of work, the technologies, and a metric only if it is a plain performance ratio or percentage. Do not refuse because a line mentions names: generalize them. Answer SKIP for a line only if it is about something classified, export-controlled or a security incident, or has no accomplishment in it. Reply with exactly one output line per input line, in order: the bullet, or SKIP.`;
 
 /** Store the new lines. `claude` rewrites; anything still sensitive after the rewrite is dropped. Returns counts only. */
 export async function takeHistory(ctx, md, profile, { claude }) {
@@ -58,6 +58,7 @@ export async function takeHistory(ctx, md, profile, { claude }) {
       if (bad) skipped++; else kept++;
     }
   }
+  console.log(`[history] ${kept} kept, ${skipped} skipped of ${fresh.length}`);
   return { seen: items.length, kept, skipped, already: items.length - todo.length, later: todo.length - fresh.length };
 }
 
