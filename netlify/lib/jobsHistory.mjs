@@ -47,13 +47,15 @@ export async function takeHistory(ctx, md, profile, { claude }) {
   let kept = 0, skipped = 0;
   for (let i = 0; i < fresh.length; i += 20) {
     const batch = fresh.slice(i, i + 20);
-    const res = await claude.messages.create({ model: 'claude-haiku-5-5', max_tokens: 2000, system: GENERALIZE, messages: [{ role: 'user', content: batch.map((b) => b.text.replace(/\n/g, ' ')).join('\n') }] });
-    const lines = String(res.content?.[0]?.text || '').split('\n').map((l) => l.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean);
+    const res = await claude.messages.create({ model: 'claude-haiku-5-5', max_tokens: 3000, system: `${GENERALIZE} Each input line starts with its number; start each answer line with the same number and a period.`, messages: [{ role: 'user', content: batch.map((b, n) => `${n + 1}. ${b.text.replace(/\n/g, ' ')}`).join('\n') }] });
+    const got = {};
+    for (const l of String(res.content?.[0]?.text || '').split('\n')) { const m = /^\s*(\d+)[.)]\s*(.*\S)\s*$/.exec(l); if (m) got[Number(m[1])] = m[2].replace(/^[-*]\s*/, ''); }
     for (let j = 0; j < batch.length; j++) {
-      const g = lines.length === batch.length ? lines[j] : 'SKIP';
-      if (!g || /^skip$/i.test(g) || sensitiveHit(g, profile) || sensitiveHit(batch[j].text, { sensitive_terms: [] }) && /itar|cui|classified|proprietary/i.test(batch[j].text)) { skipped++; continue; }
-      await ctx.as((tx) => tx`insert into jobs.work_history (bucket, line, line_hash) values (${batch[j].bucket}, ${g.slice(0, 600)}, ${hashOf(batch[j].text)}) on conflict do nothing`);
-      kept++;
+      const g = got[j + 1];
+      const bad = !g || /^skip\b/i.test(g) || sensitiveHit(g, profile);
+      // A skipped line is remembered by its hash (empty text), so the next run moves on to new lines.
+      await ctx.as((tx) => tx`insert into jobs.work_history (bucket, line, line_hash, skipped) values (${batch[j].bucket}, ${bad ? '' : g.slice(0, 600)}, ${hashOf(batch[j].text)}, ${bad}) on conflict do nothing`);
+      if (bad) skipped++; else kept++;
     }
   }
   return { seen: items.length, kept, skipped, already: items.length - todo.length, later: todo.length - fresh.length };
@@ -61,7 +63,7 @@ export async function takeHistory(ctx, md, profile, { claude }) {
 
 /** Generic lines for the resume pool, newest first, filtered once more against the never-mention list. */
 export async function historyText(ctx, profile) {
-  const rows = await ctx.as((tx) => tx`select bucket, line from jobs.work_history order by created_at desc limit 200`);
+  const rows = await ctx.as((tx) => tx`select bucket, line from jobs.work_history where not skipped order by created_at desc limit 200`);
   const ok = rows.filter((r) => !sensitiveHit(r.line, profile));
   return ok.length ? `--- Work history (verified, generalized) ---\n${ok.map((r) => `- ${r.line}`).join('\n')}` : '';
 }

@@ -82,10 +82,10 @@ test('work history: log bullets are parsed, generalized and stored without origi
   const rows = [];
   const tx = Object.assign(async (s, ...v) => (String(s[0]).includes('select') ? [] : (rows.push(v), [])), {});
   const ctx = { as: (f) => f(tx) };
-  const claude = { messages: { create: async () => ({ content: [{ text: 'Shipped soft delete and a trash page, cutting a list query from 4.4 s to 0.7 s' }] }) } };
+  const claude = { messages: { create: async () => ({ content: [{ text: '1. Shipped soft delete and a trash page, cutting a list query from 4.4 s to 0.7 s' }] }) } };
   const r = await takeHistory(ctx, md, { sensitive_terms: ['Falcon'] }, { claude });
   assert.deepEqual([r.seen, r.kept, r.skipped], [1, 1, 0]);
   assert.ok(!JSON.stringify(rows).includes('abc123'));
-  const bad = { messages: { create: async () => ({ content: [{ text: 'Improved Falcon deletes' }] }) } };
+  const bad = { messages: { create: async () => ({ content: [{ text: '1. Improved Falcon deletes' }] }) } };
   assert.equal((await takeHistory(ctx, md, { sensitive_terms: ['Falcon'] }, { claude: bad })).skipped, 1);
 });
