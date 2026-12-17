@@ -45,6 +45,7 @@ export async function takeHistory(ctx, md, profile, { claude }) {
   const todo = items.filter((i) => !have.has(hashOf(i.text)));
   const fresh = todo.slice(0, PER_RUN); // a request is short: the hourly sync works through the rest
   let kept = 0, skipped = 0;
+  const why = { none: 0, skip: 0, sensitive: 0 };
   for (let i = 0; i < fresh.length; i += 20) {
     const batch = fresh.slice(i, i + 20);
     const res = await claude.messages.create({ model: 'claude-haiku-5-5', max_tokens: 3000, system: `${GENERALIZE} Each input line starts with its number; start each answer line with the same number and a period.`, messages: [{ role: 'user', content: batch.map((b, n) => `${n + 1}. ${b.text.replace(/\n/g, ' ')}`).join('\n') }] });
@@ -52,13 +53,15 @@ export async function takeHistory(ctx, md, profile, { claude }) {
     for (const l of String(res.content?.[0]?.text || '').split('\n')) { const m = /^\s*(\d+)[.)]\s*(.*\S)\s*$/.exec(l); if (m) got[Number(m[1])] = m[2].replace(/^[-*]\s*/, ''); }
     for (let j = 0; j < batch.length; j++) {
       const g = got[j + 1];
-      const bad = !g || /^skip\b/i.test(g) || sensitiveHit(g, profile);
+      const hit = g && !/^skip\b/i.test(g) ? sensitiveHit(g, profile) : null;
+      const bad = !g || /^skip\b/i.test(g) || !!hit;
+      if (!g) why.none += 1; else if (/^skip\b/i.test(g)) why.skip += 1; else if (hit) { why.sensitive += 1; why[`hit:${String(hit).slice(0, 12)}`] = (why[`hit:${String(hit).slice(0, 12)}`] || 0) + 1; }
       // A skipped line is remembered by its hash (empty text), so the next run moves on to new lines.
       await ctx.as((tx) => tx`insert into jobs.work_history (bucket, line, line_hash, skipped) values (${batch[j].bucket}, ${bad ? '' : g.slice(0, 600)}, ${hashOf(batch[j].text)}, ${bad}) on conflict do nothing`);
       if (bad) skipped++; else kept++;
     }
   }
-  console.log(`[history] ${kept} kept, ${skipped} skipped of ${fresh.length}`);
+  console.log(`[history] ${kept} kept, ${skipped} skipped of ${fresh.length}`, JSON.stringify(why));
   return { seen: items.length, kept, skipped, already: items.length - todo.length, later: todo.length - fresh.length };
 }
 
