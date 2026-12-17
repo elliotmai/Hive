@@ -614,7 +614,8 @@ export async function getProfile(ctx, { pool = false } = {}) {
   const row = raw && { ...raw, skills: jsonList(raw.skills), skill_asks: jsonList(raw.skill_asks), weights: weightsOf(raw.weights), companies_found: Array.isArray(raw.companies_found) ? raw.companies_found : weightsOfList(raw.companies_found) };
   if (!row || !pool) return row || null;
   const files = await ctx.as((tx) => tx`select name, text_content from jobs.files where kind = 'resume' and status = 'ready' order by created_at`);
-  const parts = [row.resume_text.trim(), ...files.map((f) => `--- Resume "${f.name}" ---\n${f.text_content.trim()}`)].filter(Boolean);
+  const { historyText } = await import('./jobsHistory.mjs');
+  const parts = [row.resume_text.trim(), ...files.map((f) => `--- Resume "${f.name}" ---\n${f.text_content.trim()}`), await historyText(ctx, row)].filter(Boolean);
   return { ...row, resume_text: parts.join('\n\n').slice(0, 60000), learned: await learnedChoices(ctx) };
 }
 
