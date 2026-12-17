@@ -30,12 +30,17 @@ const hive = async (path, init = {}) => {
 async function make(task, dir) {
   const src = Buffer.from(task.bytes_b64, 'base64');
   if (/tex|latex/i.test(task.mime) || /\.tex$/i.test(task.name)) {
-    await writeFile(join(dir, 'resume.tex'), src);
+    // \text{} is amsmath's: Overleaf shrugs at the error and still makes a PDF, a strict compile doesn't.
+    let tex = src.toString('utf8');
+    if (/\\text\{/.test(tex) && !/amsmath|mathtools/.test(tex)) tex = tex.replace(/(\\documentclass[^\n]*\n)/, '$1\\usepackage{amsmath}\n');
+    await writeFile(join(dir, 'resume.tex'), tex);
     try {
       await run('latexmk', ['-pdf', '-interaction=nonstopmode', '-halt-on-error', '-no-shell-escape', 'resume.tex'], { cwd: dir, timeout: 120000 });
     } catch (e) {
       const log = await readFile(join(dir, 'resume.log'), 'utf8').catch(() => '');
-      const why = (log.split('\n').filter((l) => l.startsWith('!')).slice(0, 2).join(' ') || 'LaTeX could not compile it.').slice(0, 250);
+      const rows = log.split('\n');
+      const at = rows.findIndex((l) => l.startsWith('!'));
+      const why = (at >= 0 ? [rows[at], ...rows.slice(at + 1, at + 4).filter((l) => /^l\.\d+/.test(l))].join(' ') : 'LaTeX could not compile it.').slice(0, 250);
       throw new Error(why);
     }
     return readFile(join(dir, 'resume.pdf'));
