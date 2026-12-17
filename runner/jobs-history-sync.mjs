@@ -13,7 +13,10 @@ const files = process.argv.slice(2);
 if (!KEY || !files.length) { console.error('Set JOBS_SYNC_KEY and pass the log file path.'); process.exit(2); }
 
 const markdown = (await Promise.all(files.map((f) => readFile(f, 'utf8')))).join('\n\n');
-const res = await fetch(`${HIVE}/api/jobs/runner/history`, { method: 'POST', headers: { 'x-runner-key': KEY, 'content-type': 'application/json' }, body: JSON.stringify({ markdown }), signal: AbortSignal.timeout(120000) });
-if (!res.ok) { console.error(`Hive answered ${res.status}`); process.exit(1); }
-const r = await res.json();
-console.log(`[history] ${r.kept} new, ${r.skipped} skipped, ${r.already} already there`);
+for (let round = 0; round < 60; round += 1) {
+  const res = await fetch(`${HIVE}/api/jobs/runner/history`, { method: 'POST', headers: { 'x-runner-key': KEY, 'content-type': 'application/json' }, body: JSON.stringify({ markdown }), signal: AbortSignal.timeout(120000) });
+  if (!res.ok) { console.error(`Hive answered ${res.status}`); process.exit(1); }
+  const r = await res.json();
+  console.log(`[history] ${r.kept} new, ${r.skipped} skipped, ${r.already} already there, ${r.later} to go`);
+  if (!r.later) break; // Hive does 20 lines a call; keep going until it has them all
+}

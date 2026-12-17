@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { sensitiveHit } from './jobs.mjs';
 
 const MAX_LINES = 600;
-const PER_RUN = 60;
+const PER_RUN = 20; // one Claude call and 20 inserts fit well inside a function's 30 seconds
 
 /** Bullet lines of the accomplishments log, with the date heading each sits under. Skips cautions, gaps and attribution sections. */
 export function parseLog(md) {
