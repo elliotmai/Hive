@@ -50,7 +50,7 @@ export async function takeHistory(ctx, md, profile, { claude }) {
     const batch = fresh.slice(i, i + 20);
     const res = await claude.messages.create({ model: 'claude-haiku-5-5', max_tokens: 3000, system: `${GENERALIZE} Each input line starts with its number; start each answer line with the same number and a period.`, messages: [{ role: 'user', content: batch.map((b, n) => `${n + 1}. ${b.text.replace(/\n/g, ' ')}`).join('\n') }] });
     const got = {};
-    for (const l of String(res.content?.[0]?.text || '').split('\n')) { const m = /^\s*(\d+)[.)]\s*(.*\S)\s*$/.exec(l); if (m) got[Number(m[1])] = m[2].replace(/^[-*]\s*/, ''); }
+    for (const l of (res.content || []).filter((c) => c.type === 'text' || (!c.type && c.text)).map((c) => c.text).join('\n').split('\n')) { const m = /^\s*(\d+)[.)]\s*(.*\S)\s*$/.exec(l); if (m) got[Number(m[1])] = m[2].replace(/^[-*]\s*/, ''); }
     for (let j = 0; j < batch.length; j++) {
       const g = got[j + 1];
       const hit = g && !/^skip\b/i.test(g) ? sensitiveHit(g, profile) : null;
