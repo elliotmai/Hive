@@ -257,3 +257,11 @@
 .job .job-gap { min-height: 44px; padding: 0 var(--s4); border-radius: 999px; border: 1px dashed var(--line); background: transparent; font-size: var(--t-sm); font-weight: 600; }
 .job .job-gap.is-know { border-style: solid; border-color: var(--job); }
 .job .job-gap.is-learn { border-style: solid; }
+
+/* The whole card opens the posting: the title link stretches over it, buttons stay above */
+.job .job-card.has-link { position: relative; cursor: pointer; }
+.job .job-card.has-link:hover { background: var(--press); }
+.job .job-card-link { color: inherit; text-decoration: none; }
+.job .job-card-link::after { content: ''; position: absolute; inset: 0; }
+.job .job-card-actions { position: relative; z-index: 1; }
+.job .job-card-link:focus-visible { outline: 2px solid var(--job); outline-offset: 2px; }
