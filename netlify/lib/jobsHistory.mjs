@@ -9,17 +9,27 @@
 import { createHash } from 'node:crypto';
 import { sensitiveHit } from './jobs.mjs';
 
-const MAX_LINES = 300;
+const MAX_LINES = 600;
+const PER_RUN = 60;
 
 /** Bullet lines of the accomplishments log, with the date heading each sits under. Skips cautions, gaps and attribution sections. */
 export function parseLog(md) {
   const out = [];
-  let bucket = '', skip = false;
+  let bucket = '', skipLevel = 0;
   for (const raw of String(md || '').replace(/^---[\s\S]*?\n---\n/, '').split('\n')) {
-    const h = /^#{1,6}\s+(.*)$/.exec(raw);
-    if (h) { bucket = h[1].trim().slice(0, 60); skip = /caution|gap|attribution|unconfirmed only/i.test(bucket); continue; }
+    const h = /^(#{1,6})\s+(.*)$/.exec(raw);
+    if (h) {
+      const level = h[1].length;
+      if (skipLevel && level <= skipLevel) skipLevel = 0;
+      if (!skipLevel && /caution|gap|attribution/i.test(h[2])) skipLevel = level;
+      bucket = h[2].trim().slice(0, 60);
+      continue;
+    }
+    if (skipLevel) continue;
     const b = /^\s*[-*]\s+(.*\S)\s*$/.exec(raw);
-    if (b && !skip && !/\(unconfirmed\)\s*$/i.test(b[1])) out.push({ bucket, text: b[1].slice(0, 1000) });
+    const row = /^\s*\|(.+)\|\s*$/.exec(raw);
+    const text = b ? b[1] : row && !/^[\s|:-]+$/.test(raw) && row[1].split('|').length >= 3 ? row[1].split('|').map((c) => c.trim()).filter(Boolean).join(' - ') : '';
+    if (text && !/\(unconfirmed\)\s*$/i.test(text)) out.push({ bucket, text: text.slice(0, 1000) });
   }
   return out.slice(0, MAX_LINES);
 }
@@ -32,7 +42,8 @@ const GENERALIZE = `Rewrite each work-log line as one resume-ready bullet. Remov
 export async function takeHistory(ctx, md, profile, { claude }) {
   const items = parseLog(md);
   const have = new Set((await ctx.as((tx) => tx`select line_hash from jobs.work_history`)).map((r) => r.line_hash));
-  const fresh = items.filter((i) => !have.has(hashOf(i.text)));
+  const todo = items.filter((i) => !have.has(hashOf(i.text)));
+  const fresh = todo.slice(0, PER_RUN); // a request is short: the hourly sync works through the rest
   let kept = 0, skipped = 0;
   for (let i = 0; i < fresh.length; i += 20) {
     const batch = fresh.slice(i, i + 20);
@@ -45,7 +56,7 @@ export async function takeHistory(ctx, md, profile, { claude }) {
       kept++;
     }
   }
-  return { seen: items.length, kept, skipped, already: items.length - fresh.length };
+  return { seen: items.length, kept, skipped, already: items.length - todo.length, later: todo.length - fresh.length };
 }
 
 /** Generic lines for the resume pool, newest first, filtered once more against the never-mention list. */
