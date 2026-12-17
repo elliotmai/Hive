@@ -756,7 +756,7 @@ const LINES = (list) => (list || []).join('\n');
 function Profile({ profile, resumes, onSkills, skillBusy, busy, onCompany, companyBusy, onSave, onUpload, onDelResume, onDownload }) {
   const [f, setF] = useState(() => ({
     titles: LINES(profile?.titles), fields: LINES(profile?.fields), locations: LINES(profile?.locations), remote: profile?.remote || 'any',
-    companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid), words_avoid: LINES(profile?.words_avoid), weights: { titles: 'important', fields: 'important', locations: 'important', work_style: 'important', salary: 'important', companies: 'important', ...(profile?.weights || {}) },
+    companies_want: LINES(profile?.companies_want), companies_avoid: LINES(profile?.companies_avoid), words_avoid: LINES(profile?.words_avoid), sensitive_terms: LINES(profile?.sensitive_terms), weights: { titles: 'important', fields: 'important', locations: 'important', work_style: 'important', salary: 'important', companies: 'important', ...(profile?.weights || {}) },
     years_experience: profile?.years_auto === false ? (profile?.years_experience ?? '') : '', years_margin: profile?.years_margin ?? 2, skills: profile?.skills || [], newSkill: '',
     salary_min: profile?.salary_min ?? '', about: profile?.about || '', resume_text: profile?.resume_text || '',
   }));
@@ -767,7 +767,7 @@ function Profile({ profile, resumes, onSkills, skillBusy, busy, onCompany, compa
     e.preventDefault();
     setErr(await onSave({
       ...profile, titles: toList(f.titles), fields: toList(f.fields), locations: toList(f.locations), remote: f.remote,
-      companies_want: toList(f.companies_want), companies_avoid: toList(f.companies_avoid), words_avoid: toList(f.words_avoid), weights: f.weights,
+      companies_want: toList(f.companies_want), companies_avoid: toList(f.companies_avoid), words_avoid: toList(f.words_avoid), sensitive_terms: toList(f.sensitive_terms), weights: f.weights,
       years_experience: f.years_experience === '' ? null : Number(f.years_experience), years_margin: Number(f.years_margin), skills: f.skills,
       salary_min: f.salary_min === '' ? null : Number(f.salary_min), about: f.about, resume_text: f.resume_text,
       apply_mode: profile?.apply_mode || 'ask', min_score: profile?.min_score ?? 70, scan_daily: profile?.scan_daily !== false, stale_days: profile?.stale_days ?? 120,
@@ -792,6 +792,7 @@ function Profile({ profile, resumes, onSkills, skillBusy, busy, onCompany, compa
         <Weighted label="Preferred companies" hint="Your first choices, not the only ones. Hive reads their job boards every morning, and gives them a boost; other companies still show up." {...lvl('companies')}><textarea rows={4} value={f.companies_want} onChange={set('companies_want')} /></Weighted>
         <Field label="Companies to skip"><textarea rows={4} value={f.companies_avoid} onChange={set('companies_avoid')} /></Field>
         <Field label="Words to block" hint="Roles with any of these in the title or description are dropped, never scored or pinged"><textarea rows={3} value={f.words_avoid} onChange={set('words_avoid')} placeholder={'avionics'} /></Field>
+        <Field label="Never mention" hint="Project, program or product names and internal terms Hive must never put in a resume or application, one per line"><textarea rows={3} value={f.sensitive_terms} onChange={set('sensitive_terms')} /></Field>
         <Weighted label="Lowest yearly salary" hint="Roles that show less than this score low" {...lvl('salary')}><input type="number" inputMode="numeric" min="0" step="1000" value={f.salary_min} onChange={set('salary_min')} placeholder="85000" /></Weighted>
         <Field label="Anything else" hint="What matters to you in a job"><textarea rows={3} value={f.about} onChange={set('about')} maxLength={2000} /></Field>
       </div>

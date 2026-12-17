@@ -415,3 +415,12 @@ test('rules apply straight away from the saved profile, with no re-score', async
   assert.match(hidden[1][0], /Asks for 10 years; you have 2/);
   assert.equal(await applyRules({ as: (fn) => fn(tx) }, null), 0);
 });
+
+test('sensitiveHit catches markings, contract numbers and the never-mention list', async () => {
+  const { sensitiveHit } = await import('./jobs.mjs');
+  const p = { sensitive_terms: ['Project Falcon'] };
+  assert.equal(sensitiveHit('Built tooling for Project Falcon telemetry', p), 'project falcon');
+  assert.ok(sensitiveHit('Work was ITAR controlled', p));
+  assert.ok(sensitiveHit('Under contract FA8650-21-C-1234', p));
+  assert.equal(sensitiveHit('Built flight software tooling in Python', p), null);
+});
