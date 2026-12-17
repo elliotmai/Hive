@@ -687,12 +687,13 @@ function TailorBox({ app, pdf, resumes, desc, setDesc, onPatch, onTailor, onDown
       {t?.status === 'done' && (
         <div className="job-tailored">
           <div className="job-detail-row">
-            {t.file && <button type="button" className="job-btn is-primary" onClick={() => onDownload(t.file, t.name)}><DownloadSimple weight="bold" aria-hidden="true" />Download {t.name || 'resume'}</button>}
             {pdf?.status === 'ready' && <button type="button" className="job-btn is-primary" onClick={() => onDownload(pdf.id, pdf.name)}><DownloadSimple weight="bold" aria-hidden="true" />Download PDF</button>}
+            {pdf?.status === 'reading' && <button type="button" className="job-btn is-primary" disabled aria-describedby={`pdf-${app.id}`}><ArrowsClockwise weight="bold" className="job-spin" aria-hidden="true" />Making your PDF…</button>}
+            {t.file && <button type="button" className={`job-btn${pdf ? '' : ' is-primary'}`} onClick={() => onDownload(t.file, t.name)}><DownloadSimple weight="bold" aria-hidden="true" />{pdf ? `Source (${t.how === 'tex' ? '.tex' : '.docx'})` : `Download ${t.name || 'resume'}`}</button>}
             {t.base && <small>Built from {t.base}</small>}
           </div>
-          {pdf?.status === 'reading' && <p className="job-hint" role="status">Making the PDF on your own computer. It shows up here in a minute or two. If it doesn’t, that computer is off; the {t.how === 'tex' ? '.tex' : '.docx'} above is ready now.</p>}
-          {pdf?.status === 'failed' && <p className="job-hint">The PDF didn’t compile{pdf.error ? `: ${pdf.error}` : ''}. The {t.how === 'tex' ? '.tex' : '.docx'} above is fine to use.</p>}
+          {pdf?.status === 'reading' && <p className="job-hint" id={`pdf-${app.id}`} role="status">Compiling the PDF on your own computer. It shows up here in a minute or two. If it doesn’t, that computer is off, and the source file is ready now.</p>}
+          {pdf?.status === 'failed' && <p className="job-hint">The PDF didn’t compile{pdf.error ? `: ${pdf.error}` : ''}. Hive is told, and the source file is fine to use meanwhile.</p>}
           {t.thin && <p className="job-hint">The posting text was short, so the match is looser. Paste the full description and build again for a sharper fit.</p>}
           {t.changes?.length > 0 && (<><h4>What changed</h4><ul className="job-points">{t.changes.map((c, i) => <li key={i}>{c}</li>)}</ul></>)}
           {t.matched?.length > 0 && (<><h4>Keywords you match</h4><p className="job-chips">{t.matched.map((k) => <span key={k}>{k}</span>)}</p></>)}
