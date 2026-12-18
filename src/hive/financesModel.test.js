@@ -60,3 +60,25 @@ test('runway works charges forward from the last one', () => {
   assert.equal(Math.round(r.total * 100), 3499);
   assert.equal(r.weeks[0].label, 'Today');
 });
+
+test('bubbles never overlap, and the biggest sits in the middle', async () => {
+  const { packBubbles, bubbleItems } = await import('./financesModel.js');
+  const active = [92, 48, 39, 34, 25, 18, 3, null, 12, 7, 60, 15].map((amount, i) => sub({ merchant: `M${i}`, amount }));
+  const items = bubbleItems(active);
+  assert.equal(items.length, active.length);
+  assert.ok(items.every((b) => b.r >= 0.34 && b.r <= 1));
+  for (const aspect of [0.8, 1, 2.2]) {
+    const { circles, width, height } = packBubbles(items, aspect);
+    assert.equal(circles.length, items.length);
+    for (let i = 0; i < circles.length; i++) for (let j = i + 1; j < circles.length; j++) {
+      const a = circles[i], b = circles[j];
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r - 1e-6, `${a.key} and ${b.key} overlap`);
+    }
+    assert.equal(circles[0].x, 0);
+    assert.ok(width > 0 && height > 0);
+  }
+  const many = Array.from({ length: 30 }, (_, i) => sub({ merchant: `N${i}`, amount: 30 - i }));
+  const folded = bubbleItems(many);
+  assert.equal(folded.length, 16);
+  assert.equal(folded.at(-1).more, 15);
+});

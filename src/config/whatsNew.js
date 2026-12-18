@@ -9,9 +9,12 @@ export const WHATS_NEW = [
     version: '2026.12.18',
     date: 'December 2026',
     items: [
+      'Settings reads like sentences now: “Open Hive to the home screen.” Tap the underlined words to change them. Light mode can go dark at night on its own (from 10 pm to 6 am, or the hour you pick). Search settings at the bottom; Account, Household, Connected and This device are one tap below.',
       'A new home: your apps are islands on a map, in Household, Personal, Claude and Apps. Tap an island (or pinch into it) and it opens; the Ask bar at the bottom searches Hive. Tap List for plain rows. Prefer the old icon pages? Wallpaper & home screen, Home: Icons.',
+      'Finances: your recurring charges are now bubbles, each as big as what it costs a month, with the month total on top. Tap a bubble for its details and to mark it canceled; a red ring means the price went up or it charged after you canceled, a dashed one is a trial. Tap List for the plain list, and tap a day in the next 30 days to open that charge.',
       'Flight Watch: a new app that watches flights on the airlines you pick, between airports you pick, and looks for things worth flying to, like an airshow this weekend. It checks your calendar and the calendar of anyone you name (if they share it with the household), pings your phone, and says things like “Nate could fly Fri 7:00 PM and be back Mon 8:00 AM.” Tap Make a Wander trip to approve one. It never books or buys anything.',
       'Brain: your projects now orbit the brain. Whatever needs you glows, with a badge. Tap a project to fly in, tap a session to watch its steps live, and drag the timeline to replay the last day. Needs you, Usage and Knows are still there, and List shows it all as plain rows.',
+      'Job Search, redesigned: Applications are now lanes (Interested, Applied, Interview, Offer). Drag a card to the next lane (on a phone, press and hold first), or tap its arrow, and Undo puts it back. Tap a card for its dossier: where it stands and anything Hive needs from you on top, then Fit, Resume, Packet and History. List shows the same applications as plain rows.',
     ],
   },
   {
