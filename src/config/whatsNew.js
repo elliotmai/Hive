@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.18',
     date: 'December 2026',
     items: [
+      'Calendar: your day is now a 24-hour dial. Each event is an arc in its calendar’s color, the sky-blue band shows daylight, and the middle says what’s on now or next. Tap an arc or the middle to open it, tap the ring to add something at that hour, and swipe sideways or tap the week strip to change days. The day’s list sits right under the dial, List shows the plain agenda, and Hours brings back the timeline for dragging. Type in the Ask bar (“lunch Fri 12 with Mom”) to see a draft, then Add.',
       'A new home: your apps are islands on a map, in Household, Personal, Claude and Apps. Tap an island (or pinch into it) and it opens; the Ask bar at the bottom searches Hive. Tap List for plain rows. Prefer the old icon pages? Wallpaper & home screen, Home: Icons.',
       'Flight Watch: a new app that watches flights on the airlines you pick, between airports you pick, and looks for things worth flying to, like an airshow this weekend. It checks your calendar and the calendar of anyone you name (if they share it with the household), pings your phone, and says things like “Nate could fly Fri 7:00 PM and be back Mon 8:00 AM.” Tap Make a Wander trip to approve one. It never books or buys anything.',
     ],
