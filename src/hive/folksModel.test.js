@@ -90,3 +90,37 @@ test('calendar events: all-day, read-only, in range, skipping archived people', 
   assert.deepEqual(wide.map((e) => e.start), ['2026-12-07', '2026-12-13', '2027-02-28']);
   assert.equal(wide[1].title, "Mark Waller's birthday (turning 40)");
 });
+
+test('sky layout: closer is more recent, rings, soon, and a cap', async () => {
+  const { skyLayout, skyFocus, nextLine } = await import('./folksModel.js');
+  const ps = [
+    { id: 'a', name: 'Ann', last_talked: '2026-12-05', archived: false },
+    { id: 'b', name: 'Bo', last_talked: '2026-11-20', archived: false },
+    { id: 'c', name: 'Cy', last_talked: null, archived: false },
+    { id: 'z', name: 'Zed', last_talked: '2026-12-06', archived: true },
+  ];
+  const ds = [{ id: 'd', person_id: 'c', kind: 'birthday', label: '', month: 12, day: 7, year: 1948 }];
+  const { stars, hidden } = skyLayout(ps, ds, '2026-12-06');
+  assert.equal(hidden, 0);
+  assert.equal(stars.length, 3);
+  const by = Object.fromEntries(stars.map((s) => [s.person.id, s]));
+  assert.equal(by.a.ring, 0);
+  assert.equal(by.b.ring, 1);
+  assert.equal(by.c.ring, 3);
+  assert.ok(by.a.radius < by.b.radius && by.b.radius < by.c.radius);
+  assert.equal(by.c.soon, true);
+  assert.equal(by.a.soon, false);
+  for (const s of stars) assert.ok(Math.hypot(s.x, s.y) <= 0.93);
+  assert.equal(skyFocus(stars), 'c');
+  assert.equal(nextLine(by.c.next), 'Birthday tomorrow, turning 78');
+  const many = Array.from({ length: 50 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, last_talked: '2026-12-01', archived: false }));
+  const capped = skyLayout(many, [], '2026-12-06', { max: 36 });
+  assert.ok(capped.stars.length >= 5 && capped.stars.length < 12, 'the inner ring holds only a few');
+  assert.equal(capped.stars.length + capped.hidden, 50);
+  const spread = Array.from({ length: 60 }, (_, i) => ({ id: `q${i}`, name: `Q${i}`, last_talked: i % 4 === 3 ? null : `2026-${String(12 - (i % 4) * 2).padStart(2, '0')}-01`, archived: false }));
+  const big = skyLayout(spread, [], '2026-12-06', { max: 36 });
+  assert.ok(big.stars.length <= 36);
+  assert.equal(big.stars.length + big.hidden, 60);
+  for (const a of big.stars) for (const b of big.stars) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) * 165 >= 45.9, 'stars never overlap');
+  assert.equal(skyFocus([]), null);
+});

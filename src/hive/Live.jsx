@@ -75,7 +75,7 @@ export function Live({ data, me, now, useSteps = useStream }) {
   );
 }
 
-function Log({ session, rows, stream, now, pane, onBack }) {
+export function Log({ session, rows, stream, now, pane, onBack }) {
   const [filter, setFilter] = useState('all');
   const mine = useMemo(() => streamOf(rows, session.ids), [rows, session.ids]);
   const shown = useMemo(() => withGaps(mine.filter(keep[filter])), [mine, filter]);
