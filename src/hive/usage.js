@@ -48,3 +48,38 @@ export const loadInsights = ({ app, days, person } = {}) => {
   if (person) q.set('person', person);
   return callApi(`/api/usage/insights?${q}`);
 };
+export const loadClickmap = ({ app, days, person, device, screen } = {}) => {
+  const q = new URLSearchParams({ app });
+  if (days) q.set('days', String(days));
+  if (person) q.set('person', person);
+  if (device) q.set('device', device);
+  if (screen) q.set('screen', screen);
+  return callApi(`/api/usage/clickmap?${q}`);
+};
+export const loadRead = ({ app, days, person, question } = {}) =>
+  callApi('/api/usage/read', { method: 'POST', body: { app: app || null, days, person: person || null, question: question || '' } });
+
+/**
+ * Make one of Claude's reads a Ticket Booth ticket, as the person signed in.
+ * It files like any ticket: a LearnLeaf task, a GitHub issue, and a session in Brain.
+ * Returns { ok } or { error }.
+ */
+export async function fileTicket(read, { days, email, name }) {
+  const { ticketApp, ticketFor } = await import('./insightsModel');
+  const post = async (body) => {
+    const res = await fetch('/api/tickets', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) throw new Error(data?.error || 'Ticket Booth didn’t answer');
+    return data;
+  };
+  try {
+    const { apps } = await post({ action: 'apps' });
+    const picked = ticketApp(read.app, apps);
+    if (!picked) return { error: 'Ticket Booth has no app list right now. Try again later.' };
+    const t = ticketFor(read, { days });
+    const out = await post({ action: 'submit', subjectId: picked.id, ticket: { ...t, app: picked.name, email, name: name || '' }, files: [] });
+    return { ok: true, id: out.ticketId };
+  } catch (e) {
+    return { error: `The ticket wasn’t made: ${e.message}.` };
+  }
+}
