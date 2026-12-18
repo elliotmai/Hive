@@ -143,3 +143,49 @@ export const salary = (n) => (n ? `$${Number(n).toLocaleString('en-US')}` : '');
 
 /** Lines (one per line or comma separated) to a clean list. */
 export const toList = (text) => [...new Set(String(text || '').split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean))];
+
+/**
+ * The redesign's pipeline lanes (Jobs.jsx Lanes). Every stage lives in exactly
+ * one lane; `drop` is the stage a card gets when it's dragged (or moved) into
+ * a lane it isn't in yet.
+ */
+export const LANES = [
+  { id: 'interested', name: 'Interested', stages: ['preparing', 'ready'], drop: 'preparing' },
+  { id: 'applied', name: 'Applied', stages: ['applied', 'received'], drop: 'applied' },
+  { id: 'interview', name: 'Interview', stages: ['screening', 'interview'], drop: 'interview' },
+  { id: 'offer', name: 'Offer', stages: ['offer', 'accepted'], drop: 'offer' },
+  { id: 'finished', name: 'Finished', stages: ['rejected', 'withdrawn'], drop: 'rejected' },
+];
+
+/** The lane an application's stage sits in. */
+export const laneOf = (status) => (LANES.find((l) => l.stages.includes(status)) || LANES[0]).id;
+
+/**
+ * The stage an application gets when it lands in `laneId`, or null when it's
+ * already there. Back into Interested, one with a packet is Ready to send.
+ */
+export function dropStatus(app, laneId) {
+  const lane = LANES.find((l) => l.id === laneId);
+  if (!lane || lane.stages.includes(app.status)) return null;
+  if (lane.id === 'interested') return app.packet ? 'ready' : 'preparing';
+  return lane.drop;
+}
+
+/** The next lane forward for the card's Move button (Interested → Applied → Interview → Offer), or null. */
+export function nextLane(status) {
+  const order = ['interested', 'applied', 'interview', 'offer'];
+  const i = order.indexOf(laneOf(status));
+  return i >= 0 && i < order.length - 1 ? LANES.find((l) => l.id === order[i + 1]) : null;
+}
+
+/** The dossier's stepper: five steps, each a stage it moves the application to. */
+export const STEPS = [
+  { id: 'found', name: 'Found', status: 'preparing' },
+  { id: 'packet', name: 'Packet ready', status: 'ready' },
+  { id: 'applied', name: 'Applied', status: 'applied' },
+  { id: 'interview', name: 'Interview', status: 'interview' },
+  { id: 'offer', name: 'Offer', status: 'offer' },
+];
+const STEP_AT = { preparing: 0, ready: 1, applied: 2, received: 2, screening: 3, interview: 3, offer: 4, accepted: 4 };
+/** Which step an application is on (0-4), or -1 when it ended (not moving forward, withdrawn). */
+export const stepOf = (status) => STEP_AT[status] ?? -1;
