@@ -323,3 +323,49 @@ export function missNote(evaluation) {
   const list = evaluation.mustMiss.map(say);
   return list.length ? `it misses ${list.join('; ')}` : 'it misses a must';
 }
+
+/* ---------- the map ---------- */
+
+const hasSpot = (p) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) && p.lat !== null && p.lng !== null;
+export { hasSpot };
+
+/**
+ * Straight-line miles per minute of driving, learned from the road times Land
+ * already has (listing → place pairs the road service answered). With fewer
+ * than two, it falls back to estimateDrive's rule (x1.3 winding, 45 mph).
+ */
+export function milesPerMinute(listings = [], anchors = []) {
+  const byId = new Map(anchors.filter(hasSpot).map((a) => [a.id, a]));
+  const ratios = [];
+  for (const l of listings) {
+    if (!hasSpot(l)) continue;
+    for (const [id, d] of Object.entries(l.drive || {})) {
+      const a = byId.get(id);
+      const m = Number(d?.minutes);
+      if (!a || d?.how === 'estimate' || !(m > 2)) continue;
+      ratios.push(miles(a, l) / m);
+    }
+  }
+  if (ratios.length < 2) return 45 / 60 / 1.3;
+  ratios.sort((x, y) => x - y);
+  const mid = Math.floor(ratios.length / 2);
+  const med = ratios.length % 2 ? ratios[mid] : (ratios[mid - 1] + ratios[mid]) / 2;
+  return Math.min(1.2, Math.max(0.2, med));
+}
+
+/**
+ * The drive-time rings drawn around a place you want to be near: the limit
+ * from your wish list (its drive rule for that place) and half of it, or
+ * 15/30/60 minutes when the wish list says nothing about that place.
+ * Rings are straight-line guesses, so the map labels them "about".
+ */
+export function driveRings(anchor, criteria = [], mpm = 45 / 60 / 1.3) {
+  const rule = (criteria || []).find((c) => c.field === driveField(anchor.id) && c.op === 'max' && Number(c.value) > 0);
+  const mins = rule ? [Math.round(Number(rule.value) / 2), Number(rule.value)] : [15, 30, 60];
+  return mins.filter((m) => m > 0).map((m) => ({ minutes: m, miles: m * mpm, limit: !!rule && m === Number(rule.value), weight: rule?.weight || null }));
+}
+
+/** Short words for the chips over the map: the musts of a wish list ("Under 45 min to Work", "At least 10 acres"). */
+export function mustChips(criteria = [], anchors = []) {
+  return (criteria || []).filter((c) => c.weight === 'must').map((c) => sayCriterion(c, anchors));
+}
