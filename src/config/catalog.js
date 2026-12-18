@@ -85,7 +85,7 @@ export const CATALOG = {
   flights: { name: 'Flight Watch', color: '#2a5890', glyph: 'plane', audience: 'anyone', personal: true, native: true, blurb: 'Watches flights on the airlines you pick, finds events worth a trip, checks calendars, and builds a Wander trip when you approve.' },
   // Workshop: Claude's side projects and ideas (brain.workshop), logged by Claude sessions through the Hive Brain connector.
   // You answer with taps. Also shown on the Hive TV.
-  workshop: { name: 'Workshop', color: '#4b43b8', glyph: 'flask', audience: 'household', native: true, blurb: 'Side projects and ideas Claude is working on, with a tap to like one, pass, or move it up my list.' },
+  workshop: { name: 'Workshop', color: '#4b43b8', glyph: 'flask', audience: 'household', native: true, blurb: 'Wren’s house: a room for its interests, journal, mood, projects, mind map and asks, with its pictures on the wall and a chat in the living room.' },
   muster: { name: 'Muster', noTrack: 'its own test forbids outside scripts', url: 'https://muster.flyingdoublemranch.com', color: '#24292f', glyph: 'pulse', audience: 'owner', blurb: 'Every project you have going, and what Claude is waiting on.' },
   // Ticket Booth's form: report a bug or ask for a feature in any app. Each
   // ticket then shows in Hive Brain as a session (there is no admin page).
