@@ -27,7 +27,9 @@ import { ClockScreen } from './ClockScreen';
 import { Home } from './Home';
 import { AppFades } from './Launch';
 import { addApp, addStack, addToFolder, addWidget, createFolder, defaultLayout, deleteFolder, locate, normalize, rename, stackWith, takeOut } from './layout';
-import { DEFAULT_LOOK, WALLPAPERS, accentFor, fromSaved } from './look';
+import { DEFAULT_LOOK, WALLPAPERS, accentFor, fromSaved, homeStyle } from './look';
+import { HiveMap } from './HiveMap';
+import { ASK_EVENT } from './shell';
 import { AddSheet, AppFrame, FolderView, NewFolderSheet, StackSheet, StackWithSheet } from './Sheets';
 import { Spotlight } from './Spotlight';
 import { DevBadge } from './DevBadge';
@@ -138,6 +140,8 @@ export function Hive() {
   const accent = accentFor(look, photo);
   const inTab = useCallback((id) => opensInTab(id, look), [look.inside, look.external]); // eslint-disable-line react-hooks/exhaustive-deps
   const wallDark = look.dim || (['honey', 'plain'].includes(look.wallpaper) || !WALLPAPERS[look.wallpaper] && look.wallpaper !== 'photo' ? theme === 'dark' : !!wall.dark);
+  // The fridge tablet (opens to the board, or drifts back to it) keeps the icon home unless someone picks the map.
+  const mapHome = homeStyle(look, s.start === 'board' || idle === 'board') === 'map';
 
   // One Hive sign-in, handed to apps in frames as short passes (bridge.js).
   const { user, ready, recovering } = useHiveUser();
@@ -308,6 +312,15 @@ export function Hive() {
     if (id && fades.current && !fades.current.busy()) fades.current.close(id);
     else leaveApp();
   }, [leaveApp]);
+
+  // The Ask bar in the map and in redesigned apps (shell/AppShell.jsx), when the app doesn't answer it itself:
+  // for now Hive searches for it (Ask Hive comes in a later step of the redesign).
+  const [askText, setAskText] = useState('');
+  useEffect(() => {
+    const on = (e) => { setAskText(String(e.detail?.text || '')); if (viewRef.current && !desk) leaveApp(); setFolder(null); setSheet('search'); };
+    window.addEventListener(ASK_EVENT, on);
+    return () => window.removeEventListener(ASK_EVENT, on);
+  }, [leaveApp, desk]);
 
   // "Connect Google" and the like, from a widget or the board: Hive → Account.
   useEffect(() => {
@@ -565,6 +578,10 @@ export function Hive() {
 
       {/* Kept laid out behind an open app (hidden, not removed), so it's ready the moment the app fades out. */}
       <div className={`hive-view home-view ${view ? 'behind' : ''}`} aria-hidden={view ? 'true' : undefined} inert={view ? '' : undefined} style={{ '--wall': wall.css }}>
+        {mapHome ? (
+          <HiveMap layout={layout} sig={sig} badges={look.badges ? badges : {}} now={now} greet={faces.person} active={!view}
+            onOpen={open} onSearch={() => { setFolder(null); setSheet('search'); }} />
+        ) : <>
         <div className={`wallpaper ${look.dim ? 'dim' : ''}`} aria-hidden="true" />
         <WidgetActions.Provider value={act}>
         <Home layout={layout} setLayout={setLayout} data={data} now={now} greet={faces.person} sig={sig} look={desk ? { ...look, dock: false } : look} badges={badges} dark={wallDark}
@@ -575,6 +592,7 @@ export function Hive() {
           onEditIcon={setIconEdit} onAddToHome={(id) => setLayout(addApp(layout, id))}
           onSetExternal={(id, on) => setLook((l) => ({ ...l, external: { ...(l.external || {}), [id]: !!on } }))} account={account} />
         </WidgetActions.Provider>
+        </>}
       </div>
 
       {!view && folderItem?.k === 'folder' && (
@@ -591,11 +609,11 @@ export function Hive() {
           onCreate={(apps, name) => { setLayout(createFolder(layout, apps, name)); setSheet(null); }} />
       )}
       {(!view || desk) && sheet === 'search' && (
-        <Spotlight data={data} now={now} custom={layout.custom} recent={recentApps.filter((id) => CATALOG[id])}
-          onOpen={open} onAction={spotAction} onClose={() => setSheet(null)} />
+        <Spotlight key={askText} initial={askText} data={data} now={now} custom={layout.custom} recent={recentApps.filter((id) => CATALOG[id])}
+          onOpen={open} onAction={spotAction} onClose={() => { setSheet(null); setAskText(''); }} />
       )}
       {!view && sheet === 'look' && (
-        <AppearanceSheet look={look} setLook={setLook} photo={photo} setPhoto={setPhoto} onClose={() => setSheet(null)}
+        <AppearanceSheet fridge={s.start === 'board' || idle === 'board'} look={look} setLook={setLook} photo={photo} setPhoto={setPhoto} onClose={() => setSheet(null)}
           onShowClock={() => { setSheet(null); setResting(true); }} />
       )}
       {!view && iconEdit && <IconEditor id={iconEdit} layout={layout} setLayout={setLayout} onClose={() => setIconEdit(null)} />}
