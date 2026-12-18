@@ -4,7 +4,6 @@
    The object is the pipeline: lanes of application cards you drag (or Move)
    from Interested to Offer. Every card opens the dossier in the rising sheet. */
 .jobs-view { position: fixed; inset: 0; z-index: 30; background: var(--bg); color: var(--ink); overflow: hidden; }
-.jobs-shell .hs-body { overflow-y: auto; overscroll-behavior: contain; }
 .job {
   --job: var(--app, #8c2f39); --job-zone: var(--app-tint, #f4e3e5); --job-ink: #ffffff;
   font-family: var(--font);
@@ -384,7 +383,5 @@
 .job-dossier-actions .hs-btn:first-child { flex: 1; justify-content: center; }
 .job ol.job-points.job-mp, .job ul.job-points.job-mp { padding-left: calc(var(--s4) + 1.25em); }
 .job ol.job-points li + li, .job ul.job-points li + li { margin-top: 4px; }
-/* The shell's sheet tabs are a flex child of the sheet: without this they shrink and clip when the body is long. (Reported to the shell thread.) */
-.hs-sheet .hs-tabs { flex: none; }
 .job .hs-row-lead { color: var(--job); background: var(--job-zone); }
 .job .hs-row-lead b { font-family: var(--font-display); font-weight: 800; }
