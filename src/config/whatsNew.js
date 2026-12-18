@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.18',
     date: 'December 2026',
     items: [
+      'Insights: a click map draws where people tap right on the real screen, by phone, tablet or laptop, with black dots where they tapped and nothing happened (tap a dot for who and when). Screens, Paths and Friction keep everything it showed before, and Claude gives a plain read of what gets in the way, with a button to make it a ticket. Personal apps stay blurred, and nothing anyone typed is ever shown.',
       'A new home: your apps are islands on a map, in Household, Personal, Claude and Apps. Tap an island (or pinch into it) and it opens; the Ask bar at the bottom searches Hive. Tap List for plain rows. Prefer the old icon pages? Wallpaper & home screen, Home: Icons.',
       'Flight Watch: a new app that watches flights on the airlines you pick, between airports you pick, and looks for things worth flying to, like an airshow this weekend. It checks your calendar and the calendar of anyone you name (if they share it with the household), pings your phone, and says things like “Nate could fly Fri 7:00 PM and be back Mon 8:00 AM.” Tap Make a Wander trip to approve one. It never books or buys anything.',
     ],
