@@ -127,3 +127,11 @@ export const setOn = (uid, on, a) => rpc('usage_set_on', { uid, on_: !!on }, a);
 export const forget = (uid, a) => rpc('usage_forget', { uid }, a);
 export const insights = ({ hid, uid = null, app = null, days = 30 }, a) =>
   rpc('usage_insights', { hid, uid, app_: app, days: Math.min(90, Math.max(1, Math.round(Number(days) || 30))) }, a);
+const DEVICE = /^(phone|tablet|desktop|screen)$/;
+/** Where on one app's screens people tap (core.usage_clickmap). `screen` and `device` narrow it. */
+export const clickmap = ({ hid, uid = null, app, screen = null, device = null, days = 30 }, a) =>
+  rpc('usage_clickmap', {
+    hid, uid, app_: app, screen_: typeof screen === 'string' && screen ? screen.slice(0, 80) : null,
+    device_: DEVICE.test(device || '') ? device : null,
+    days: Math.min(90, Math.max(1, Math.round(Number(days) || 30))),
+  }, a);

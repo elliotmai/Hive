@@ -152,3 +152,26 @@ test('Hive’s own batch files a built-in app’s events under that app, and cle
   assert.equal(rows[1].target, null);
   assert.equal(rows[2].target, 'Open');
 });
+
+test('click map: needs an app, keeps the viewer rules, passes screen and device on', async () => {
+  let asked;
+  const base = { session: signedIn(), home: async () => 'h1', members: async () => [{ id: me.uid, name: 'Eli' }, { id: 'p2', name: 'Sam' }],
+    taps: async (q) => { asked = q; return { taps: 3 }; } };
+  assert.equal((await handle(req('/api/usage/clickmap'), { ...base, role: async () => 'owner' })).status, 400);
+  let r = await handle(req('/api/usage/clickmap?app=calendar&screen=app%2Fcalendar&device=phone&days=7&person=p2'), { ...base, role: async () => 'owner' });
+  assert.deepEqual(await r.json(), { data: { taps: 3 } });
+  assert.deepEqual(asked, { hid: 'h1', uid: 'p2', app: 'calendar', screen: 'app/calendar', device: 'phone', days: '7' });
+  await handle(req('/api/usage/clickmap?app=calendar&person=p2'), { ...base, role: async () => 'member' });
+  assert.equal(asked.uid, me.uid);
+});
+
+test('Claude’s read: gets the same counts Insights shows, for the viewer only', async () => {
+  let asked, got;
+  const deps = { session: signedIn(), home: async () => 'h1', role: async () => 'member', members: async () => [],
+    report: async (q) => { asked = q; return { friction: [] }; },
+    read: async (d, o) => { got = { d, o }; return { reads: [{ title: 'x' }] }; } };
+  const r = await handle(req('/api/usage/read', { method: 'POST', body: JSON.stringify({ app: 'land', days: 400, person: 'p2', question: 'Why?' }) }), deps);
+  assert.deepEqual(await r.json(), { reads: [{ title: 'x' }] });
+  assert.deepEqual(asked, { hid: 'h1', uid: me.uid, app: 'land', days: 90 });
+  assert.equal(got.o.question, 'Why?');
+});
