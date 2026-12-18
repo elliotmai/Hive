@@ -43,6 +43,7 @@ export function islandLine(id, sig = {}, badges = {}) {
     case 'calendar': return sig.nextEvent ? (sig.nextEvent.mins <= 0 ? 'Now' : sig.nextEvent.at) : null;
     case 'hivetasks': return sig.overdue ? `${sig.overdue} overdue` : sig.due ? `${sig.due} due` : null;
     case 'brain': return b ? `${b} need you` : null;
+    case 'folks': return sig.folksSoon || null;
     case 'kitchenhub': return b ? `${b} to buy` : null;
     case 'galaxyfarm': return b ? `${plural(b, 'chore')}` : null;
     case 'learnleaf': return b ? `${b} due` : null;
