@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, STAGES, funnel, nextUp, perWeek, portalGaps, quiet, stats, toList } from './jobsModel.js';
+import { COLUMNS, LANES, STAGES, STEPS, dropStatus, laneOf, nextLane, stepOf, funnel, nextUp, perWeek, portalGaps, quiet, stats, toList } from './jobsModel.js';
 
 const app = (id, status, extra = {}) => ({ id, company: `Co ${id}`, title: 'Engineer', status, applied_on: null, updated_at: '2026-12-01T12:00:00Z', ...extra });
 
@@ -68,4 +68,32 @@ test('portal gaps: sent applications at companies with no portal link or login',
   const vault = [{ company: 'beta', portal_url: null, username: 'u' }];
   assert.deepEqual(portalGaps(apps, vault), [{ company: 'Acme Inc.', missing: 'login' }, { company: 'Beta', missing: 'link' }]);
   assert.deepEqual(portalGaps(apps, [{ company: 'acme inc', portal_url: 'https://a.test' }, { company: 'BETA', portal_url: 'https://b.test' }]), []);
+});
+
+test('every stage sits in exactly one lane', () => {
+  for (const s of STAGES) assert.equal(LANES.filter((l) => l.stages.includes(s)).length, 1, s);
+});
+
+test('a dropped card gets the right stage', () => {
+  assert.equal(dropStatus({ status: 'preparing' }, 'applied'), 'applied');
+  assert.equal(dropStatus({ status: 'received' }, 'applied'), null);
+  assert.equal(dropStatus({ status: 'applied', packet: { cover_letter: 'x' } }, 'interested'), 'ready');
+  assert.equal(dropStatus({ status: 'applied' }, 'interested'), 'preparing');
+  assert.equal(dropStatus({ status: 'interview' }, 'finished'), 'rejected');
+  assert.equal(dropStatus({ status: 'interview' }, 'nowhere'), null);
+});
+
+test('Move goes forward one lane and stops at Offer', () => {
+  assert.equal(nextLane('ready').id, 'applied');
+  assert.equal(nextLane('screening').id, 'offer');
+  assert.equal(nextLane('accepted'), null);
+  assert.equal(nextLane('rejected'), null);
+  assert.equal(laneOf('withdrawn'), 'finished');
+});
+
+test('stages map to stepper steps', () => {
+  assert.equal(stepOf('received'), 2);
+  assert.equal(stepOf('screening'), 3);
+  assert.equal(stepOf('rejected'), -1);
+  assert.equal(STEPS[stepOf('ready')].status, 'ready');
 });

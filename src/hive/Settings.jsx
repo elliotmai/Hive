@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, CalendarCheck, CaretLeft, CaretRight, ChartBar, Envelope, GoogleLogo, House, Key, Monitor, Users } from '@phosphor-icons/react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, CalendarCheck, CaretRight, ChartBar, Check, Envelope, GoogleLogo, House, Key, MagnifyingGlass, Monitor, PaintBrush, SquaresFour, UserCircle, Users, X } from '@phosphor-icons/react';
 import { forgetUsage, setUsageOn, usageOn } from './usage';
 import { linkGoogle, loginToOffer } from './googleLink';
 import { ACCOUNT_COLORS } from './calendarModel';
@@ -8,31 +8,35 @@ import { useTheme } from '@/context/ThemeContext';
 import { callApi } from '@/data/api';
 import { forgetJoinCode, joinLink, pendingJoinCode } from './joinCode';
 import { connectGoogle, GOOGLE_CHANGED, googleStatus, takeGoogleResult } from './googleConnect';
+import { homeStyle } from './look';
+import { AppShell, DetailSheet, Module, Row as ShellRow } from './shell';
+import { HOME_CHOICES, IDLE_CHOICES, NIGHT_CHOICES, PAGES, QUIET_FROM, QUIET_UNTIL, START_CHOICES, THEME_CHOICES, hourText, searchSettings } from './settingsModel';
 import {
   authMessage, brainKeys, makeBrainKey, revokeBrainKey, createAccount, createHousehold, eventPartners, householdMessage, makeEventPartner, removeEventPartner, removeMember, inviteCode, newInviteCode, joinHousehold, myHousehold,
   pairAsScreen, removeScreen, screenCode, setScreenShare, showCode, resendConfirmation, resetPassword, setMyName, setNewPassword, signInWithEmail, signInWithGoogle, signOut,
 } from './account';
 
 /**
- * Settings: one sheet for everything Hive keeps for you. On a phone it is a
- * list that opens one page at a time (Back returns to the list); on a tablet
- * or computer the list stays on the left and the page shows beside it.
+ * Settings, redesigned as an app in the shared shell (docs/redesign-shell.md):
+ * Hive top left, then the common choices written as sentences you tap to
+ * change ("Open Hive to the home screen."), then the same four groups as
+ * before (Account, Household, Connected, This device), each page one tap in on
+ * the rising detail sheet. There is no Ask bar here: search finds a page or a
+ * sentence instead.
  *
  * Pages: account (sign in, your name), household (people, invites, event
  * partners), screen (household screens and what of yours they show), google,
  * gaccounts (any number of linked Google accounts, each shown to the household or not),
  * email (order and booking emails become drafts to approve),
- * notify (phone notifications through ntfy), brain (Hive Brain keys) and
- * device (home screen, idle, theme). `start` opens straight to one of them.
+ * notify (phone notifications through ntfy), brain (Hive Brain keys), usage
+ * and device (home screen, idle, theme). `start` opens straight to one of them.
  */
-export function Settings({ start = null, user, recovering, account, settings, setSettings, onResetLayout, onClose, onLook, onEdit }) {
-  const wide = useWide();
+export function Settings({ start = null, user, recovering, account, settings, setSettings, onResetLayout, onClose, onLook, onEdit, look, setLook, fridge = false }) {
   const signedIn = Boolean(user && !user.screen);
   const pages = visiblePages(account, user);
   const fix = (p) => (p && pages.includes(p) ? p : p === 'google' || p === 'gaccounts' || p === 'email' || p === 'household' ? (pages.includes('account') ? 'account' : null) : null);
   const [page, setPage] = useState(() => fix(recovering ? 'account' : start || (signedIn && pendingJoinCode() ? 'household' : null)));
   const valid = page && pages.includes(page) ? page : null;
-  const shown = valid || (wide ? pages[0] : null);
 
   const [household, reloadHousehold] = useLoad(signedIn ? myHousehold : null);
   const [google, reloadGoogle] = useLoad(signedIn ? googleStatus : null, (e) => ({ connected: false, failed: true, reason: e.message }));
@@ -40,50 +44,46 @@ export function Settings({ start = null, user, recovering, account, settings, se
   const [name, setName] = useState(user?.name || '');
   useEffect(() => { setName(user?.name || ''); }, [user?.name]);
 
-  const ref = useRef(null);
+  const root = useRef(null);
   // onClose is a new function on every Hive render (the board refreshes and the
   // clock ticks), so it is read through a ref: depending on it re-ran this effect
   // and pulled focus off whatever field you were typing in, closing the keyboard.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const openRef = useRef(valid);
+  openRef.current = valid;
   useEffect(() => {
     const prev = document.activeElement;
-    ref.current?.querySelector('.set-close')?.focus();
-    const esc = (e) => { if (e.key === 'Escape') closeRef.current(); };
+    // Focus the app itself (not the Hive button, which would draw a ring on every open).
+    if (!openRef.current) root.current?.focus({ preventScroll: true });
+    // The detail sheet takes Escape first; with no page open, Escape leaves Settings.
+    const esc = (e) => { if (e.key === 'Escape' && !openRef.current) closeRef.current(); };
     window.addEventListener('keydown', esc);
     return () => { window.removeEventListener('keydown', esc); prev?.focus?.(); };
   }, []);
-  // A new page puts focus on its title, so a screen reader hears where it is.
-  const body = useRef(null);
-  useEffect(() => { if (page) body.current?.querySelector('h2')?.focus({ preventScroll: true }); body.current?.scrollTo?.(0, 0); }, [page]);
 
   const ctx = {
-    user, account, settings, setSettings, onResetLayout, onLook, onEdit, recovering, onClose,
+    user, account, settings, setSettings, onResetLayout, onLook, onEdit, recovering, onClose, look, setLook, fridge,
     household, reloadHousehold, google, reloadGoogle, keys, reloadKeys, name, setName, go: setPage,
   };
-  const listing = <SettingsList ctx={ctx} pages={pages} current={wide ? shown : null} onPick={setPage} />;
+  const title = valid === 'account' && recovering && user ? 'New password' : valid === 'account' && !user ? 'Sign in' : PAGES[valid]?.title;
 
   return (
-    <div className="scrim hive-layer" onClick={onClose}>
-      <div className={`sheet-panel settings ${wide ? 'two-pane' : ''}`} role="dialog" aria-modal="true" aria-label="Settings" ref={ref} onClick={(e) => e.stopPropagation()}>
-        <header className="set-top">
-          {!wide && valid ? (
-            <button className="set-back" onClick={() => setPage(null)}><CaretLeft weight="bold" aria-hidden="true" />Settings</button>
-          ) : <h1>Settings</h1>}
-          <button className="pill set-close" onClick={onClose}>Done</button>
-        </header>
-        {wide ? (
-          <div className="set-panes">
-            <nav className="set-nav" aria-label="Settings sections">{listing}</nav>
-            <div className="set-body" ref={body}><Page key={shown} id={shown} ctx={ctx} /></div>
-          </div>
-        ) : (
-          <div className="set-body" ref={body}>{valid ? <Page key={valid} id={valid} ctx={ctx} /> : listing}</div>
-        )}
-      </div>
+    <div className="set-app hive-layer" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Settings">
+      <AppShell app="settings" onHome={onClose} ask={false} className="hs-has-dock">
+        <SettingsHome ctx={ctx} pages={pages} onPick={setPage} />
+      </AppShell>
+      {valid && (
+        <DetailSheet app="settings" title={title} onClose={() => setPage(null)}>
+          <SheetTitle.Provider value={title}><div className="set-page"><Page id={valid} ctx={ctx} /></div></SheetTitle.Provider>
+        </DetailSheet>
+      )}
     </div>
   );
 }
+
+/** The detail sheet's title, so a page doesn't repeat it as its own heading. */
+const SheetTitle = createContext(null);
 
 /** Which pages make sense for who's here. */
 function visiblePages(account, user) {
@@ -93,23 +93,6 @@ function visiblePages(account, user) {
   return ['account', 'household', 'screen', 'google', 'gaccounts', 'email', 'notify', 'brain', 'usage', 'device'];
 }
 
-function useWide() {
-  const q = '(min-width: 860px) and (min-height: 560px)';
-  const [wide, setWide] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches);
-  useEffect(() => {
-    const m = matchMedia(q);
-    // A tablet's on-screen keyboard shrinks the window's height. While a field has
-    // focus that is the keyboard, not a new layout: switching between the two-pane
-    // and the single-pane Settings remounts the page and closes the form being typed in.
-    const typingNow = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
-    const on = () => { if (!typingNow()) setWide(m.matches); };
-    m.addEventListener?.('change', on);
-    return () => m.removeEventListener?.('change', on);
-  }, []);
-  return wide;
-}
-
-/** [value, reload]: undefined while loading. `fn` null means nothing to load. */
 function useLoad(fn, onError = () => null) {
   const [v, setV] = useState(undefined);
   const fnRef = useRef(fn); fnRef.current = fn;
@@ -174,9 +157,11 @@ function Row({ icon, lead, title, sub, value, onClick, current, children, tone, 
 }
 
 function PageHead({ title, intro }) {
+  const sheet = useContext(SheetTitle);
+  if (!intro && title === sheet) return null;
   return (
     <div className="set-head">
-      <h2 tabIndex={-1}>{title}</h2>
+      {title !== sheet && <h3>{title}</h3>}
       {intro && <p>{intro}</p>}
     </div>
   );
@@ -186,67 +171,247 @@ function Dot({ tone }) { return <i className={`set-dot ${tone}`} aria-hidden="tr
 
 /* --------------------------------------------------------------- list -- */
 
-function SettingsList({ ctx, pages, current, onPick }) {
-  const { user, household, google, keys, name } = ctx;
+function SettingsHome({ ctx, pages, onPick }) {
+  const { user, household, google, keys, name, onLook, onEdit } = ctx;
   const has = (p) => pages.includes(p);
   const pick = (p) => () => onPick(p);
   const gState = googleSummary(google);
+  const [q, setQ] = useState('');
+  const [flash, setFlash] = useState(null);
+  const lines = useRef(null);
+  const quiet = useQuiet(has('notify'));
+  const shown = ['start', ...(ctx.setLook ? ['home'] : []), 'idle', 'theme', ...(quiet.prefs ? ['quiet'] : [])];
+  const hits = useMemo(() => searchSettings(q, { pages, sentences: shown }), [q, pages.join(), shown.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const goTo = (hit) => {
+    setQ('');
+    if (hit.kind === 'page') { onPick(hit.id); return; }
+    if (hit.id === 'look') { onLook(); return; }
+    if (hit.id === 'edit') { onEdit(); return; }
+    const key = hit.id.slice(2);
+    setFlash(key);
+    requestAnimationFrame(() => {
+      const el = lines.current?.querySelector(`[data-line="${key}"]`);
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el?.querySelector('.set-slot')?.focus({ preventScroll: true });
+    });
+    setTimeout(() => setFlash(null), 1600);
+  };
+
+  const members = household?.members || [];
+  return (
+    <div className="set-home">
+      <div className="set-who">
+        {signedInHere(user) && members.length > 0 ? (
+          <button type="button" className="set-hexes" onClick={pick('household')} aria-label={`${household.name}: ${members.length} ${members.length === 1 ? 'person' : 'people'}. Open Household`}>
+            {members.slice(0, 6).map((m) => <Cell key={m.id} name={m.name} me={m.me} big />)}
+          </button>
+        ) : has('account') ? (
+          <button type="button" className="set-hexes" onClick={pick('account')} aria-label={user ? 'Open your account' : 'Sign in to Hive'}>
+            {user && !user.screen ? <Cell name={name || user.email} me big /> : <span className="cell big ghost" aria-hidden="true"><span>{user?.screen ? <Monitor weight="bold" /> : '?'}</span></span>}
+          </button>
+        ) : null}
+        <p className="set-who-text">
+          {!account(ctx) ? 'This device' : !user ? 'Not signed in' : user.screen ? name || 'Household screen' : household?.name ? `${name || user.email}, ${household.name}` : name || user.email}
+        </p>
+      </div>
+
+      {!q && (
+        <section className="set-lines hs-card" ref={lines} aria-label="Quick settings, written as sentences">
+          <Sentences ctx={ctx} quiet={quiet} flash={flash} />
+        </section>
+      )}
+
+      {q ? (
+        <Module title={hits.length ? `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}` : null}>
+          {hits.length ? hits.map((h) => (
+            <ShellRow key={h.id} lead={<HitIcon hit={h} />} title={h.title}
+              detail={h.kind === 'sentence' ? 'A sentence at the top of Settings' : h.kind === 'tool' ? 'Home screen' : groupOf(h.id)}
+              trail={<CaretRight size={16} weight="bold" aria-hidden="true" />} onClick={() => goTo(h)} />
+          )) : (
+            <div className="set-none" role="status">
+              <b>Nothing called &ldquo;{q.trim()}&rdquo;.</b>
+              <span>Try &ldquo;notifications&rdquo;, &ldquo;household&rdquo; or &ldquo;dark&rdquo;.</span>
+            </div>
+          )}
+        </Module>
+      ) : (
+        <>
+          {has('account') && (
+            <Module title="Account">
+              <ShellRow lead={<span className="set-lead"><UserCircle size={20} weight="bold" /></span>}
+                title={!user ? 'Sign in to Hive' : user.screen ? name || 'Household screen' : name || 'Add your name'}
+                detail={!user ? 'One account for Hive and every app in it' : user.screen ? 'This device is the household screen' : !user.verified ? `Confirm ${user.email} to finish` : user.email}
+                trail={<Chev />} onClick={pick('account')} />
+            </Module>
+          )}
+          {!has('account') && (
+            <Module title="Account">
+              <ShellRow lead={<span className="set-lead"><Users size={20} weight="bold" /></span>} title="Hive account" detail="Not set up yet. Until it is, each app asks you to sign in on its own." />
+            </Module>
+          )}
+
+          {(has('household') || has('screen')) && (
+            <Module title="Household">
+              {has('household') && (
+                <ShellRow lead={<span className="set-lead"><Users size={20} weight="bold" /></span>} title={household ? household.name : 'Household'}
+                  detail={household === undefined ? 'Loading…' : household ? `${members.length} ${members.length === 1 ? 'person' : 'people'}` : 'Start one, or join with a code'}
+                  trail={<Chev />} onClick={pick('household')} />
+              )}
+              {has('screen') && (
+                <ShellRow lead={<span className="set-lead"><Monitor size={20} weight="bold" /></span>} title="Household screen"
+                  detail={!user ? 'Make this device the fridge screen' : household?.screens?.length ? household.screens.map((s) => s.name).join(', ') : 'The shared tablet, like the one on the fridge'}
+                  trail={<Chev />} onClick={pick('screen')} />
+              )}
+            </Module>
+          )}
+
+          {has('google') && (
+            <Module title="Connected">
+              <ShellRow lead={<span className="set-lead"><CalendarCheck size={20} weight="bold" /></span>} title="Google Calendar & Tasks"
+                detail={<span className="set-status"><Dot tone={gState.tone} />{gState.short}</span>} trail={<Chev />} onClick={pick('google')} />
+              <ShellRow lead={<span className="set-lead"><GoogleLogo size={20} weight="bold" /></span>} title="Linked Google accounts" detail="Calendar and Tasks, any number of accounts" trail={<Chev />} onClick={pick('gaccounts')} />
+              <ShellRow lead={<span className="set-lead"><Envelope size={20} weight="bold" /></span>} title="Email to drafts" detail="Orders and bookings, ready to approve" trail={<Chev />} onClick={pick('email')} />
+              <ShellRow lead={<span className="set-lead"><Bell size={20} weight="bold" /></span>} title="Phone notifications" detail="With the free ntfy app, plus app keys" trail={<Chev />} onClick={pick('notify')} />
+              <ShellRow lead={<span className="set-lead"><Key size={20} weight="bold" /></span>} title="Brain keys"
+                detail={keys === undefined ? 'For each computer that reports to Hive Brain' : keys.length ? `${keys.length} ${keys.length === 1 ? 'key' : 'keys'}` : 'None yet'} trail={<Chev />} onClick={pick('brain')} />
+              <ShellRow lead={<span className="set-lead"><ChartBar size={20} weight="bold" /></span>} title="Help improve the apps" detail="Which screens and buttons get used, never what you type" trail={<Chev />} onClick={pick('usage')} />
+            </Module>
+          )}
+
+          <Module title="This device">
+            <ShellRow lead={<span className="set-lead"><PaintBrush size={20} weight="bold" /></span>} title="Wallpaper & look" detail="Colors, icons, columns, dock, badges, the clock screen" trail={<Chev />} onClick={onLook} />
+            <ShellRow lead={<span className="set-lead"><SquaresFour size={20} weight="bold" /></span>} title="Edit home screen" detail="Or press and hold any empty space" trail={<Chev />} onClick={onEdit} />
+            <ShellRow lead={<span className="set-lead"><House size={20} weight="bold" /></span>} title="Home screen" detail="Opens to, when left alone, theme, reset layout" trail={<Chev />} onClick={pick('device')} />
+          </Module>
+
+          <p className="set-end">
+            <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">Report a bug or ask for a feature</a>
+            {user && <button type="button" onClick={() => signOut()}>{user.screen ? 'Stop being the household screen' : 'Sign out'}</button>}
+          </p>
+        </>
+      )}
+
+      <div className="hs-dock">
+        <form className="hs-ask set-search" role="search" onSubmit={(e) => { e.preventDefault(); if (hits[0]) goTo(hits[0]); }}>
+          <MagnifyingGlass size={20} weight="bold" className="hs-ask-mark" aria-hidden="true" />
+          <label className="hs-sr" htmlFor="set-search">Search settings</label>
+          <input id="set-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search settings" enterKeyHint="go" autoComplete="off" />
+          {q && (
+            <button type="button" className="hs-ib" onClick={() => setQ('')} aria-label="Clear search"><X size={18} weight="bold" aria-hidden="true" /></button>
+          )}
+        </form>
+      </div>
+    </div>
+  );
+}
+
+const account = (ctx) => !!ctx.account?.on;
+const signedInHere = (user) => !!(user && !user.screen);
+const groupOf = (id) => (['account'].includes(id) ? 'Account' : ['household', 'screen'].includes(id) ? 'Household' : id === 'device' ? 'This device' : 'Connected');
+
+function HitIcon({ hit }) {
+  const C = hit.kind === 'sentence' ? Check : hit.id === 'look' ? PaintBrush : hit.id === 'edit' ? SquaresFour : PAGE_ICONS[hit.id] || House;
+  return <span className="set-lead"><C size={20} weight="bold" /></span>;
+}
+const PAGE_ICONS = { account: UserCircle, household: Users, screen: Monitor, google: CalendarCheck, gaccounts: GoogleLogo, email: Envelope, notify: Bell, brain: Key, usage: ChartBar, device: House };
+
+/* ---------------------------------------------------------- sentences -- */
+
+/**
+ * The common choices, as sentences. Each underlined slot is a button that
+ * opens its choices; the sentence rewrites itself around the answer.
+ */
+function Sentences({ ctx, quiet, flash }) {
+  const { settings, setSettings, look, setLook, fridge } = ctx;
+  const { theme, setTheme, night, setNight } = useTheme();
+  const set = (k) => (v) => setSettings((s) => ({ ...s, [k]: v, ...(k === 'idle' ? { idleToBoard: v === 'board' } : {}) }));
+  const line = (key, children) => <p key={key} data-line={key} className={flash === key ? 'flash' : ''}>{children}</p>;
+  const p = quiet.prefs;
+  const quietOn = p && Number.isInteger(p.quiet_start) && Number.isInteger(p.quiet_end);
   return (
     <>
-      {has('account') ? (
-        <button className="set-me" onClick={pick('account')} aria-current={current === 'account' ? 'page' : undefined}>
-          {user && !user.screen ? <Cell name={name || user.email} me big /> : <span className="cell big ghost" aria-hidden="true"><span>{user?.screen ? <Monitor weight="bold" /> : '?'}</span></span>}
-          <span className="set-text">
-            <b>{!user ? 'Sign in to Hive' : user.screen ? name || 'Household screen' : name || 'Add your name'}</b>
-            <small>{!user ? 'One account for Hive and every app in it.'
-              : user.screen ? 'This device is the household screen'
-              : !user.verified ? `Confirm ${user.email} to finish` : user.email}</small>
-          </span>
-          <Chev />
-        </button>
-      ) : (
-        <div className="set-me static">
-          <span className="cell big ghost" aria-hidden="true"><span>?</span></span>
-          <span className="set-text"><b>Hive account</b><small>Not set up yet. Until it is, each app asks you to sign in on its own.</small></span>
-        </div>
-      )}
-
-      {(has('household') || has('screen')) && (
-        <Group top label="Household">
-          {has('household') && (
-            <Row icon="people" title={household ? household.name : 'Household'} current={current === 'household'} onClick={pick('household')}
-              sub={household === undefined ? 'Loading…' : household ? `${household.members.length} ${household.members.length === 1 ? 'person' : 'people'}` : 'Start one, or join with a code'}
-              value={household?.members?.length ? <span className="cells">{household.members.slice(0, 4).map((m) => <Cell key={m.id} name={m.name} me={m.me} />)}</span> : null} />
-          )}
-          {has('screen') && (
-            <Row icon="screen" title="Household screen" current={current === 'screen'} onClick={pick('screen')}
-              sub={!user ? 'Make this device the fridge screen' : household?.screens?.length ? household.screens.map((s) => s.name).join(', ') : 'The shared tablet, like the one on the fridge'} />
-          )}
-        </Group>
-      )}
-
-      {has('google') && (
-        <Group top label="Connected">
-          <Row icon="calendar" title="Google Calendar & Tasks" current={current === 'google'} onClick={pick('google')}
-            value={<span className="set-status"><Dot tone={gState.tone} /><span className="set-status-text">{gState.short}</span></span>} />
-          <Row icon="google" title="Linked Google accounts" sub="Calendar and Tasks, any number of accounts" current={current === 'gaccounts'} onClick={pick('gaccounts')} />
-          <Row icon="mail" title="Email to drafts" sub="Orders and bookings, ready to approve" current={current === 'email'} onClick={pick('email')} />
-          <Row icon="bell" title="Phone notifications" sub="With the free ntfy app" current={current === 'notify'} onClick={pick('notify')} />
-          <Row icon="key" title="Brain keys" current={current === 'brain'} onClick={pick('brain')}
-            value={keys === undefined ? null : keys.length ? `${keys.length}` : 'None'} />
-          <Row icon="chart" title="Help improve the apps" sub="Which screens and buttons get used, never what you type" current={current === 'usage'} onClick={pick('usage')} />
-        </Group>
-      )}
-
-      <Group top label="This device">
-        <Row icon="home" title="Home screen" sub="Wallpaper, layout, theme, what it opens to" current={current === 'device'} onClick={pick('device')} />
-      </Group>
-
-      <p className="set-end">
-        <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">Report a bug or ask for a feature</a>
-        {user && <button onClick={() => signOut()}>{user.screen ? 'Stop being the household screen' : 'Sign out'}</button>}
-      </p>
+      {line('start', <>Open Hive to <Slot label="What Hive opens to" value={settings.start} choices={START_CHOICES} onPick={set('start')} />.</>)}
+      {setLook && line('home', <>Show <Slot label="What the home screen shows" value={homeStyle(look || {}, fridge)} choices={HOME_CHOICES} onPick={(v) => setLook((l) => ({ ...l, home: v }))} /> on the home screen.</>)}
+      {line('idle', settings.idle === 'off'
+        ? <>When nobody touches this screen, <Slot label="When nobody touches this screen" value="off" choices={IDLE_CHOICES} onPick={set('idle')} />.</>
+        : <>When nobody touches this screen for a few minutes, show <Slot label="What shows when nobody touches this screen" value={settings.idle} choices={IDLE_CHOICES} onPick={set('idle')} />.</>)}
+      {line('theme', theme === 'dark'
+        ? <>Use <Slot label="Light or dark mode" value="dark" choices={THEME_CHOICES} onPick={setTheme} /> mode.</>
+        : <>Use <Slot label="Light or dark mode" value="light" choices={THEME_CHOICES} onPick={setTheme} /> mode{night === null ? ' ' : ', going dark '}<Slot label="When to go dark at night" value={night === null ? 'none' : String(night)} choices={NIGHT_CHOICES} onPick={(v) => setNight(v === 'none' ? null : Number(v))} />.</>)}
+      {p && line('quiet', quietOn
+        ? <>Hold phone notifications from <Slot label="Hold notifications from" value={String(p.quiet_start)} disabled={quiet.busy}
+            choices={[...QUIET_FROM.filter((h) => h !== p.quiet_end).map((h) => [String(h), hourText(h)]), ['off', 'never (send them any time)']]}
+            onPick={(v) => quiet.save(v === 'off' ? { quiet_start: null, quiet_end: null } : { quiet_start: Number(v) })} /> until <Slot label="Hold notifications until" value={String(p.quiet_end)} disabled={quiet.busy}
+            choices={QUIET_UNTIL.filter((h) => h !== p.quiet_start).map((h) => [String(h), hourText(h)])} onPick={(v) => quiet.save({ quiet_end: Number(v) })} />.</>
+        : <>Send phone notifications <Slot label="When to send phone notifications" value="any" disabled={quiet.busy}
+            choices={[['any', 'any time'], ['night', 'any time but 10 pm to 7 am']]} onPick={(v) => v === 'night' && quiet.save({ quiet_start: 22, quiet_end: 7 })} />.</>)}
+      {quiet.err && <span className="set-line-err" role="alert">{quiet.err}</span>}
     </>
+  );
+}
+
+/** Quiet hours for phone notifications, the same choices as the Phone notifications page. */
+function useQuiet(on) {
+  const [prefs, setPrefs] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!on) return undefined;
+    let live = true;
+    callApi('/api/notify/prefs').then((r) => { if (live && r.ok) setPrefs(r.data.prefs); });
+    return () => { live = false; };
+  }, [on]);
+  const save = useCallback(async (next) => {
+    setBusy(true); setErr('');
+    const body = { ...prefs, ...next, time_zone: browserZone() || prefs?.time_zone };
+    const r = await callApi('/api/notify/prefs', { method: 'POST', body });
+    setBusy(false);
+    if (r.ok) setPrefs(r.data.prefs);
+    else setErr(r.data?.error || 'Hive couldn’t save that. Try again in a moment.');
+  }, [prefs]);
+  return { prefs, busy, err, save };
+}
+
+/**
+ * One tappable word or phrase in a sentence. Opens a short list of choices
+ * under it (arrow keys move, Escape closes); picking one rewrites the sentence.
+ */
+function Slot({ label, value, choices, onPick, disabled }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef(null);
+  const btn = useRef(null);
+  const text = choices.find(([v]) => v === value)?.[1] ?? value;
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!wrap.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    requestAnimationFrame(() => wrap.current?.querySelector('[aria-selected="true"], [role="option"]')?.focus());
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+  const choose = (v) => { setOpen(false); btn.current?.focus(); if (v !== value) onPick(v); };
+  const keys = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const opts = [...wrap.current.querySelectorAll('[role="option"]')];
+    const i = opts.indexOf(document.activeElement);
+    opts[(i + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length]?.focus();
+  };
+  return (
+    <span className="set-slot-wrap" ref={wrap} onKeyDown={keys}>
+      <button type="button" ref={btn} className="set-slot" aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${text}`}
+        disabled={disabled} onClick={() => setOpen((o) => !o)}>{text}</button>
+      {open && (
+        <span className="set-slot-menu" role="listbox" aria-label={label}>
+          {choices.map(([v, t]) => (
+            <button type="button" key={v} role="option" aria-selected={v === value} onClick={() => choose(v)}>
+              <span>{t}</span>{v === value && <Check size={18} weight="bold" aria-hidden="true" />}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -304,7 +469,7 @@ function You({ ctx }) {
     <>
       <div className="set-hero">
         <Cell name={name || user.email} me big />
-        <div><h2 tabIndex={-1}>{name || 'Add your name'}</h2><p>{user.email}</p></div>
+        <div><h3>{name || 'Add your name'}</h3><p>{user.email}</p></div>
       </div>
       <Group label="Your name" foot="What your household sees in Hive, on the fridge board and in the apps.">
         {editing ? (
@@ -1267,7 +1432,7 @@ function BrainPage({ ctx }) {
 
 function DevicePage({ ctx }) {
   const { settings, setSettings, onResetLayout, onLook, onEdit } = ctx;
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, night, setNight } = useTheme();
   const [confirm, setConfirm] = useState(false);
   return (
     <>
@@ -1300,6 +1465,14 @@ function DevicePage({ ctx }) {
             <button role="radio" aria-checked={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button>
           </span>
         </div>
+        {theme === 'light' && (
+          <label className="set-item">
+            <span className="set-text"><b>Dark at night</b><small>Until 6 AM, on this device</small></span>
+            <select value={night === null ? 'none' : String(night)} onChange={(e) => setNight(e.target.value === 'none' ? null : Number(e.target.value))}>
+              {NIGHT_CHOICES.map(([v]) => <option key={v} value={v}>{v === 'none' ? 'Never' : `From ${hourText(Number(v))}`}</option>)}
+            </select>
+          </label>
+        )}
       </Group>
       <Group foot="The layout is saved on this device for now. It follows your account once Hive sign-in is ready.">
         {confirm ? (
