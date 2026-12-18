@@ -23,6 +23,7 @@
     "fflate": "^0.8.4",
     "firebase": "^11.10.0",
     "imapflow": "2.12.1",
+    "leaflet": "^1.9.4",
     "mailparser": "3.14.5",
     "postgres": "^3.4.5",
     "react": "^18.3.1",
