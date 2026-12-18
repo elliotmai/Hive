@@ -21,7 +21,18 @@ export const DEFAULT_LOOK = {
   search: true,
   inside: true, // open apps inside Hive (false: every app in its own tab)
   external: {}, // app id → true: its own tab; false: inside Hive (see opensInTab)
+  home: null, // 'map' | 'icons'; null: the map, except on the fridge tablet (homeStyle)
 };
+
+/**
+ * Which home this screen shows: the Hive map (HiveMap.jsx) or the icon pages
+ * (Home.jsx). Unset, a screen that opens to Fridge Board or drifts back to it
+ * (the fridge tablet) keeps the icons; everything else gets the map.
+ */
+export function homeStyle(look, fridge = false) {
+  if (look.home === 'map' || look.home === 'icons') return look.home;
+  return fridge ? 'icons' : 'map';
+}
 
 /**
  * A look saved before the switch to American spelling used `wallColour` and
