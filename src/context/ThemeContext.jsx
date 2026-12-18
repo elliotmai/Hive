@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { APP_KEY } from '@/config/app';
+import { isNight } from './night';
 
 const STORAGE_KEY = `${APP_KEY}.theme`;
+const NIGHT_KEY = `${APP_KEY}.themeNight`;
 const ThemeContext = createContext(null);
 
 function getInitialTheme() {
@@ -17,24 +19,54 @@ function getInitialTheme() {
   return prefersDark ? 'dark' : 'light';
 }
 
-/** App-wide light/dark theme: system default, user-toggleable, persisted. */
+function getInitialNight() {
+  try {
+    const n = Number.parseInt(localStorage.getItem(NIGHT_KEY), 10);
+    return Number.isInteger(n) && n >= 0 && n < 24 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * App-wide light/dark theme: system default, user-toggleable, persisted.
+ * `theme` is what the person picked; `night` (an hour, or null) also goes dark
+ * from that hour until 6 AM on this device; `dark` is what is showing now.
+ */
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(getInitialTheme);
+  const [night, setNight] = useState(getInitialNight);
+  const [hour, setHour] = useState(() => new Date().getHours());
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle('dark', theme === 'dark');
+    if (night === null) return undefined;
+    const tick = () => setHour(new Date().getHours());
+    tick();
+    const id = setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
+  }, [night]);
+
+  const dark = theme === 'dark' || (night !== null && isNight(hour, night));
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+  }, [dark]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, theme);
+      if (night === null) localStorage.removeItem(NIGHT_KEY);
+      else localStorage.setItem(NIGHT_KEY, String(night));
     } catch {
       /* ignore */
     }
-  }, [theme]);
+  }, [theme, night]);
 
   const toggle = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggle }}>
+    <ThemeContext.Provider value={{ theme, setTheme, toggle, night, setNight, dark }}>
       {children}
     </ThemeContext.Provider>
   );

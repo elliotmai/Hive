@@ -1,33 +1,72 @@
-/* Settings (src/hive/Settings.jsx): one sheet, a list that opens pages.
-   Phone: list, then one page at a time. Tablet and computer: the list on the
-   left, the page beside it. People are drawn as hive cells (hexagons); you are
+/* Settings (src/hive/Settings.jsx): an app in the redesign shell. Sentences
+   on top, the four groups below, each page on the rising detail sheet. People are drawn as hive cells (hexagons); you are
    the one in Hive's accent. Tokens only, from tokens.css. */
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.sheet-panel.settings {
-  display: flex; flex-direction: column; padding: 0; overflow: hidden;
-  height: 92vh; height: 92dvh; max-height: none;
-}
-.set-top {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex: none;
-  min-height: 68px; padding: var(--s3) max(var(--s5), env(safe-area-inset-right, 0px)) var(--s2) max(var(--s5), env(safe-area-inset-left, 0px));
-  box-sizing: border-box;
-}
-.set-top h1 { font-size: 28px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
-.set-back {
-  display: inline-flex; align-items: center; gap: 2px; height: 44px; padding: 0 var(--s3) 0 var(--s1); margin-left: calc(var(--s2) * -1);
-  border-radius: var(--r-sm); font-weight: 600; font-size: var(--t-md);
-}
-.set-back:hover { background: var(--press); }
-.set-back svg { width: 22px; height: 22px; }
+/* Settings is an app in the redesign shell (AppShell), full screen over Hive. */
+.set-app:focus { outline: none; }
+.set-app { position: fixed; inset: 0; z-index: 60; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; }
+.set-app .hs { min-height: 100%; height: auto; }
+.set-home { max-width: 640px; margin: 0 auto; padding-top: var(--s2); }
+.set-home > * { animation: set-in var(--d-move) var(--ease-out); }
+@keyframes set-in { from { opacity: 0; transform: translateY(8px); } }
 
-.set-body {
-  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
-  padding: var(--s2) max(var(--s5), env(safe-area-inset-right, 0px)) calc(var(--s6) + env(safe-area-inset-bottom, 0px)) max(var(--s5), env(safe-area-inset-left, 0px));
+/* Who's here: the household as cells of the hive. */
+.set-who { display: flex; align-items: center; gap: var(--s3); margin: 0 var(--s1) var(--s4); min-height: 60px; }
+.set-hexes { display: inline-flex; align-items: center; border-radius: var(--r-sm); padding: 2px; min-height: 44px; }
+.set-hexes .cell + .cell { margin-left: -6px; }
+.set-hexes .cell.big { --h: 52px; font-size: 22px; }
+.set-hexes:hover .cell { filter: brightness(1.05); }
+.set-who-text { margin: 0; font-weight: 700; color: var(--muted); font-size: var(--t-sm); min-width: 0; overflow-wrap: anywhere; }
+
+/* The sentences. Each slot is a button with a lip, like a tab you pull. */
+.set-lines { --slot: color-mix(in oklch, var(--app) 45%, var(--ink)); padding: var(--s4) var(--s5) var(--s2); overflow: visible; }
+.set-lines p {
+  font-family: var(--font-display); font-size: clamp(19px, 1rem + 1vw, 23px); line-height: 1.75; font-weight: 600; letter-spacing: -.01em;
+  margin: 0 0 var(--s3); text-wrap: pretty; border-radius: var(--r-sm); transition: background-color .6s var(--ease-out);
 }
-.set-body > * { animation: set-in var(--d-move) var(--ease-out); }
-@keyframes set-in { from { opacity: 0; transform: translateX(14px); } }
+.set-lines p.flash { background: var(--app-tint); }
+.set-slot-wrap { position: relative; display: inline-block; }
+.set-slot {
+  font: inherit !important; font-weight: 800 !important; min-height: 40px; padding: 0 8px !important; line-height: 1.5;
+  background: var(--card) !important; border-bottom: 3px solid var(--slot) !important; border-radius: 8px 8px 2px 2px !important;
+  box-shadow: 0 1px 1px rgb(0 0 0 / .06), 0 3px 8px rgb(0 0 0 / .08); transition: transform var(--d-press) var(--ease-out);
+}
+.set-slot:hover { background: var(--app-tint) !important; }
+.set-slot:active:not(:disabled) { transform: scale(.96); }
+.set-slot[aria-expanded="true"] { background: var(--app-tint) !important; }
+.set-slot:disabled { opacity: .55; cursor: progress; }
+.set-slot-menu {
+  position: absolute; z-index: 8; top: calc(100% + 6px); left: 0; min-width: 200px; max-width: min(320px, 80vw); display: grid; padding: 6px;
+  background: var(--card); border-radius: var(--r-md); transform-origin: top left;
+  box-shadow: 0 1px 1px rgb(0 0 0 / .06), 0 6px 14px rgb(0 0 0 / .12), 0 18px 36px rgb(0 0 0 / .14);
+  font-family: var(--font); font-size: var(--t-md); font-weight: 600; letter-spacing: 0; line-height: 1.3;
+  animation: set-pop 160ms var(--ease-out);
+}
+@keyframes set-pop { from { opacity: 0; transform: scale(.95); } }
+.set-slot-menu [role="option"] {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: 0 12px !important;
+  border-radius: calc(var(--r-md) - 6px) !important; text-align: left;
+}
+.set-slot-menu [role="option"]:hover, .set-slot-menu [role="option"]:focus-visible { background: var(--press) !important; }
+.set-slot-menu [aria-selected="true"] { font-weight: 800; }
+.set-slot-menu svg { color: var(--slot); flex: none; }
+.set-line-err { display: block; color: var(--late); font-size: var(--t-sm); margin-bottom: var(--s3); }
+
+/* Rows: a tinted tile for the icon. */
+.set-lead { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--app-tint); color: color-mix(in oklch, var(--app) 55%, var(--ink)); }
+.set-home .hs-row .set-status { color: var(--muted); }
+.set-home .hs-row-trail { display: inline-flex; }
+.set-none { display: grid; gap: 4px; padding: var(--s4); }
+.set-none span { color: var(--muted); font-size: var(--t-sm); }
+.set-search input[type="search"]::-webkit-search-cancel-button { display: none; }
+.set-search .hs-ib { width: 40px; height: 40px; }
+
+/* A page, one tap in, on the detail sheet. */
+.set-page { max-width: 600px; }
+.set-page > :first-child { margin-top: 0; }
+.set-page .auth-msg { margin-top: var(--s3); }
 
 /* ---------- the person: a cell of the hive ---------- */
 .cell {
@@ -104,7 +143,7 @@ button.set-me:hover { background: color-mix(in srgb, var(--surface) 92%, var(--i
 
 /* ---------- page heads ---------- */
 .set-head { margin: var(--s2) var(--s1) 0; }
-.set-head h2, .set-hero h2 { font-size: 26px; font-weight: 800; letter-spacing: -.015em; margin: 0; outline: none; }
+.set-head h3, .set-hero h3 { font-size: 26px; font-weight: 800; letter-spacing: -.015em; margin: 0; outline: none; }
 .set-head p { margin: var(--s2) 0 0; color: var(--muted); font-size: var(--t-sm); line-height: 1.5; max-width: 60ch; }
 .set-hero { display: flex; align-items: center; gap: var(--s4); margin: var(--s3) var(--s1) 0; }
 .set-hero p { margin: 2px 0 0; color: var(--muted); font-size: var(--t-sm); overflow-wrap: anywhere; }
@@ -144,25 +183,8 @@ button.set-me:hover { background: color-mix(in srgb, var(--surface) 92%, var(--i
 .set-end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s3); margin: var(--s6) var(--s1) 0; font-size: var(--t-sm); font-weight: 600; }
 .set-end a, .set-end button { color: var(--muted); min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
 .set-end a:hover, .set-end button:hover { color: var(--ink); }
-.settings .auth-msg { margin-top: var(--s3); }
 
-/* ---------- tablet and computer: two panes ---------- */
-@media (min-width: 860px) and (min-height: 560px) {
-  .sheet-panel.settings.two-pane { width: min(980px, calc(100vw - 48px)); height: min(760px, 88vh); height: min(760px, 88dvh); }
-  .set-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px 1fr; border-top: 1px solid var(--line); }
-  .set-nav { overflow-y: auto; padding: var(--s4) var(--s4) var(--s5) var(--s5); border-right: 1px solid var(--line); background: color-mix(in srgb, var(--sunken) 40%, var(--bg)); }
-  .set-nav .set-group { margin-top: var(--s4); }
-  .set-nav .set-item { min-height: 54px; }
-  .set-nav .set-text small { display: none; }
-  .set-nav .set-status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .set-nav .set-me .set-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .set-nav .set-end { flex-direction: column; gap: 0; margin-top: var(--s4); }
-  .two-pane .set-body { padding: var(--s4) var(--s6) var(--s6); }
-  .two-pane .set-body > * { max-width: 600px; }
-  .two-pane .set-top { padding-inline: var(--s5); }
-}
-
-@media (prefers-reduced-motion: reduce) { .set-body > * { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .set-home > *, .set-slot-menu { animation: none; } .set-lines p { transition: none; } }
 
 /* Email to drafts: a draft's summary keeps its lines. */
 .set-draft { align-items: flex-start; flex-wrap: wrap; }
