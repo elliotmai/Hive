@@ -70,6 +70,8 @@ export async function loadBoard() {
 
   // Distance from home only means something when trips and home are both real.
   const home = (demo ? null : feed?.home) ?? (wander.status === 'sample' ? sample.HOME : null);
+  // Remembered for the Calendar dial's daylight band (sunrise to sunset at home).
+  if (!demo && Number.isFinite(feed?.home?.lat)) { try { localStorage.setItem('hive.home', JSON.stringify({ lat: feed.home.lat, lon: feed.home.lon })); } catch { /* storage may be blocked */ } }
 
   return {
     locked: demo ? null : locked,

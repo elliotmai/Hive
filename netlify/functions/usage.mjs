@@ -8,6 +8,8 @@
  *   POST   /api/usage/me        { on }        turn it on or off (off forgets too)
  *   DELETE /api/usage/me        → { deleted } forget what was kept about me
  *   GET    /api/usage/insights?app=&days=&person= → what Insights shows
+ *   GET    /api/usage/clickmap?app=&screen=&device=&days=&person= → where people tap on one app
+ *   POST   /api/usage/read  { app, days, person, question } → Claude's read of the friction
  *          A household's owner sees everyone in it (or one person); anyone
  *          else sees only themselves.
  *
@@ -18,9 +20,10 @@ import { householdMembers, householdOf, adminRead } from '../lib/household.mjs';
 import { hiveSession } from '../lib/hiveUser.mjs';
 import { isScreen } from '../lib/screens.mjs';
 import { isAppOrigin, json } from '../lib/shared.mjs';
-import { UsageError, cleanBatch, forget, insights, isOn, record, setOn } from '../lib/usage.mjs';
+import { UsageError, cleanBatch, clickmap, forget, insights, isOn, record, setOn } from '../lib/usage.mjs';
+import { readInsights } from '../lib/usageRead.mjs';
 
-export const config = { path: ['/api/usage', '/api/usage/me', '/api/usage/insights'] };
+export const config = { path: ['/api/usage', '/api/usage/me', '/api/usage/insights', '/api/usage/clickmap', '/api/usage/read'] };
 
 const MAX_BODY = 64 * 1024;
 
@@ -52,7 +55,7 @@ async function roleIn(hid, uid, read = adminRead) {
 
 export async function handle(req, deps = {}) {
   const { session = hiveSession, home = homeOf, store = record, role = roleIn, members = householdMembers,
-    on = isOn, set = setOn, wipe = forget, report = insights } = deps;
+    on = isOn, set = setOn, wipe = forget, report = insights, taps = clickmap, read = readInsights } = deps;
   const url = new URL(req.url);
   const extra = cors(req);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: extra });
@@ -93,16 +96,40 @@ export async function handle(req, deps = {}) {
       return json(405, { error: 'GET, POST or DELETE' });
     }
 
-    if (url.pathname === '/api/usage/insights' && req.method === 'GET') {
+    const viewer = async (asked) => {
       const hid = await home(user.uid);
-      if (!hid) return json(200, { owner: false, people: [], data: null, reason: 'Join a household in Hive to see insights' });
+      if (!hid) return { hid: null };
       const owner = (await role(hid, user.uid)) === 'owner';
       const people = owner ? await members(hid) : [];
-      const asked = url.searchParams.get('person');
+      // The owner sees everyone or one person; anyone else only themselves.
       const uid = owner ? (people.some((p) => p.id === asked) ? asked : null) : user.uid;
-      const app = /^[a-z0-9-]{1,32}$/.test(url.searchParams.get('app') || '') ? url.searchParams.get('app') : null;
-      const data = await report({ hid, uid, app, days: url.searchParams.get('days') || 30 });
-      return json(200, { owner, people: people.map(({ id, name }) => ({ id, name, me: id === user.uid })), data });
+      return { hid, owner, uid, people: people.map(({ id, name }) => ({ id, name, me: id === user.uid })) };
+    };
+    const appOf = (v) => (/^[a-z0-9-]{1,32}$/.test(v || '') ? v : null);
+
+    if (url.pathname === '/api/usage/insights' && req.method === 'GET') {
+      const v = await viewer(url.searchParams.get('person'));
+      if (!v.hid) return json(200, { owner: false, people: [], data: null, reason: 'Join a household in Hive to see insights' });
+      const data = await report({ hid: v.hid, uid: v.uid, app: appOf(url.searchParams.get('app')), days: url.searchParams.get('days') || 30 });
+      return json(200, { owner: v.owner, people: v.people, data });
+    }
+
+    if (url.pathname === '/api/usage/clickmap' && req.method === 'GET') {
+      const app = appOf(url.searchParams.get('app'));
+      if (!app) return json(400, { error: 'Pick an app' });
+      const v = await viewer(url.searchParams.get('person'));
+      if (!v.hid) return json(200, { data: null, reason: 'Join a household in Hive to see insights' });
+      const data = await taps({ hid: v.hid, uid: v.uid, app, screen: url.searchParams.get('screen'), device: url.searchParams.get('device'), days: url.searchParams.get('days') || 30 });
+      return json(200, { data });
+    }
+
+    if (url.pathname === '/api/usage/read' && req.method === 'POST') {
+      const body = await req.json().catch(() => ({}));
+      const v = await viewer(body.person);
+      if (!v.hid) return json(200, { reads: [] });
+      const days = Math.min(90, Math.max(1, Math.round(Number(body.days) || 30)));
+      const data = await report({ hid: v.hid, uid: v.uid, app: appOf(body.app), days });
+      return json(200, await read(data, { days, question: typeof body.question === 'string' ? body.question : '' }));
     }
     return json(404, { error: 'Not found' });
   } catch (e) {
