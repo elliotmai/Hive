@@ -80,6 +80,9 @@ export const CATALOG = {
   // Land: look for land and homes against rules you set (acres, barns, price, how far from work or a job).
   // Yours alone. Listings are pasted in (listing sites forbid scraping); public maps add drive times and flood zones.
   land: { name: 'Land', color: '#2b6a3a', glyph: 'map', audience: 'anyone', personal: true, native: true, blurb: 'Find land and homes that fit what you want, and how far each is from work or a job. Private to you.' },
+  // Flight Watch: watches flights on airlines you pick between places you pick, finds events worth flying to, checks everyone's
+  // calendar, pings your phone, and builds a Wander trip once you approve. Never books or buys anything (netlify/lib/hiveFlights.mjs).
+  flights: { name: 'Flight Watch', color: '#2a5890', glyph: 'plane', audience: 'anyone', personal: true, native: true, blurb: 'Watches flights on the airlines you pick, finds events worth a trip, checks calendars, and builds a Wander trip when you approve.' },
   // Workshop: Claude's side projects and ideas (brain.workshop), logged by Claude sessions through the Hive Brain connector.
   // You answer with taps. Also shown on the Hive TV.
   workshop: { name: 'Workshop', color: '#4b43b8', glyph: 'flask', audience: 'household', native: true, blurb: 'Side projects and ideas Claude is working on, with a tap to like one, pass, or move it up my list.' },
@@ -113,7 +116,7 @@ export const GROUPS = {
   Farm: ['board', 'galaxyfarm', 'znt', 'cattlegraph'],
   Kitchen: ['kitchenhub', 'letseat'],
   Home: ['pool', 'property'],
-  Travel: ['wander', 'aerologger'],
+  Travel: ['wander', 'aerologger', 'flights'],
   Together: ['ourden', 'journal', 'sidequest'],
   Health: ['stimultrack', 'alcohol'],
   Money: ['finances', 'jobs'],

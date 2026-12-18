@@ -25,6 +25,7 @@ export const APPS = [
   ['finances', 'Finances'],
   ['jobs', 'Job Search'],
   ['land', 'Land'],
+  ['flights', 'Flight Watch'],
   ['folks', 'Folks'],
   ['wander', 'Wander'],
   ['den', 'Our Den'],

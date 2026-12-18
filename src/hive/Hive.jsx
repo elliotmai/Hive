@@ -76,6 +76,7 @@ const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calen
 const Notes = lazy(() => import('./Notes').then((m) => ({ default: m.Notes })));
 const Folks = lazy(() => import('./Folks').then((m) => ({ default: m.Folks })));
 const Land = lazy(() => import('./Land').then((m) => ({ default: m.Land })));
+const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
 const Tasks = lazy(() => import('./Tasks').then((m) => ({ default: m.Tasks })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
@@ -522,6 +523,13 @@ export function Hive() {
         // data-private: usage tracking never names what's tapped in here (public/hive-track.js); searches and places are personal.
         <div className={`hive-view land-view${paneOf('land') ? ` pane-${paneOf('land')}` : ''}`} data-app-view="land" data-private="">
           <Suspense fallback={null}><Land onHome={toolHome('land')} signedIn={!!user} /></Suspense>
+        </div>
+      )}
+
+      {(view === 'flights' || side === 'flights') && (
+        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); routes, events and travelers are personal.
+        <div className={`hive-view flights-view${paneOf('flights') ? ` pane-${paneOf('flights')}` : ''}`} data-app-view="flights" data-private="">
+          <Suspense fallback={null}><Flights onHome={toolHome('flights')} signedIn={!!user} /></Suspense>
         </div>
       )}
 
