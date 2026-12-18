@@ -190,7 +190,7 @@ button.hs-row:hover { background: color-mix(in srgb, var(--app) 5%, transparent)
 .hmap-isles { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-evenly; align-items: flex-start; gap: 8px 0; }
 .hisle {
   --sz: 60px;
-  position: relative; width: calc(var(--sz) + 10px); min-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  position: relative; width: calc(var(--sz) + 8px); min-width: 66px; display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 4px 0; border-radius: 18px; text-align: center;
   transform: translate(var(--nx, 0), var(--ny, 0));
 }
