@@ -347,3 +347,14 @@ export function freeTogether(events, day, people, { minutes = 60, from = 8, to =
 
 /** Owners in these events ("" is the person themselves). */
 export const peopleIn = (events) => [...new Set(events.map((e) => e.owner || ''))];
+
+/**
+ * What to ask the server for. The day view fetches its whole week, so the
+ * dial's week strip can show which days are busy and stepping a day is instant.
+ */
+export function fetchRange(view, anchor) {
+  return rangeFor(view === 'day' ? 'week' : view, anchor);
+}
+
+/** The view whose steps the prefetch follows (a day view prefetches weeks). */
+export const fetchView = (view) => (view === 'day' ? 'week' : view);
