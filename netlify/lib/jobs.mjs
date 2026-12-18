@@ -1322,6 +1322,13 @@ export async function tailorFor(ctx, appId, { claude, f = fetch } = {}) {
       changes: list(plan.changes, 12, 200), matched: list(plan.matched, 25, 60), missing: list(plan.missing, 15, 80),
       kept: built.kept.slice(0, 8), withheld, risks, applied: built.applied, thin: !job || job.length < 300,
     });
+    // The cover letter is rewritten for the same posting, so it matches the resume that was just built. Status is left alone.
+    try {
+      if (profile.apply_mode !== 'off') {
+        const packet = await buildPacket(profile, { title: app.title, company: app.company, location: app.location, summary: (job || app.summary || '').slice(0, 6000) }, { claude });
+        await ctx.as((tx) => tx`update jobs.applications set packet = ${tx.json(packet)}, updated_at = now() where id = ${appId}`);
+      }
+    } catch (e) { console.warn('[jobs] cover letter failed:', e.message); }
     return true;
   } catch (e) {
     console.warn('[jobs] tailoring failed:', e.message);
