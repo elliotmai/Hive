@@ -35,6 +35,12 @@ import { Spotlight } from './Spotlight';
 import { DevBadge } from './DevBadge';
 import { WidgetActions } from './live';
 import { WIDGETS, signals, useLiveBoard, widgetIds } from './widgets';
+import { islandSoon, todayIn } from './folksModel';
+
+/** Folks' island line from the copy Folks keeps on this device (a count only; Folks itself is private). */
+const folksSoonLine = (now) => {
+  try { return islandSoon(JSON.parse(localStorage.getItem('hive.folks.cache') || 'null'), todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, now)); } catch { return null; }
+};
 import { homeView, showView, viewIn } from './nav';
 import { TABLET_QUERY } from './device';
 import { useFaceSwitch } from './useFaceSwitch';
@@ -216,7 +222,7 @@ export function Hive() {
   const faces = useFaceSwitch(data?.screen?.people || null, { hold: teaching });
   const now = new Date(useTick(30000));
   const minute = Math.floor(now.getTime() / 60000);
-  const sig = useMemo(() => signals(data, now), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sig = useMemo(() => ({ ...signals(data, now), folksSoon: folksSoonLine(now) }), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Badges: what's waiting in each app, from the same feed as the widgets.
   const brainWaiting = useBrainBadge(accountsOn && user?.verified ? user.uid : null);
