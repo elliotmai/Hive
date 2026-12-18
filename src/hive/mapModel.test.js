@@ -26,6 +26,8 @@ test('island lines say something real or nothing', () => {
   assert.equal(islandLine('hivetasks', { overdue: 2 }), '2 overdue');
   assert.equal(islandLine('brain', {}, { brain: 2 }), '2 need you');
   assert.equal(islandLine('notes', {}, {}), null);
+  assert.equal(islandLine('folks', { folksSoon: '2 soon' }), '2 soon');
+  assert.equal(islandLine('folks', {}), null);
   assert.equal(islandLine('wander'), null);
 });
 

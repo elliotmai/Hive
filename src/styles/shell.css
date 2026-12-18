@@ -63,7 +63,7 @@
 .hs-switch[aria-pressed="true"] { background: var(--app); color: #fff; }
 :is(.hs-hive, .hs-ib, .hs-switch, .hs-fab, .hs-row, .hs-btn):active:not(:disabled) { transform: scale(.96); }
 
-.hs-body { flex: 1; min-height: 0; padding: 0 max(var(--s4), env(safe-area-inset-right, 0px)) var(--s4) max(var(--s4), env(safe-area-inset-left, 0px)); }
+.hs-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 0 max(var(--s4), env(safe-area-inset-right, 0px)) var(--s4) max(var(--s4), env(safe-area-inset-left, 0px)); }
 .hs-has-dock .hs-body { padding-bottom: calc(var(--hs-dock-h) + var(--s4) + env(safe-area-inset-bottom, 0px)); }
 
 /* Ask bar + main action, floating at the bottom */
@@ -141,7 +141,7 @@ button.hs-row:hover { background: color-mix(in srgb, var(--app) 5%, transparent)
 .hs-sheet-title { margin: 0; font-family: var(--font-display); font-size: 24px; line-height: 1.15; font-weight: 800; letter-spacing: -.015em; text-wrap: balance; }
 .hs-sheet-status { margin: 4px 0 0; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
 .hs-sheet-head .hs-ib { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.hs-tabs { display: flex; gap: 4px; margin: var(--s1) var(--s4) var(--s2); padding: 4px; border-radius: 14px; background: color-mix(in oklch, var(--app, var(--ink)) 10%, var(--sunken)); overflow-x: auto; }
+.hs-tabs { flex: none; display: flex; gap: 4px; margin: var(--s1) var(--s4) var(--s2); padding: 4px; border-radius: 14px; background: color-mix(in oklch, var(--app, var(--ink)) 10%, var(--sunken)); overflow-x: auto; }
 .hs-tabs button { flex: 1; min-height: 40px; padding: 0 12px; border-radius: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .hs-tabs button.on { background: var(--card); color: var(--app, var(--ink)); box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
 .hs-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s4) var(--s5); }

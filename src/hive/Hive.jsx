@@ -35,6 +35,12 @@ import { Spotlight } from './Spotlight';
 import { DevBadge } from './DevBadge';
 import { WidgetActions } from './live';
 import { WIDGETS, signals, useLiveBoard, widgetIds } from './widgets';
+import { islandSoon, todayIn } from './folksModel';
+
+/** Folks' island line from the copy Folks keeps on this device (a count only; Folks itself is private). */
+const folksSoonLine = (now) => {
+  try { return islandSoon(JSON.parse(localStorage.getItem('hive.folks.cache') || 'null'), todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, now)); } catch { return null; }
+};
 import { homeView, showView, viewIn } from './nav';
 import { TABLET_QUERY } from './device';
 import { useFaceSwitch } from './useFaceSwitch';
@@ -135,11 +141,11 @@ export function Hive() {
   const look = { ...DEFAULT_LOOK, ...fromSaved(storedLook) };
   const setLook = useCallback((f) => setStoredLook((l) => (typeof f === 'function' ? f({ ...DEFAULT_LOOK, ...fromSaved(l) }) : f)), [setStoredLook]);
   const [photo, setPhoto] = useStored('hive.wallpaperPhoto', null);
-  const { theme } = useTheme();
+  const { dark: themeDark } = useTheme();
   const wall = look.wallpaper === 'photo' && photo ? { css: `center / cover no-repeat url(${photo.dataUrl})`, dark: photo.dark } : WALLPAPERS[look.wallpaper] || WALLPAPERS.honey;
   const accent = accentFor(look, photo);
   const inTab = useCallback((id) => opensInTab(id, look), [look.inside, look.external]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wallDark = look.dim || (['honey', 'plain'].includes(look.wallpaper) || !WALLPAPERS[look.wallpaper] && look.wallpaper !== 'photo' ? theme === 'dark' : !!wall.dark);
+  const wallDark = look.dim || (['honey', 'plain'].includes(look.wallpaper) || !WALLPAPERS[look.wallpaper] && look.wallpaper !== 'photo' ? themeDark : !!wall.dark);
   // The fridge tablet (opens to the board, or drifts back to it) keeps the icon home unless someone picks the map.
   const mapHome = homeStyle(look, s.start === 'board' || idle === 'board') === 'map';
 
@@ -216,7 +222,7 @@ export function Hive() {
   const faces = useFaceSwitch(data?.screen?.people || null, { hold: teaching });
   const now = new Date(useTick(30000));
   const minute = Math.floor(now.getTime() / 60000);
-  const sig = useMemo(() => signals(data, now), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sig = useMemo(() => ({ ...signals(data, now), folksSoon: folksSoonLine(now) }), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Badges: what's waiting in each app, from the same feed as the widgets.
   const brainWaiting = useBrainBadge(accountsOn && user?.verified ? user.uid : null);
@@ -667,7 +673,8 @@ export function Hive() {
           <Settings start={sheet === 'settings' ? null : sheet} user={user} recovering={recovering} account={account} onClose={() => setSheet(null)}
           settings={{ ...s, idle }} setSettings={(f) => setSettings(f({ ...s, idle }))}
           onLook={() => setSheet('look')} onEdit={() => { setSheet(null); setEditing(true); }}
-          onResetLayout={() => setStored(defaultLayout())} />
+          onResetLayout={() => setStored(defaultLayout())}
+          look={look} setLook={setLook} fridge={s.start === 'board' || idle === 'board'} />
         </Suspense>
       )}
     </div>
