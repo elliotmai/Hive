@@ -1,28 +1,38 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import '@/styles/brain.css';
-import { useBrain, useMessages, searchBrain, disputeFact } from './brainData';
-import { headline } from './brainHeadline';
-import { needsYou, heldAsks, workKey, readableTitles, linkFor, usage, knowledgeBy, label, ago, compact, eventsFor, messageList, system } from './brainModel';
-import { SolarCanvas } from './SolarCanvas';
-import { Live } from './Live';
-import { planets, fireFor } from './tvModel';
-import { CaretDown, CaretLeft, CaretRight } from '@phosphor-icons/react';
+import '@/styles/orbit.css';
+import { useBrain, useMessages, useStream, searchBrain, disputeFact } from './brainData';
+import { needsYou, heldAsks, workKey, linkFor, usage, knowledgeBy, label, ago, compact, messageList, readableTitles } from './brainModel';
+import { liveSessions } from './liveModel';
+import { orbitWorld } from './orbitModel';
+import { Live, Log } from './Live';
+import { Orbit } from './Orbit';
+import { SessionCard } from './SessionCard';
+import { AppShell, DetailSheet, Module, Row, useListView } from './shell';
+import { CaretDown, CaretRight } from '@phosphor-icons/react';
 
 /**
  * Hive Brain: every Claude session, agent and fact your household's work
- * reports, in five views (Live: your own sessions, step by step). Reads as the signed-in person, so each person sees
- * their own work and their household's, never anyone's private work.
+ * reports. Opens on the orbit (Orbit.jsx: projects round the brain, sessions
+ * as moons, what needs you glowing), with Live (your own sessions, step by
+ * step), Needs you (with On hold and Messages), Usage and Knows one tap away.
+ * Reads as the signed-in person, so each person sees their own work and their
+ * household's, never anyone's private work. Hive TV draws the same data its
+ * own way (TV.jsx) and is not changed by this view.
  */
 const VIEWS = [
+  { id: 'orbit', name: 'Orbit' },
   { id: 'live', name: 'Live' },
-  { id: 'solar', name: 'Solar system' },
   { id: 'needs', name: 'Needs you' },
   { id: 'usage', name: 'Usage' },
-  { id: 'brain', name: 'Brain' },
+  { id: 'brain', name: 'Knows' },
 ];
+const FILTERS = [{ id: 'all', name: 'Everything' }, { id: 'live', name: 'Working now' }, { id: 'need', name: 'Needs you' }];
+const OLD_VIEW = { solar: 'orbit' }; // a remembered view from before the orbit
 
 export function Brain({ onHome, signedIn, me }) {
-  const [view, setView] = useState(() => { try { return localStorage.getItem('hive.brain.view') || 'live'; } catch { return 'live'; } });
+  const [view, setView] = useState(() => { try { const v = localStorage.getItem('hive.brain.view') || 'orbit'; return OLD_VIEW[v] ?? (VIEWS.some((x) => x.id === v) ? v : 'orbit'); } catch { return 'orbit'; } });
+  const list = useListView('brain');
   const brain = useBrain(signedIn);
   const { error, loading, reload, fresh, live } = brain;
   // Titles a person can read, even for work reported before the reporter learned to name it.
@@ -35,32 +45,45 @@ export function Brain({ onHome, signedIn, me }) {
   const msgs = useMessages(signedIn);
   const letters = useMemo(() => messageList(msgs.messages, me, msgs.mates), [msgs.messages, me, msgs.mates]);
   const unread = letters.filter((m) => m.unread).length;
+  // The person's own sessions stream their steps (owner only): the orbit's lanes and moons read them.
+  const lives = useMemo(() => (data && me ? liveSessions(data.nodes, data.events, me, now) : []), [data, me, now]);
+  const stream = useStream(useMemo(() => lives.flatMap((s) => s.ids), [lives]), me, view === 'orbit' && lives.length > 0, 600);
+  const [filter, setFilter] = useState('all');
+  const [query, setQuery] = useState('');
+  const onAsk = (text) => { setQuery(text); pick('brain'); };
+  const onOrbit = view === 'orbit' && !list.on;
 
   return (
-    <div className="brain">
-      <header className="brain-top">
-        <button type="button" className="brain-home" onClick={onHome} aria-label="Home"><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
-        <h1>Brain</h1>
-        {signedIn && data && <span className={`brain-live ${live ? 'is-on' : ''}`} title={live ? 'Updating live' : 'Reconnecting; catching up every 30 seconds'}>{live ? 'Live' : 'Catching up'}</span>}
-        <nav className="brain-tabs" role="tablist">
+    <AppShell app="brain" onHome={onHome} tone="ink" className={`brain${onOrbit ? ' ob-dark' : ''}`}
+      list={view === 'orbit' ? { ...list, objectLabel: 'Orbit' } : undefined}
+      ask={{ placeholder: 'Ask what the brain knows', onAsk }}>
+      <div className="ob-views">
+        <nav className="ob-tabs-row" role="tablist" aria-label="Brain sections">
           {VIEWS.map((v) => (
             <button key={v.id} type="button" role="tab" aria-selected={view === v.id} onClick={() => pick(v.id)}>
               {v.name}{v.id === 'needs' && waiting.length + unread ? <span className="brain-count">{waiting.length + unread}</span> : null}
             </button>
           ))}
         </nav>
-      </header>
-      <main className="brain-body">
+        {onOrbit && data && (
+          <div className="ob-filter" role="group" aria-label="Show on the orbit">
+            {FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.name}</button>)}
+          </div>
+        )}
+        {signedIn && data && <span className={`brain-live ${live ? 'is-on' : ''}`} title={live ? 'Updating live' : 'Reconnecting; catching up every 30 seconds'}>{live ? 'Live' : 'Catching up'}</span>}
+      </div>
+      <div className={`brain-body${onOrbit ? ' is-orbit' : ''}`}>
         {!signedIn && <Empty title="Sign in to see the brain">It shows your household&apos;s work, so it needs your Hive account.</Empty>}
         {signedIn && loading && <Empty title="Loading the brain…" />}
-        {signedIn && error && <Empty title="The brain could not load">{String(error.message || error)} <button type="button" onClick={reload}>Try again</button></Empty>}
+        {signedIn && error && <Empty title="The brain could not load">{String(error.message || error)} <button type="button" className="hs-btn" onClick={reload}>Try again</button></Empty>}
+        {data && view === 'orbit' && !list.on && <Orbit data={data} me={me} now={now} fresh={fresh} waiting={waiting} onDone={brain.markDone} onHold={brain.markHeld} lives={lives} stream={stream} filter={filter} />}
+        {data && view === 'orbit' && list.on && <ProjectList data={data} me={me} now={now} waiting={waiting} lives={lives} />}
         {data && view === 'live' && <Live data={data} me={me} now={now} />}
-        {data && view === 'solar' && <Solar data={data} fresh={fresh} now={now} me={me} />}
         {data && view === 'needs' && <NeedsYou items={waiting} held={held} now={now} msgs={msgs} letters={letters} nodes={data.nodes} onDone={brain.markDone} onHold={brain.markHeld} />}
         {data && view === 'usage' && <Usage data={data} now={now} />}
-        {data && view === 'brain' && <Knowledge rows={data.knowledge} onChanged={reload} />}
-      </main>
-    </div>
+        {data && view === 'brain' && <Knowledge rows={data.knowledge} onChanged={reload} query={query} />}
+      </div>
+    </AppShell>
   );
 }
 
@@ -68,152 +91,30 @@ function Empty({ title, children }) {
   return <div className="brain-empty"><h2>{title}</h2>{children ? <p>{children}</p> : null}</div>;
 }
 
-const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-
-const STATUS = { working: 'Working', waiting: 'Waiting on you', idle: 'Idle', done: 'Done', failed: 'Failed' };
-
-/* ---------- Solar system ---------- */
-
-const EVENT_NAME = { subagent_start: 'Subagent started', subagent_stop: 'Subagent finished', start: 'Started', prompt: 'Asked', reply: 'Replied', note: 'Note', learned: 'Learned', done: 'Finished', decision: 'Decided', update: 'Update', answered: 'You answered', end: 'Ended' };
-
-/**
- * The brain's solar system, drawn exactly as Hive TV draws it (SolarCanvas):
- * every project as a planet, the quiet ones dimmed, live sessions as moons
- * haloed by whose move it is, and a comet whenever something reports. Tap a
- * planet for its sessions, a moon for that session.
- */
-const SKY_W = 1040, SKY_H = 872;
-function Solar({ data, fresh, now, me }) {
-  const nodes = data.nodes;
-  const P = useMemo(() => planets(nodes, data.events, now, { edges: data.edges }), [nodes, data.events, data.edges, now]);
-  const fire = useRef(null);
-  const seen = useRef(null);
-  const [pick, setPick] = useState(null); // { kind: 'planet' | 'moon', id }
-  useEffect(() => {
-    // The first pass only learns what already happened; later ones fire.
-    const first = !seen.current;
-    seen.current ??= new Set();
-    for (const e of fresh) {
-      if (seen.current.has(e.id)) continue;
-      seen.current.add(e.id);
-      if (!first) fire.current?.(fireFor(e, nodes, P));
-    }
-  }, [fresh, nodes]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
-  const sys = useMemo(() => system(nodes, data.edges), [nodes, data.edges]);
-  const planetOf = (id) => sys.find((p) => p.node.id === id || p.moons.some((m) => m.node.id === id));
-  const node = pick ? byId.get(pick.id) : null;
-  const planet = pick ? planetOf(pick.id) : null;
-  const subsOf = (id) => nodes.filter((n) => n.parent_id === id && n.kind === 'subagent');
-
+/* The orbit as a plain list: every project with its sessions; a session opens in the detail sheet. */
+function ProjectList({ data, me, now, waiting, lives }) {
+  const world = useMemo(() => orbitWorld(data.nodes, data.events, { now, needs: waiting, edges: data.edges }), [data, now, waiting]);
+  const stream = useStream(useMemo(() => lives.flatMap((s) => s.ids), [lives]), me, lives.length > 0, 600);
+  const [open, setOpen] = useState(null);
+  const liveOf = new Map(lives.flatMap((l) => l.ids.map((id) => [id, l])));
+  const hit = open && world.flatMap((p) => p.sessions.map((s) => ({ s, p }))).find((x) => x.s.id === open);
+  const STATE = { working: 'Working', waiting: 'Needs you', done: 'Done' };
   return (
-    <div className="solar-tv">
-      <div className="solar-sky">
-        <SolarCanvas planets={P} fireRef={fire} width={SKY_W} height={SKY_H} className="solar-canvas" onPick={(h) => setPick(h)} />
-      </div>
-      <aside className="solar-side">
-        {node && (pick.kind === 'moon' || MOON_KINDS.has(node.kind) || node.kind === 'subagent') ? (
-          <SessionCard node={node} planet={planet?.node} nodes={nodes} events={data.events} subs={subsOf(node.id)} me={me} now={now}
-            onPick={(id) => setPick({ kind: 'moon', id })} onBack={() => setPick(planet ? { kind: 'planet', id: planet.node.id } : null)} />
-        ) : planet ? (
-          <div className="session-card">
-            <button type="button" className="side-back" onClick={() => setPick(null)}><CaretLeft weight="bold" aria-hidden="true" />All projects</button>
-            <p className="card-kind">{planet.node.kind === 'repo' ? 'Repository' : planet.node.kind === 'app' ? 'App' : 'Project'}</p>
-            <h2>{label(planet.node)}</h2>
-            <ul className="brain-list">
-              {[...planet.moons].sort((a, b) => String(b.node.last_seen_at).localeCompare(String(a.node.last_seen_at))).slice(0, 30).map((m) => (
-                <li key={m.node.id}>
-                  <button type="button" className="row" onClick={() => setPick({ kind: 'moon', id: m.node.id })}>
-                    <span className={`dot st-${m.node.status}`} aria-hidden="true" />
-                    <span className="grow">{m.node.title}</span>
-                    <span className="muted">{ago(m.node.last_seen_at, now)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : (
-          <div className="session-card">
-            <h2>Projects</h2>
-            <p className="muted small">Tap a planet or a moon. Dimmed planets have nothing working right now.</p>
-            <ul className="brain-list">
-              {P.map((p) => (
-                <li key={p.id}>
-                  <button type="button" className={`row ${p.dim ? 'is-dim' : ''}`} onClick={() => setPick({ kind: 'planet', id: p.id })}>
-                    <span className="swatch" style={{ background: p.color || '#7c8cff' }} aria-hidden="true" />
-                    <span className="grow">{p.name}</span>
-                    <span className="muted">{p.active ? `${p.active} working` : 'quiet'}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </aside>
-    </div>
-  );
-}
-
-const KIND = { session: 'Claude Code session', thread: 'Project thread', chat: 'claude.ai chat', task: 'Commit', subagent: 'Subagent' };
-
-/* The sky's instruments: what's running, how busy the last day was, and a replay's clock. */
-const MOON_KINDS = new Set(['session', 'chat', 'thread', 'task']);
-
-function SessionCard({ node, planet, nodes, events, subs, me, now, onPick, onBack }) {
-  const list = eventsFor(events, node.id, 12);
-  // A few words on what each event did, then the full summary when it says more.
-  const lineOf = (e) => {
-    const head = (e.type !== 'prompt' && headline(e, { node, events })) || EVENT_NAME[e.type] || e.type;
-    const sum = String(e.summary || '').trim();
-    const said = head.replace(/…$/, '').toLowerCase();
-    return { head, more: sum && !sum.toLowerCase().includes(said) ? sum : '' };
-  };
-  const next = list.find((e) => e.next_owner);
-  const href = linkFor(node, nodes);
-  const parent = node.kind === 'subagent' ? nodes.find((n) => n.id === node.parent_id) : null;
-  const where = node.attrs?.url?.includes('/project/') ? 'Open the thread' : href?.includes('github.com') ? 'Open on GitHub' : node.kind === 'subagent' ? 'Open its session' : 'Open in Claude';
-  return (
-    <div className="session-card">
-      <button type="button" className="side-back" onClick={onBack}><CaretLeft weight="bold" aria-hidden="true" />{parent ? short(parent.title, 30) : planet ? label(planet) : 'Back'}</button>
-      <p className="card-kind">{KIND[node.kind] ?? node.kind}</p>
-      <h2>{node.title}</h2>
-      <p className="muted">
-        <span className={`dot st-${node.status}`} aria-hidden="true" /> {STATUS[node.status] ?? node.status} · seen {ago(node.last_seen_at, now)} ago
-        {me && node.owner_id && node.owner_id !== me ? ' · a housemate’s' : ''}{node.visibility === 'private' ? ' · private' : ''}
-      </p>
-      {href ? <p><a className="btn" href={href} target="_blank" rel="noreferrer">{where}</a></p>
-        : (node.kind === 'session' || node.kind === 'chat') && <p className="muted small">No link yet: it started before the brain kept them.</p>}
-      {next?.next_line && <p className={`next next-${next.next_owner}`}><b>{next.next_owner === 'you' ? 'YOU' : next.next_owner === 'claude' ? 'CLAUDE' : 'NOTHING'}:</b> {next.next_line}</p>}
-      {node.attrs?.branch && <p className="muted">Branch <code>{node.attrs.branch}</code></p>}
-      {node.attrs?.commit && <p className="muted">Commit <code>{node.attrs.commit}</code></p>}
-      {subs.length > 0 && (
-        <>
-          <h3 className="side-sub">Subagents</h3>
-          <ul className="brain-list">
-            {subs.map((x) => (
-              <li key={x.id}>
-                <button type="button" className="row" onClick={() => onPick(x.id)}>
-                  <span className={`dot st-${x.status}`} aria-hidden="true" />
-                  <span className="grow">{x.title}</span>
-                  <span className="muted">{ago(x.last_seen_at, now)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+    <div className="ob-list">
+      {world.map((p) => (
+        <Module key={p.id} title={`${p.name}${p.needs.length ? ` · ${p.needs.length} need you` : p.working ? ` · ${p.working} working` : ''}`}>
+          {p.sessions.length
+            ? p.sessions.map((s) => <Row key={s.id} lead={<span className="ob-dot" style={{ background: p.color }} />} title={s.title} detail={STATE[s.state]} trail={ago(s.last?.at ?? s.node.last_seen_at, now)} onClick={() => setOpen(s.id)} />)
+            : <Row title="Quiet" detail="No sessions in the last day" />}
+        </Module>
+      ))}
+      {hit && (
+        <DetailSheet app="brain" title={hit.s.title} status={`${hit.p.name} · ${STATE[hit.s.state]}`} onClose={() => setOpen(null)}>
+          {liveOf.get(hit.s.id)
+            ? <div className="ob-sheet-log"><Log session={liveOf.get(hit.s.id)} rows={stream.rows} stream={stream} now={now} pane="log" onBack={() => setOpen(null)} /></div>
+            : <SessionCard node={hit.s.node} planet={hit.p.node} nodes={data.nodes} events={data.events} subs={hit.s.subs} me={me} now={now} onPick={setOpen} onBack={() => setOpen(null)} />}
+        </DetailSheet>
       )}
-      {list.length > 0 && (
-        <ol className="timeline">
-          {list.map((e) => (
-            <li key={e.id}>
-              <span className="when">{ago(e.at, now)}</span>
-              <span><b>{lineOf(e).head}</b>{lineOf(e).more ? ` · ${lineOf(e).more}` : ''}{e.next_line ? <em className="tl-next"> {e.next_owner === 'you' ? 'You' : e.next_owner === 'claude' ? 'Claude' : ''}{e.next_owner && e.next_owner !== 'nothing' ? ': ' : ''}{e.next_line}</em> : null}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      {!list.length && <p className="muted">No events in the last two weeks.</p>}
     </div>
   );
 }
@@ -385,8 +286,9 @@ function Usage({ data, now }) {
 
 /* ---------- Brain (knowledge) ---------- */
 
-function Knowledge({ rows, onChanged }) {
-  const [q, setQ] = useState('');
+function Knowledge({ rows, onChanged, query = '' }) {
+  const [q, setQ] = useState(query);
+  useEffect(() => { if (query) setQ(query); }, [query]);
   const [hits, setHits] = useState(null);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
