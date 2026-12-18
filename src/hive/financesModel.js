@@ -90,3 +90,74 @@ export function runway(active, now = new Date(), days = 30) {
   });
   return { charges, weeks, total: charges.reduce((n, c) => n + (c.amount || 0), 0) };
 }
+
+/**
+ * Packs circles into a tight pile for the bubbles view: biggest in the
+ * middle, each next one set against the pile as close to the middle as it
+ * can go without touching another. `aspect` is the field's width / height,
+ * so a wide field gets a wide pile. Returns circles in the same units as
+ * the radii given, with the pile's bounding box ({ circles, minX, minY,
+ * width, height }); the view scales that box to fit.
+ */
+export function packBubbles(items, aspect = 1, gap = 0.04) {
+  const sorted = [...items].sort((a, b) => b.r - a.r);
+  const placed = [];
+  const g = (sorted[0]?.r || 1) * gap;
+  const ax = Math.sqrt(Math.max(aspect, 0.2)); // stretch the "middle" so wide fields fill sideways
+  const cost = (x, y) => (x / ax) ** 2 + (y * ax) ** 2;
+  const fits = (x, y, r) => placed.every((p) => Math.hypot(p.x - x, p.y - y) >= p.r + r + g - 1e-9);
+  for (const it of sorted) {
+    const r = it.r;
+    if (!placed.length) { placed.push({ ...it, x: 0, y: 0 }); continue; }
+    let best = null;
+    const consider = (x, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const c = cost(x, y);
+      if (best && c >= best.c) return;
+      if (fits(x, y, r)) best = { x, y, c };
+    };
+    // Touching two placed circles at once.
+    for (let i = 0; i < placed.length; i++) {
+      const a = placed[i];
+      for (let j = i + 1; j < placed.length; j++) {
+        const b = placed[j];
+        const ra = a.r + r + g, rb = b.r + r + g;
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        if (d > ra + rb || d < Math.abs(ra - rb) || d === 0) continue;
+        const l = (ra * ra - rb * rb + d * d) / (2 * d);
+        const h = Math.sqrt(Math.max(ra * ra - l * l, 0));
+        const mx = a.x + (dx * l) / d, my = a.y + (dy * l) / d;
+        consider(mx + (h * dy) / d, my - (h * dx) / d);
+        consider(mx - (h * dy) / d, my + (h * dx) / d);
+      }
+      // Touching just this one, all the way round (for the second circle, and gaps).
+      for (let k = 0; k < 24; k++) {
+        const t = (k / 24) * Math.PI * 2;
+        consider(a.x + (a.r + r + g) * Math.cos(t), a.y + (a.r + r + g) * Math.sin(t));
+      }
+    }
+    placed.push({ ...it, x: best.x, y: best.y });
+  }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of placed) {
+    minX = Math.min(minX, p.x - p.r); maxX = Math.max(maxX, p.x + p.r);
+    minY = Math.min(minY, p.y - p.r); maxY = Math.max(maxY, p.y + p.r);
+  }
+  if (!placed.length) return { circles: [], minX: 0, minY: 0, width: 0, height: 0 };
+  return { circles: placed, minX, minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * The bubbles for the active charges: radius from what each costs a month
+ * (area is cost), with a floor so the smallest is still easy to tap, and the
+ * ones past `max` folded into one "more" bubble that opens the list.
+ */
+export function bubbleItems(active, max = 18, floor = 0.3) {
+  const sorted = [...active].sort(byMonthly);
+  const shown = sorted.length > max ? sorted.slice(0, max - 1) : sorted;
+  const rest = sorted.slice(shown.length);
+  const top = Math.sqrt(Math.max(...shown.map(monthly), 0)) || 1;
+  const items = shown.map((r, i) => ({ key: r.key, r: Math.max(Math.sqrt(monthly(r)) / top, floor), rank: i, charge: r }));
+  if (rest.length) items.push({ key: 'more', r: floor * 1.15, rank: items.length, more: rest.length, perMonth: rest.reduce((n, r) => n + monthly(r), 0) });
+  return items;
+}
