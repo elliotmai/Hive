@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowSquareOut, ArrowsClockwise, Binoculars, Car, CaretLeft, Check, MapPin, MapTrifold, Plus, Question, Sliders, Trash, WarningCircle, X,
+  ArrowSquareOut, ArrowsClockwise, Binoculars, Car, CaretDown, Check, MapPin, PencilSimple, Plus, Question, Sliders, Trash, WarningCircle, X,
 } from '@phosphor-icons/react';
 import '@/styles/land.css';
+import { AppShell, DetailSheet, Module, useListView } from './shell';
+import { LandMap } from './LandMap';
 import { callApi } from '@/data/api';
 import {
-  CONDITIONS, FIELDS, PRESETS, STATUSES, WEIGHTS, driveField, evaluate, headline, splitPlaces, isDriveField, minutesLabel, money, questions, rank, sayCriterion,
+  CONDITIONS, FIELDS, PRESETS, STATUSES, WEIGHTS, driveField, evaluate, hasSpot, headline, splitPlaces, isDriveField, minutesLabel, money, questions, rank, sayCriterion,
 } from './landModel';
 
 /**
@@ -52,6 +54,9 @@ export function Land({ onHome, signedIn }) {
   const [tab, setTab] = useState('matches');
   const [filter, setFilter] = useState('active');
   const [openId, setOpenId] = useState(null);
+  const [lastId, setLastId] = useState(null);
+  const open = (id) => { setOpenId(id); setLastId(id); };
+  const list = useListView('land');
   const [sheet, setSheet] = useState(null);
   const [note, setNote] = useState(null);
   const [busyId, setBusyId] = useState(null);
@@ -147,100 +152,171 @@ export function Land({ onHome, signedIn }) {
     if (id && id !== true) { setPick(id); store.set(PICK_KEY, id); }
   };
 
-  const common = { anchors, criteria, setSheet, send, enrich, busyId, note, clearNote: () => setNote(null) };
-
-  if (listing) {
-    return (
-      <div className="ld">
-        <ListingPage listing={listing} onBack={() => setOpenId(null)} {...common} />
-        {sheet && <Sheets sheet={sheet} onClose={() => setSheet(null)} send={send} enrich={enrich} anchors={anchors} searches={searches} search={search} setPick={(id) => { setPick(id); store.set(PICK_KEY, id); }} onGone={() => { setSheet(null); setOpenId(null); }} onMade={(id) => { setSheet(null); if (id && id !== true) { setOpenId(id); enrich(id, true); } }} refreshAll={refreshAll} />}
-      </div>
-    );
-  }
-
+  const pickList = (id) => { setPick(id); store.set(PICK_KEY, id); };
+  const sheetProps = {
+    send, enrich, anchors, searches, search, setPick: pickList, refreshAll,
+    onMade: (id) => { setSheet(null); if (id && id !== true) { setOpenId(id); enrich(id, true); } },
+  };
   const empty = !state.loading && !state.error && !searches.length;
+  const ready = signedIn && searches.length > 0;
+  const showMap = ready && tab === 'matches' && !list.on;
+  const counted = [['active', 'Active', counts.active], ['saved', 'Saved', counts.saved], ['toured', 'Toured', counts.toured], ['offer', 'Offer', counts.offer], ['passed', 'Passed', counts.passed]];
+  const offMap = ranked.filter((r) => !hasSpot(r.listing));
+  const findable = offMap.filter((r) => r.listing.address).length;
+
+  const sections = ready && (
+    <div className="hs-tabs ld-sections" role="tablist" aria-label="Land">
+      {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}
+    </div>
+  );
+  const noteBar = note && <div className="ld-note" role="status"><span>{note}</span><button type="button" onClick={() => setNote(null)} aria-label="Dismiss"><X weight="bold" aria-hidden="true" /></button></div>;
+  const hiddenFoot = hiddenIds.size > 0 && filter === 'active' && (
+    <p className="ld-quiet ld-foot">
+      {showHidden ? `Showing ${hiddenIds.size} that miss` : `${hiddenIds.size} hidden because they miss`} a must in “{search?.name}”.{' '}
+      <button type="button" className="ld-link" onClick={() => setShowHidden((v) => !v)}>{showHidden ? 'Hide them' : 'Show them'}</button>
+    </p>
+  );
 
   return (
     <div className="ld">
-      <header className="ld-top">
-        <button type="button" className="ld-home" onClick={onHome}><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
-        <h1><MapTrifold weight="bold" aria-hidden="true" />Land</h1>
-        {signedIn && searches.length > 0 && <button type="button" className="ld-add" onClick={() => setSheet({ type: 'listing' })}><Plus weight="bold" aria-hidden="true" />Add a place</button>}
-      </header>
-      <main className="ld-main">
-        <div className="ld-page">
-          {!signedIn && <div className="ld-empty"><h2>Sign in to Hive to search</h2><p>Land is private to you, so Hive needs to know it’s you.</p></div>}
-          {signedIn && (
-            <>
-              {note && <div className="ld-note" role="status"><span>{note}</span><button type="button" onClick={() => setNote(null)} aria-label="Dismiss"><X weight="bold" aria-hidden="true" /></button></div>}
-              {state.error && !listings.length && !searches.length && <div className="ld-empty"><h2>Land couldn’t load</h2><p>{state.error}</p><button type="button" className="ld-btn" onClick={load}><ArrowsClockwise weight="bold" aria-hidden="true" />Try again</button></div>}
-              {state.loading && !searches.length && !state.error && <p className="ld-quiet">Loading…</p>}
+      <AppShell app="land" onHome={onHome} className={`ld-shell${showMap ? ' is-map' : ''}`}
+        list={ready && tab === 'matches' ? { ...list, objectLabel: 'Map' } : undefined}
+        ask={{ placeholder: 'Ask about land' }}
+        fab={ready ? { icon: Plus, label: 'Add a place', onClick: () => setSheet({ type: 'listing' }) } : undefined}>
+        {showMap ? (
+          <div className="ld-mapview">
+            <LandMap rows={ranked} anchors={anchors} criteria={criteria} listings={listings} selectedId={lastId} onOpen={open} padBottom={ranked.length ? 132 : 0} />
+            <div className="ld-map-top">
+              {sections}
+              <div className="ld-filters" role="group" aria-label="Show">
+                <label className="ld-filter-pick">
+                  <span className="ld-sr">Show</span>
+                  <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+                    {counted.map(([v, l, n]) => <option key={v} value={v}>{l} ({n})</option>)}
+                  </select>
+                  <CaretDown size={14} weight="bold" aria-hidden="true" />
+                </label>
+                {(criteria || []).map((c, i) => ({ c, i })).filter(({ c }) => c.weight === 'must').map(({ c, i }) => (
+                  <button key={`${c.field}-${i}`} type="button" className="ld-must" onClick={() => setSheet({ type: 'rule', search, index: i })} aria-label={`Must: ${sayCriterion(c, anchors)}. Edit it`}>
+                    {sayCriterion(c, anchors)}
+                  </button>
+                ))}
+                {hiddenIds.size > 0 && filter === 'active' && (
+                  <button type="button" className="ld-must is-quiet" aria-pressed={showHidden} onClick={() => setShowHidden((v) => !v)}>
+                    {showHidden ? `Hide ${hiddenIds.size} that miss` : `${hiddenIds.size} hidden, show`}
+                  </button>
+                )}
+              </div>
+              {noteBar}
+            </div>
+            {!listings.length && (
+              <div className="ld-map-empty">
+                <h2>Add the first place</h2>
+                <p>Paste the text of a listing and Claude reads the acres, price, barns and the rest; you check it before it saves. Or type one in by hand.</p>
+                <button type="button" className="ld-btn is-primary" onClick={() => setSheet({ type: 'listing' })}><Plus weight="bold" aria-hidden="true" />Add a place</button>
+              </div>
+            )}
+            {listings.length > 0 && !ranked.length && (
+              <div className="ld-map-empty is-small"><p>{filter === 'active' ? 'Nothing active. Add a place, or pick Passed to bring one back.' : `Nothing marked ${filter}.`}</p></div>
+            )}
+            {ranked.length > 0 && (
+              <div className="ld-strip-wrap">
+                {offMap.length > 0 && (
+                  <p className="ld-offmap">
+                    {offMap.length} not on the map yet.{' '}
+                    {findable > 0 && <button type="button" className="ld-link" onClick={refreshAll}>Find {findable === 1 ? 'it' : 'them'}</button>}
+                  </p>
+                )}
+                <ul className="ld-strip" aria-label="Places, best match first">
+                  {ranked.map((r) => <li key={r.listing.id} data-id={r.listing.id}><Peek r={r} anchors={anchors} on={lastId === r.listing.id} onOpen={() => open(r.listing.id)} /></li>)}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="ld-page">
+            {!signedIn && <div className="ld-empty"><h2>Sign in to Hive to search</h2><p>Land is private to you, so Hive needs to know it’s you.</p></div>}
+            {signedIn && (
+              <>
+                {sections}
+                {noteBar}
+                {state.error && !listings.length && !searches.length && <div className="ld-empty"><h2>Land couldn’t load</h2><p>{state.error}</p><button type="button" className="ld-btn" onClick={load}><ArrowsClockwise weight="bold" aria-hidden="true" />Try again</button></div>}
+                {state.loading && !searches.length && !state.error && <p className="ld-quiet">Loading…</p>}
 
-              {empty && (
-                <section className="ld-start" aria-labelledby="ld-start-h">
-                  <h2 id="ld-start-h">What are you looking for?</h2>
-                  <p>Pick a starting point. Every rule is yours to change, add or remove afterward, and Land ranks what you find against them.</p>
-                  <ul className="ld-presets">
-                    {PRESETS.map((p) => (
-                      <li key={p.id}>
-                        <button type="button" className="ld-preset" onClick={() => pickPreset(p)}>
-                          <strong>{p.name}</strong><span>{p.blurb}</span>
-                          <small>{p.criteria.length ? `${p.criteria.length} rules to start` : 'No rules yet'}</small>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+                {empty && (
+                  <section className="ld-start" aria-labelledby="ld-start-h">
+                    <h2 id="ld-start-h">What are you looking for?</h2>
+                    <p>Pick a starting point. Every rule is yours to change, add or remove afterward, and Land ranks what you find against them.</p>
+                    <ul className="ld-presets">
+                      {PRESETS.map((p) => (
+                        <li key={p.id}>
+                          <button type="button" className="ld-preset" onClick={() => pickPreset(p)}>
+                            <strong>{p.name}</strong><span>{p.blurb}</span>
+                            <small>{p.criteria.length ? `${p.criteria.length} rules to start` : 'No rules yet'}</small>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
 
-              {searches.length > 0 && (
-                <>
-                  <div className="ld-tabs" role="tablist" aria-label="Land">
-                    {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'is-on' : ''} onClick={() => setTab(id)}>{label}</button>)}
-                  </div>
-
-                  {tab === 'matches' && (
-                    <>
-                      <div className="ld-chips" role="group" aria-label="Show">
-                        {[['active', 'Active', counts.active], ['saved', 'Saved', counts.saved], ['toured', 'Toured', counts.toured], ['offer', 'Offer', counts.offer], ['passed', 'Passed', counts.passed]].map(([v, l, n]) => (
-                          <button key={v} type="button" className="ld-chip" aria-pressed={filter === v} onClick={() => setFilter(v)}>{l}<b>{n}</b></button>
-                        ))}
+                {ready && tab === 'matches' && (
+                  <>
+                    <div className="ld-chips" role="group" aria-label="Show">
+                      {counted.map(([v, l, n]) => (
+                        <button key={v} type="button" className="ld-chip" aria-pressed={filter === v} onClick={() => setFilter(v)}>{l}<b>{n}</b></button>
+                      ))}
+                    </div>
+                    {!listings.length && (
+                      <div className="ld-empty">
+                        <h2>Add the first place</h2>
+                        <p>Copy the text of a listing and paste it in: Claude reads the acres, price, barns and the rest, and you check it before it saves. Or type one in by hand.</p>
+                        <button type="button" className="ld-btn is-primary" onClick={() => setSheet({ type: 'listing' })}><Plus weight="bold" aria-hidden="true" />Add a place</button>
                       </div>
-                      {!listings.length && (
-                        <div className="ld-empty">
-                          <h2>Add the first place</h2>
-                          <p>Copy the text of a listing and paste it in: Claude reads the acres, price, barns and the rest, and you check it before it saves. Or type one in by hand.</p>
-                          <button type="button" className="ld-btn is-primary" onClick={() => setSheet({ type: 'listing' })}><Plus weight="bold" aria-hidden="true" />Add a place</button>
-                        </div>
-                      )}
-                      {listings.length > 0 && !ranked.length && <p className="ld-quiet">{filter === 'active' ? 'Nothing active. Add a place, or open Passed to bring one back.' : `Nothing marked ${filter}.`}</p>}
-                      <ul className="ld-list">
-                        {ranked.map((r) => <li key={r.listing.id}><Card r={r} anchors={anchors} onOpen={() => setOpenId(r.listing.id)} /></li>)}
-                      </ul>
-                      {hiddenIds.size > 0 && filter === 'active' && (
-                        <p className="ld-quiet ld-foot">
-                          {showHidden ? `Showing ${hiddenIds.size} that miss` : `${hiddenIds.size} hidden because they miss`} a must in “{search?.name}”.{' '}
-                          <button type="button" className="ld-link" onClick={() => setShowHidden((v) => !v)}>{showHidden ? 'Hide them' : 'Show them'}</button>
-                        </p>
-                      )}
-                      {listings.length > 0 && <p className="ld-quiet ld-foot">Ranked against “{search?.name}”. A fact nobody has given counts for half, and shows as a question to ask. Places that miss a must are hidden.</p>}
-                    </>
-                  )}
+                    )}
+                    {listings.length > 0 && !ranked.length && <p className="ld-quiet">{filter === 'active' ? 'Nothing active. Add a place, or open Passed to bring one back.' : `Nothing marked ${filter}.`}</p>}
+                    <ul className="ld-list">
+                      {ranked.map((r) => <li key={r.listing.id}><Card r={r} anchors={anchors} onOpen={() => open(r.listing.id)} /></li>)}
+                    </ul>
+                    {hiddenFoot}
+                    {listings.length > 0 && <p className="ld-quiet ld-foot">Ranked against “{search?.name}”. A fact nobody has given counts for half, and shows as a question to ask. Places that miss a must are hidden.</p>}
+                  </>
+                )}
 
-                  {tab === 'wish' && <Wish searches={searches} search={search} anchors={anchors} setSheet={setSheet} setPick={(id) => { setPick(id); store.set(PICK_KEY, id); }} />}
-                  {tab === 'finding' && <Finding searches={searches} feeds={state.feeds || []} scan={state.scan} gmail={state.gmail || 0} send={send} load={load} setNote={setNote} />}
-                  {tab === 'places' && <Places anchors={anchors} jobs={jobs} addJobs={addJobs} setSheet={setSheet} refreshAll={refreshAll} hasListings={listings.length > 0} />}
-                </>
-              )}
-            </>
-          )}
-        </div>
-      </main>
-      {sheet && <Sheets sheet={sheet} onClose={() => setSheet(null)} send={send} enrich={enrich} anchors={anchors} searches={searches} search={search} setPick={(id) => { setPick(id); store.set(PICK_KEY, id); }} onGone={() => setSheet(null)} onMade={(id) => { setSheet(null); if (id && id !== true) { setOpenId(id); enrich(id, true); } }} refreshAll={refreshAll} />}
+                {ready && tab === 'wish' && <Wish searches={searches} search={search} anchors={anchors} setSheet={setSheet} setPick={pickList} />}
+                {ready && tab === 'finding' && <Finding searches={searches} feeds={state.feeds || []} scan={state.scan} gmail={state.gmail || 0} send={send} load={load} setNote={setNote} />}
+                {ready && tab === 'places' && <Places anchors={anchors} jobs={jobs} addJobs={addJobs} setSheet={setSheet} refreshAll={refreshAll} hasListings={listings.length > 0} />}
+              </>
+            )}
+          </div>
+        )}
+        {listing && !sheet && (
+          <PlaceSheet listing={listing} anchors={anchors} criteria={criteria} setSheet={setSheet} send={send} enrich={enrich} busyId={busyId}
+            note={note} clearNote={() => setNote(null)} onClose={() => setOpenId(null)} />
+        )}
+        {sheet && <Sheets sheet={sheet} onClose={() => setSheet(null)} onGone={() => { setSheet(null); setOpenId(null); }} {...sheetProps} />}
+      </AppShell>
     </div>
   );
 }
 
+/** A small card in the strip under the map. */
+function Peek({ r, anchors, on, onOpen }) {
+  const l = r.listing;
+  const d = anchors.map((a) => ({ a, d: l.drive?.[a.id] })).find((x) => x.d);
+  const bits = [l.price !== null && l.price !== undefined && money(l.price), l.acres !== null && l.acres !== undefined && `${Number(l.acres)} ac`, d && `${d.d.how === 'estimate' ? 'about ' : ''}${minutesLabel(d.d.minutes)} to ${d.a.label}`].filter(Boolean);
+  return (
+    <button type="button" className={`ld-peek${r.fit ? '' : ' is-miss'}${on ? ' is-on' : ''}`} onClick={onOpen}
+      aria-label={`${l.title || l.address || 'Place'}, ${r.fit ? `${r.score} percent match` : 'misses a must'}${hasSpot(l) ? '' : ', not on the map yet'}`}>
+      <span className="ld-peek-score" aria-hidden="true">{r.fit ? <>{r.score}<small>%</small></> : <X weight="bold" />}</span>
+      <span className="ld-peek-text">
+        <strong>{l.title || l.address || 'Untitled place'}</strong>
+        <small>{bits.join(' · ') || (r.fit ? 'Few facts yet' : 'Misses a must')}</small>
+        {!hasSpot(l) && <small className="ld-peek-off"><MapPin weight="bold" aria-hidden="true" />Not on the map yet</small>}
+      </span>
+    </button>
+  );
+}
 /* ---------- the list ---------- */
 
 function Verdict({ r }) {
@@ -279,7 +355,8 @@ function Card({ r, anchors, onOpen }) {
 
 const MARK = { met: ['is-met', Check, 'Yes'], miss: ['is-miss', X, 'No'], unknown: ['is-unknown', Question, 'Ask'] };
 
-function ListingPage({ listing: l, anchors, criteria, setSheet, send, enrich, busyId, note, clearNote, onBack }) {
+function PlaceSheet({ listing: l, anchors, criteria, setSheet, send, enrich, busyId, note, clearNote, onClose }) {
+  const [tab, setTab] = useState('fit');
   const ev = useMemo(() => evaluate(l, criteria), [l, criteria]);
   const asks = questions(ev, anchors);
   const guessed = new Set(l.guessed || []);
@@ -291,84 +368,83 @@ function ListingPage({ listing: l, anchors, criteria, setSheet, send, enrich, bu
     ['Flood zone', l.flood !== null && `${l.flood ? 'Yes' : 'No'}${guessed.has('flood') ? ' (from FEMA maps)' : ''}`],
   ].filter(([, v]) => v);
   const fmtWhere = [l.county && `${l.county} County`, l.state].filter(Boolean).join(', ');
+  const status = [l.price !== null && l.price !== undefined && money(l.price), l.acres !== null && l.acres !== undefined && `${Number(l.acres)} acres`, l.status !== 'new' && STATUSES.find(([v]) => v === l.status)?.[1]].filter(Boolean).join(' · ');
+  const tabs = [{ key: 'fit', label: 'Fit' }, { key: 'facts', label: 'Facts' }, { key: 'notes', label: 'Notes' }];
+  const busy = busyId === l.id;
   return (
-    <>
-      <header className="ld-top">
-        <button type="button" className="ld-home" onClick={onBack}><CaretLeft weight="bold" aria-hidden="true" />Land</button>
-        <h1 className="ld-h1-small">{l.title || l.address || 'Place'}</h1>
-        <button type="button" className="ld-add is-quiet" onClick={() => setSheet({ type: 'listing', listing: l })}>Edit</button>
-      </header>
-      <main className="ld-main">
-        <div className="ld-page">
-          {note && <div className="ld-note" role="status"><span>{note}</span><button type="button" onClick={clearNote} aria-label="Dismiss"><X weight="bold" aria-hidden="true" /></button></div>}
-          <section className="ld-hero">
+    <DetailSheet app="land" title={l.title || l.address || 'Place'} status={status || null} tabs={tabs} tab={tab} onTab={setTab} onClose={onClose}
+      actions={(
+        <>
+          <button type="button" className="hs-btn" onClick={() => setSheet({ type: 'listing', listing: l })}><PencilSimple weight="bold" aria-hidden="true" />Edit</button>
+          {l.url && <a className="hs-btn quiet" href={l.url} target="_blank" rel="noreferrer noopener"><ArrowSquareOut weight="bold" aria-hidden="true" />Open listing</a>}
+          <button type="button" className="hs-btn quiet" disabled={busy} onClick={() => enrich(l.id, true)}><ArrowsClockwise weight="bold" className={busy ? 'is-spin' : ''} aria-hidden="true" />{busy ? 'Checking maps…' : 'Update from maps'}</button>
+        </>
+      )}>
+      <div className="ld-in-sheet">
+        {note && <div className="ld-note" role="status"><span>{note}</span><button type="button" onClick={clearNote} aria-label="Dismiss"><X weight="bold" aria-hidden="true" /></button></div>}
+        {tab === 'fit' && (
+          <>
             <div className="ld-hero-top">
               <Verdict r={ev} />
               {ev.fit && <span className="ld-score is-big" aria-label={`${ev.score} percent match`}><b>{ev.score}</b><small>% match</small></span>}
             </div>
-            {(l.address || fmtWhere) && <p className="ld-where"><MapPin weight="bold" aria-hidden="true" />{[l.address, fmtWhere].filter(Boolean).join(' · ')}</p>}
             <div className="ld-seg" role="radiogroup" aria-label="Where it stands">
               {STATUSES.map(([v, label]) => <button key={v} type="button" role="radio" aria-checked={l.status === v} className={l.status === v ? 'is-on' : ''} onClick={() => l.status !== v && send('PATCH', { what: 'listing', id: l.id, status: v }, v === 'passed' ? 'Passed. It moved to the Passed list.' : null)}>{label}</button>)}
             </div>
-            <div className="ld-actions">
-              {l.url && <a className="ld-btn" href={l.url} target="_blank" rel="noreferrer noopener"><ArrowSquareOut weight="bold" aria-hidden="true" />Open listing</a>}
-              <button type="button" className="ld-btn" disabled={busyId === l.id} onClick={() => enrich(l.id, true)}><ArrowsClockwise weight="bold" className={busyId === l.id ? 'is-spin' : ''} aria-hidden="true" />{busyId === l.id ? 'Checking maps…' : 'Update from maps'}</button>
-            </div>
-          </section>
-
-          {anchors.length > 0 && (
-            <section aria-labelledby="ld-near">
-              <h2 id="ld-near" className="ld-h">How far</h2>
+            <Module title="Against your wish list">
+              {!ev.rows.length && <p className="ld-quiet ld-pad">Your wish list has no rules yet. Add some under Wish list and each one shows here.</p>}
               <ul className="ld-plain">
-                {anchors.map((a) => {
-                  const d = l.drive?.[a.id];
+                {ev.rows.map((r, i) => {
+                  const [cls, Icon, word] = MARK[r.state];
                   return (
-                    <li key={a.id} className="ld-line"><Car weight="bold" aria-hidden="true" />
-                      <span><strong>{a.label}</strong><small>{KIND_LABEL[a.kind]}</small></span>
-                      <span className="ld-num">{d ? `${d.how === 'estimate' ? 'about ' : ''}${minutesLabel(d.minutes)} · ${d.miles} mi` : a.lat === null ? 'Needs an address' : l.lat === null && !l.address ? 'Needs an address' : 'Not checked'}</span>
+                    <li key={`${r.field}-${i}`} className={`ld-rule ${cls}`}>
+                      <span className="ld-mark" aria-hidden="true"><Icon weight="bold" /></span>
+                      <span><strong>{sayCriterion(r, anchors)}</strong><small>{WEIGHTS.find(([v]) => v === r.weight)?.[1]}{r.state === 'miss' && r.actual !== null && typeof r.actual !== 'boolean' ? ` · this one: ${isDriveField(r.field) ? minutesLabel(r.actual) : FIELDS[r.field]?.kind === 'money' ? money(r.actual) : r.actual}` : ''}</small></span>
+                      <span className="ld-sr">{word}</span>
                     </li>
                   );
                 })}
               </ul>
-              {Object.values(l.drive || {}).some((d) => d.how === 'estimate') && <p className="ld-quiet">“About” means a straight-line guess, because the road service didn’t answer. Update from maps to try again.</p>}
-            </section>
-          )}
-
-          <section aria-labelledby="ld-why">
-            <h2 id="ld-why" className="ld-h">Against your wish list</h2>
-            {!ev.rows.length && <p className="ld-quiet">Your wish list has no rules yet. Add some under Wish list and each one shows here.</p>}
-            <ul className="ld-plain">
-              {ev.rows.map((r, i) => {
-                const [cls, Icon, word] = MARK[r.state];
-                return (
-                  <li key={`${r.field}-${i}`} className={`ld-rule ${cls}`}>
-                    <span className="ld-mark" aria-hidden="true"><Icon weight="bold" /></span>
-                    <span><strong>{sayCriterion(r, anchors)}</strong><small>{WEIGHTS.find(([v]) => v === r.weight)?.[1]}{r.state === 'miss' && r.actual !== null && typeof r.actual !== 'boolean' ? ` · this one: ${isDriveField(r.field) ? minutesLabel(r.actual) : FIELDS[r.field]?.kind === 'money' ? money(r.actual) : r.actual}` : ''}</small></span>
-                    <span className="ld-sr">{word}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          {asks.length > 0 && (
-            <section aria-labelledby="ld-ask">
-              <h2 id="ld-ask" className="ld-h">Ask the seller</h2>
-              <ul className="ld-asks">{asks.map((q) => <li key={q}>{q}</li>)}</ul>
-            </section>
-          )}
-
-          {facts.length > 0 && (
-            <section aria-labelledby="ld-facts">
-              <h2 id="ld-facts" className="ld-h">What you know</h2>
-              <dl className="ld-dl">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-              {l.restrictions && <p className="ld-quiet"><strong>Limits: </strong>{l.restrictions}</p>}
-            </section>
-          )}
-          {l.notes && <section aria-labelledby="ld-notes"><h2 id="ld-notes" className="ld-h">Notes</h2><p className="ld-notes">{l.notes}</p></section>}
-        </div>
-      </main>
-    </>
+            </Module>
+            {asks.length > 0 && (
+              <Module title="Ask the seller">
+                <ul className="ld-asks">{asks.map((q) => <li key={q}>{q}</li>)}</ul>
+              </Module>
+            )}
+          </>
+        )}
+        {tab === 'facts' && (
+          <>
+            {(l.address || fmtWhere) && <p className="ld-where"><MapPin weight="bold" aria-hidden="true" />{[l.address, fmtWhere].filter(Boolean).join(' · ')}</p>}
+            {anchors.length > 0 && (
+              <Module title="How far">
+                <ul className="ld-plain">
+                  {anchors.map((a) => {
+                    const d = l.drive?.[a.id];
+                    return (
+                      <li key={a.id} className="ld-line"><Car weight="bold" aria-hidden="true" />
+                        <span><strong>{a.label}</strong><small>{KIND_LABEL[a.kind]}</small></span>
+                        <span className="ld-num">{d ? `${d.how === 'estimate' ? 'about ' : ''}${minutesLabel(d.minutes)} · ${d.miles} mi` : a.lat === null ? 'Needs an address' : l.lat === null && !l.address ? 'Needs an address' : 'Not checked'}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Module>
+            )}
+            {Object.values(l.drive || {}).some((d) => d.how === 'estimate') && <p className="ld-quiet">“About” means a straight-line guess, because the road service didn’t answer. Update from maps to try again.</p>}
+            <Module title="What you know">
+              {facts.length ? <dl className="ld-dl">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl> : <p className="ld-quiet ld-pad">No facts yet. Edit to add them, or Update from maps.</p>}
+            </Module>
+            {l.restrictions && <p className="ld-quiet"><strong>Limits: </strong>{l.restrictions}</p>}
+          </>
+        )}
+        {tab === 'notes' && (
+          l.notes
+            ? <Module title="Notes"><p className="ld-notes ld-pad">{l.notes}</p></Module>
+            : <p className="ld-quiet">No notes yet. Tap Edit to write some.</p>
+        )}
+      </div>
+    </DetailSheet>
   );
 }
 

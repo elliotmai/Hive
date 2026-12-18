@@ -182,3 +182,27 @@ describe('a list of states typed as one place', () => {
     expect(missNote(e)).toBe('it misses In TX or OK; Price up to $800k');
   });
 });
+
+describe('map', () => {
+  it('learns miles per minute from real road times, and falls back without them', async () => {
+    const { milesPerMinute, hasSpot } = await import('./landModel.js');
+    const a = { id: 'w', lat: 30, lng: -97 };
+    const fallback = milesPerMinute([], [a]);
+    assert.ok(Math.abs(fallback - 45 / 60 / 1.3) < 1e-9);
+    const near = { id: 'x', lat: 30.2, lng: -97, drive: { w: { minutes: 20, how: 'road' } } };
+    const far = { id: 'y', lat: 30.4, lng: -97, drive: { w: { minutes: 40, how: 'road' } } };
+    const guess = { id: 'z', lat: 31, lng: -97, drive: { w: { minutes: 5, how: 'estimate' } } };
+    const mpm = milesPerMinute([near, far, guess], [a]);
+    assert.ok(Math.abs(mpm - miles(a, near) / 20) < 0.01, `got ${mpm}`);
+    assert.equal(hasSpot({ lat: null, lng: null }), false);
+    assert.equal(hasSpot({ lat: 0, lng: 0 }), true);
+  });
+  it('draws the wish-list limit and half of it, or default rings', async () => {
+    const { driveRings } = await import('./landModel.js');
+    const a = { id: 'w', lat: 30, lng: -97 };
+    const rings = driveRings(a, [{ field: driveField('w'), op: 'max', value: 45, weight: 'must' }], 1);
+    assert.deepEqual(rings.map((r) => [r.minutes, r.limit]), [[23, false], [45, true]]);
+    assert.equal(rings[1].miles, 45);
+    assert.deepEqual(driveRings(a, [], 1).map((r) => r.minutes), [15, 30, 60]);
+  });
+});
