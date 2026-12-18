@@ -48,3 +48,26 @@ test('smart add makes a note from one typed line', () => {
   assert.deepEqual([parseNoteSmart('packing ideas').title, parseNoteSmart('packing ideas').body], ['packing ideas', '']);
   assert.equal(parseNoteSmart('   ').title, '');
 });
+
+test('the board keeps placed notes and fills free cells around them, pinned first', async () => {
+  const { layoutBoard, NOTE_W, GAP, EDGE, columnsFor, paperOf, tiltOf, tidyMoves } = await import('./notesModel.js');
+  const notes = [
+    { id: 'a', pinned: false, updated_at: '2026-12-01', board_x: EDGE, board_y: EDGE },
+    { id: 'b', pinned: false, updated_at: '2026-12-03' },
+    { id: 'c', updated_at: '2026-12-02', pinned: true },
+  ];
+  const out = Object.fromEntries(layoutBoard(notes, { columns: 2 }).map((i) => [i.note.id, i]));
+  assert.deepEqual([out.a.x, out.a.y, out.a.placed], [EDGE, EDGE, true]);
+  assert.deepEqual([out.c.x, out.c.y], [EDGE + NOTE_W + GAP, EDGE], 'pinned goes first, in the first free cell');
+  assert.equal(out.b.x, EDGE, 'next free cell is the second row');
+  assert.ok(out.b.y > EDGE);
+  const spots = layoutBoard([{ id: 'z' }], { spots: { z: { x: 300, y: 9 } } });
+  assert.deepEqual([spots[0].x, spots[0].y], [300, 9]);
+  assert.equal(columnsFor(390), 2);
+  assert.equal(columnsFor(100), 1);
+  assert.equal(paperOf({ id: 'q', color: 'sky' }), 'sky');
+  assert.equal(paperOf({ id: 'q' }), paperOf({ id: 'q' }));
+  assert.ok(Math.abs(tiltOf('q')) <= 3);
+  const t = tidyMoves([{ id: 'a', board_x: 5, board_y: 6, mine: true }, { id: 'x', mine: false }]);
+  assert.deepEqual(t, { moves: [{ id: 'a', x: null, y: null }], undo: [{ id: 'a', x: 5, y: 6 }] });
+});
