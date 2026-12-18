@@ -43,11 +43,14 @@ export function noteFields(input, { partial = false } = {}) {
 /** One person's notes, newest first, pinned on top. `only` keeps what the household may see. */
 export async function readOwner(ctx, owner, { only = false } = {}) {
   const rows = await ctx.as((tx) => (only
-    ? tx`select id, title, body, labels, pinned, archived, shared, board_x, board_y, color, updated_at from notes.items
+    ? tx`select * from notes.items
          where shared and not archived order by pinned desc, updated_at desc limit 500`
-    : tx`select id, title, body, labels, pinned, archived, shared, board_x, board_y, color, updated_at from notes.items
+    : tx`select * from notes.items
          order by pinned desc, updated_at desc limit 1000`));
-  return rows.map((r) => ({ ...r, owner: owner.name || '', mine: Boolean(owner.me) }));
+  // select * so the list still loads on a database that hasn't had the board columns added yet
+  return rows.map(({ id, title, body, labels, pinned, archived, shared, board_x = null, board_y = null, color = null, updated_at }) => ({
+    id, title, body, labels, pinned, archived, shared, board_x, board_y, color, updated_at, owner: owner.name || '', mine: Boolean(owner.me),
+  }));
 }
 
 /** Your notes, plus the household's shared ones when `household` is set. */
@@ -65,8 +68,11 @@ export async function load(ctx, { household = false } = {}, { members, contextOf
 
 export async function createNote(ctx, input) {
   const n = noteFields(input);
-  const [row] = await ctx.as((tx) => tx`insert into notes.items (title, body, labels, pinned, shared, color)
-    values (${n.title}, ${n.body}, ${n.labels ?? []}, ${n.pinned ?? false}, ${n.shared ?? false}, ${n.color ?? null}) returning id`);
+  const [row] = await ctx.as((tx) => (n.color
+    ? tx`insert into notes.items (title, body, labels, pinned, shared, color)
+      values (${n.title}, ${n.body}, ${n.labels ?? []}, ${n.pinned ?? false}, ${n.shared ?? false}, ${n.color}) returning id`
+    : tx`insert into notes.items (title, body, labels, pinned, shared)
+      values (${n.title}, ${n.body}, ${n.labels ?? []}, ${n.pinned ?? false}, ${n.shared ?? false}) returning id`));
   return { id: row.id };
 }
 
@@ -102,8 +108,9 @@ export async function changeNote(ctx, input) {
   await ctx.as((tx) => tx`update notes.items set title = ${title}, body = ${body},
       labels = coalesce(${n.labels ?? null}::text[], labels), pinned = coalesce(${n.pinned ?? null}, pinned),
       archived = coalesce(${n.archived ?? null}, archived), shared = coalesce(${n.shared ?? null}, shared),
-      color = case when ${'color' in n}::boolean then ${n.color ?? null}::text else color end, updated_at = now()
+      updated_at = now()
     where id = ${input.id}`);
+  if ('color' in n) await ctx.as((tx) => tx`update notes.items set color = ${n.color ?? null} where id = ${input.id}`);
   if (moving) await ctx.as((tx) => tx`update notes.items set board_x = ${x}, board_y = ${y} where id = ${input.id}`);
   return { ok: true };
 }

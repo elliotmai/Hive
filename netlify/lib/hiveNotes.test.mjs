@@ -26,7 +26,7 @@ test('creating a note sends its fields', async () => {
   assert.equal(out.id, 'new');
   const q = ctx.calls.at(-1);
   assert.match(q.sql, /insert into notes.items/);
-  assert.deepEqual(q.v, ['Gate', '1234', ['farm'], false, true, null]);
+  assert.deepEqual(q.v, ['Gate', '1234', ['farm'], false, true]);
 });
 
 test('changing a note keeps what is not given, and refuses to empty it', async () => {
