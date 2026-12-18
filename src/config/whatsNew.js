@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.18',
     date: 'December 2026',
     items: [
+      'Tasks is a deck now: one card at a time, most urgent first. Swipe right for done, left for later, up for tomorrow, or tap the buttons under it, and Undo takes any of them back. Tap a card to edit it. Tap List for every task (on a laptop the list sits beside the deck). Type in the bar at the bottom to add a task, or tap + to add a few at once.',
       'A new home: your apps are islands on a map, in Household, Personal, Claude and Apps. Tap an island (or pinch into it) and it opens; the Ask bar at the bottom searches Hive. Tap List for plain rows. Prefer the old icon pages? Wallpaper & home screen, Home: Icons.',
       'Flight Watch: a new app that watches flights on the airlines you pick, between airports you pick, and looks for things worth flying to, like an airshow this weekend. It checks your calendar and the calendar of anyone you name (if they share it with the household), pings your phone, and says things like “Nate could fly Fri 7:00 PM and be back Mon 8:00 AM.” Tap Make a Wander trip to approve one. It never books or buys anything.',
     ],
