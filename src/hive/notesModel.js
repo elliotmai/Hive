@@ -100,3 +100,72 @@ export function noteFound(n) {
   if (n.shared) found.push('Household can see');
   return found;
 }
+
+/* ---------- The pinboard (Notes.jsx Board) ---------- */
+
+/** Paper colors, in picker order. The server keeps the same five (netlify/lib/hiveNotes.mjs). */
+export const PAPERS = ['yellow', 'mint', 'coral', 'sky', 'lilac'];
+
+const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+
+/** A note's paper: the one picked, else one chosen from its id (so it never changes between visits). */
+export const paperOf = (n) => (PAPERS.includes(n?.color) ? n.color : PAPERS[hash(n?.id) % PAPERS.length]);
+
+/** A small fixed tilt in degrees (-3 to 3), from the id, so the board looks hand-pinned but never jumps. */
+export const tiltOf = (id) => ((hash(`t${id}`) % 61) - 30) / 10;
+
+/** Board geometry, in board units (1 unit = 1 px at 100%). */
+export const NOTE_W = 150;
+export const NOTE_H = 212; // the tallest a note gets on the board; longer ones show "+N more"
+export const GAP = 18;
+export const EDGE = 14;
+
+/** How many grid columns fit a board this wide. */
+export const columnsFor = (width) => Math.max(1, Math.floor((Math.max(0, width) - EDGE * 2 + GAP) / (NOTE_W + GAP)));
+
+const overlaps = (a, b) => a.x < b.x + NOTE_W && b.x < a.x + NOTE_W && a.y < b.y + NOTE_H && b.y < a.y + NOTE_H;
+
+/**
+ * Where every note sits. A note with a spot (board_x/board_y, or `spots[id]`
+ * for notes saved on this device) stays there; the rest fill grid cells in
+ * order (pinned first, then newest) that no placed note covers, so pinned
+ * notes take the top row of a fresh board. Returns [{ note, x, y, placed }].
+ */
+export function layoutBoard(notes, { columns = 2, spots = {} } = {}) {
+  const out = [];
+  const taken = [];
+  const free = [];
+  for (const n of notes) {
+    const s = spots[n.id] || (n.board_x != null && n.board_y != null ? { x: n.board_x, y: n.board_y } : null);
+    if (s && Number.isFinite(+s.x) && Number.isFinite(+s.y)) { const r = { note: n, x: +s.x, y: +s.y, placed: true }; out.push(r); taken.push(r); }
+    else free.push(n);
+  }
+  let cell = 0;
+  for (const n of sortNotes(free)) {
+    for (;;) {
+      const r = { x: EDGE + (cell % columns) * (NOTE_W + GAP), y: EDGE + Math.floor(cell / columns) * (NOTE_H + GAP) };
+      cell += 1;
+      if (!taken.some((t) => overlaps(t, r))) { const p = { note: n, ...r, placed: false }; out.push(p); taken.push(p); break; }
+    }
+  }
+  return out;
+}
+
+/** The board's size: everything on it plus room to drop a note past the edge. */
+export function boardSize(items, { width = 0, height = 0 } = {}) {
+  let w = width, h = height;
+  for (const i of items) { w = Math.max(w, i.x + NOTE_W + EDGE + NOTE_W / 2); h = Math.max(h, i.y + NOTE_H + EDGE + NOTE_H / 2); }
+  return { w: Math.ceil(w), h: Math.ceil(h) };
+}
+
+/** Keep a dragged note on the board (no negative spots). */
+export const clampSpot = (x, y) => ({ x: Math.round(Math.max(0, x)), y: Math.round(Math.max(0, y)) });
+
+/** Tidy: every note back in the grid, in order. Returns the moves and the undo moves. */
+export function tidyMoves(notes) {
+  const mine = notes.filter((n) => n.mine !== false);
+  return {
+    moves: mine.map((n) => ({ id: n.id, x: null, y: null })),
+    undo: mine.map((n) => ({ id: n.id, x: n.board_x ?? null, y: n.board_y ?? null })),
+  };
+}
