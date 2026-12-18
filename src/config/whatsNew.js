@@ -11,6 +11,7 @@ export const WHATS_NEW = [
     items: [
       'A new home: your apps are islands on a map, in Household, Personal, Claude and Apps. Tap an island (or pinch into it) and it opens; the Ask bar at the bottom searches Hive. Tap List for plain rows. Prefer the old icon pages? Wallpaper & home screen, Home: Icons.',
       'Flight Watch: a new app that watches flights on the airlines you pick, between airports you pick, and looks for things worth flying to, like an airshow this weekend. It checks your calendar and the calendar of anyone you name (if they share it with the household), pings your phone, and says things like “Nate could fly Fri 7:00 PM and be back Mon 8:00 AM.” Tap Make a Wander trip to approve one. It never books or buys anything.',
+      'Brain: your projects now orbit the brain. Whatever needs you glows, with a badge. Tap a project to fly in, tap a session to watch its steps live, and drag the timeline to replay the last day. Needs you, Usage and Knows are still there, and List shows it all as plain rows.',
     ],
   },
   {
