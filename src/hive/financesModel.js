@@ -152,7 +152,7 @@ export function packBubbles(items, aspect = 1, gap = 0.04) {
  * (area is cost), with a floor so the smallest is still easy to tap, and the
  * ones past `max` folded into one "more" bubble that opens the list.
  */
-export function bubbleItems(active, max = 18, floor = 0.3) {
+export function bubbleItems(active, max = 16, floor = 0.34) {
   const sorted = [...active].sort(byMonthly);
   const shown = sorted.length > max ? sorted.slice(0, max - 1) : sorted;
   const rest = sorted.slice(shown.length);
