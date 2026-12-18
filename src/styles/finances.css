@@ -1,46 +1,89 @@
-/* Finances (src/hive/Finances.jsx). Colors come from tokens.css, so it follows
-   the light and dark themes; Finances adds one color of its own, a deep
-   bottle teal (--fin), for money leaving. Ways to save are green (--ok),
-   warnings red (--late). No gold.
-   The one loud thing is the runway: the next 30 days, each charge hanging
-   from the line like money draining out of the account. */
+/* Finances (src/hive/Finances.jsx), inside the redesign shell (src/hive/shell,
+   docs/redesign-shell.md). The shell gives .fin its --app (bottle teal from
+   the catalog) and --app-tint; Finances names them --fin and --fin-zone.
+   Ways to save are green (--ok), warnings red (--late). No gold.
+   The one loud thing is the pile of bubbles: every recurring charge, its
+   area what it costs a month, the biggest in the middle and darkest. */
 .finances-view { position: fixed; inset: 0; z-index: 30; background: var(--bg); color: var(--ink); overflow: hidden; }
-.fin {
-  --fin: #0e5c55; --fin-zone: #d9ebe7; --fin-ink: #ffffff;
-  height: 100%; display: flex; flex-direction: column; font-family: var(--font);
-}
-/* Hive's dark theme is :root.dark (tokens.css). */
-:root.dark .fin { --fin: #6fd3c3; --fin-zone: #11231f; --fin-ink: #08201c; }
+.fin { --fin: var(--app); --fin-zone: var(--app-tint); --fin-ink: #ffffff; --fin-deep: #0b3f3a; }
+:root.dark .fin { --fin: #6fd3c3; --fin-zone: #11231f; --fin-ink: #08201c; --fin-deep: #e3f6f2; }
+.fin .hs-body { overflow-y: auto; overscroll-behavior: contain; }
 
-.fin button { font: inherit; color: inherit; cursor: pointer; }
-.fin button:focus-visible, .fin summary:focus-visible { outline: 3px solid var(--fin); outline-offset: 2px; }
+.fin button:focus-visible, .fin summary:focus-visible, .fin a:focus-visible { outline: 3px solid var(--fin); outline-offset: 2px; }
 .fin .fin-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .fin small { display: block; color: var(--muted); font-size: var(--t-xs); line-height: 1.35; }
 .fin .is-bad { color: var(--late); }
 
-/* Top bar: back to Hive, the name, and the sections as tabs (no phone bottom bar, no hamburger). */
-.fin .fin-top {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4);
-  padding: calc(var(--s2) + env(safe-area-inset-top, 0px)) max(var(--s4), env(safe-area-inset-right, 0px)) 0 max(var(--s4), env(safe-area-inset-left, 0px));
-  background: var(--surface); border-bottom: 1px solid var(--line);
-}
-.fin .fin-home { display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; font-size: var(--t-md); padding: var(--s2); min-height: 44px; margin-left: calc(-1 * var(--s2)); }
-.fin .fin-top h1 { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--t-lg); margin: 0; }
-.fin .fin-top h1 svg { color: var(--fin); }
-.fin .fin-tabs { display: flex; gap: var(--s1); margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+/* The three sections: a quiet row under the shell's bar. */
+.fin .fin-tabs { display: flex; gap: var(--s1); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s3)) var(--s4); border-bottom: 1px solid var(--line); }
 .fin .fin-tabs button {
   position: relative; display: inline-flex; align-items: center; gap: var(--s2);
-  white-space: nowrap; min-height: 48px; padding: 0 var(--s3); border: 0; background: none; color: var(--muted); font-size: var(--t-sm); font-weight: 600;
+  white-space: nowrap; min-height: 48px; padding: 0 var(--s3); color: var(--muted); font-size: var(--t-sm); font-weight: 700;
 }
 .fin .fin-tabs button[aria-current="page"] { color: var(--ink); }
-.fin .fin-tabs button[aria-current="page"]::after { content: ""; position: absolute; left: var(--s3); right: var(--s3); bottom: 0; height: 4px; border-radius: 4px 4px 0 0; background: var(--fin); }
+.fin .fin-tabs button[aria-current="page"]::after { content: ""; position: absolute; left: var(--s3); right: var(--s3); bottom: -1px; height: 4px; border-radius: 4px 4px 0 0; background: var(--fin); }
 .fin .fin-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ok); color: var(--on); font-size: var(--t-xs); display: inline-grid; place-items: center; }
-@media (max-width: 640px) {
-  .fin .fin-tabs { margin-left: calc(-1 * var(--s3)); width: calc(100% + var(--s3)); order: 3; }
-}
-
-.fin .fin-body { flex: 1; overflow: auto; padding: var(--s5) max(var(--s4), env(safe-area-inset-right, 0px)) calc(var(--s7) + env(safe-area-inset-bottom, 0px)) max(var(--s4), env(safe-area-inset-left, 0px)); }
 .fin .fin-page { max-width: 980px; margin: 0 auto; }
+
+/* The month, big. */
+.fin .fin-total { margin: var(--s2) 0 var(--s3); }
+.fin .fin-big { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; margin: 0 0 var(--s1); }
+.fin .fin-big b.fin-num { font-family: var(--font-display); font-size: clamp(48px, 9vw + 8px, 76px); font-weight: 800; line-height: .95; letter-spacing: -.035em; color: var(--fin); }
+.fin .fin-big span { font-family: var(--font-display); font-size: var(--t-lg); font-weight: 700; color: var(--muted); }
+.fin .fin-total small { font-size: var(--t-sm); max-width: 60ch; }
+.fin .fin-total small b { color: var(--ink); }
+
+/* The bubbles. */
+.fin .fin-field { position: relative; height: clamp(300px, 52vh, 420px); margin: 0 0 var(--s5); }
+@media (min-width: 900px) { .fin .fin-field { height: clamp(340px, 50vh, 480px); } }
+.fin .fin-bub-at { position: absolute; width: var(--d); height: var(--d); }
+.fin .fin-bub-at.is-up { z-index: 1; }
+.fin .fin-bub {
+  position: relative; width: 100%; height: 100%; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 8%;
+  background: color-mix(in oklch, var(--fin) calc(100% - var(--tone)), var(--fin-zone));
+  color: var(--fin-ink); text-align: center; line-height: 1.1;
+  box-shadow: 0 1px 1px rgb(0 0 0 / .08), 0 6px 14px -6px rgb(0 0 0 / .28);
+  transition: transform var(--d-press, 120ms) var(--ease-out);
+  animation: fin-pop 360ms var(--ease-out) both; animation-delay: calc(var(--i) * 28ms);
+}
+.fin .fin-bub.is-soft { color: var(--fin-deep); }
+.fin .fin-bub b { font-family: var(--font-display); font-weight: 700; font-size: clamp(11px, calc(var(--d) * .13), 22px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin .fin-bub span { font-family: var(--font-display); font-weight: 800; font-size: clamp(11px, calc(var(--d) * .16), 28px); }
+.fin .fin-bub.is-small b { font-size: 12px; }
+.fin .fin-bub.is-small span { font-size: 12px; }
+.fin .fin-bub.is-tiny b { display: none; }
+.fin .fin-bub.is-tiny span { font-size: 11px; }
+.fin .fin-bub.is-trial { background: var(--fin-zone); color: var(--fin); box-shadow: none; outline: 2px dashed var(--fin); outline-offset: -2px; }
+.fin .fin-bub.is-alarm { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--late); }
+.fin .fin-bub.is-more { background: transparent; color: var(--fin); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fin) 45%, transparent); }
+.fin .fin-bub.is-more b { display: block; font-size: 16px; }
+.fin .fin-bub-flag { position: absolute; top: 2%; right: 6%; width: 22px; height: 22px; padding: 3px; border-radius: 50%; background: var(--late); color: #fff; }
+.fin .fin-bub:hover { filter: brightness(1.06); }
+.fin .fin-bub:active { transform: scale(.94); }
+@keyframes fin-pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fin .fin-bub { animation: none; } }
+
+/* "Save about $42 a month": opens Save money. */
+.fin .fin-savecard {
+  display: flex; align-items: center; gap: var(--s3); width: 100%; text-align: left; margin: 0 0 var(--s6);
+  min-height: 64px; padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--fin); color: var(--fin-ink);
+  transition: transform var(--d-press, 120ms) var(--ease-out);
+}
+.fin .fin-savecard > svg:first-child { font-size: 26px; flex: none; }
+.fin .fin-savecard > span { flex: 1; min-width: 0; }
+.fin .fin-savecard b { display: block; font-size: var(--t-md); font-weight: 800; }
+.fin .fin-savecard small { color: inherit; opacity: .82; font-size: var(--t-sm); }
+.fin .fin-savecard:active { transform: scale(.98); }
+@media (min-width: 900px) { .fin .fin-savecard { max-width: 520px; } }
+
+/* In the charge's sheet. */
+.fin .fin-sheet-flags { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s3); }
+.fin .fin-sheet-what { margin: 0 0 var(--s2); color: var(--muted); }
+.fin .fin-sheet-what:first-letter { text-transform: uppercase; }
+.fin .hs-sheet-actions .hs-btn { white-space: nowrap; }
+.fin .hs-sheet-actions .hs-btn svg { font-size: 18px; flex: none; }
+.fin .hs-sheet .hs-row-text small { white-space: normal; overflow-wrap: anywhere; }
 
 .fin .fin-empty { max-width: 34rem; margin: 10vh 0 0; }
 .fin .fin-empty h2 { font-size: var(--t-xl); line-height: 1.15; margin: 0 0 var(--s3); letter-spacing: -.01em; }
@@ -74,7 +117,9 @@
 .fin .fin-track { position: relative; height: 180px; border-top: 6px solid var(--fin); margin: 0 72px 0 0; }
 .fin .fin-week { position: absolute; left: var(--x); top: -32px; font-size: var(--t-xs); color: var(--muted); white-space: nowrap; }
 .fin .fin-week::after { content: ""; position: absolute; left: 0; top: 26px; width: 1px; height: 174px; background: var(--line); }
-.fin .fin-drop { position: absolute; left: var(--x); top: 0; width: 10px; height: calc(var(--h) * .58); margin-left: -5px; background: var(--fin); border-radius: 0 0 6px 6px; }
+.fin .fin-drop { position: absolute; left: var(--x); top: 0; width: 10px; padding: 0; min-width: 0; height: calc(var(--h) * .58); margin-left: -5px; background: var(--fin); border-radius: 0 0 6px 6px; }
+.fin .fin-drop::before { content: ""; position: absolute; inset: 0 -12px -12px; }
+.fin .fin-drop:hover { filter: brightness(1.15); }
 .fin .fin-drop.is-trial { background: repeating-linear-gradient(180deg, var(--fin) 0 6px, transparent 6px 10px); }
 .fin .fin-drop-label {
   position: absolute; top: calc(100% + 6px); left: 0; transform: translateX(-4px);
@@ -106,18 +151,12 @@
 .fin .fin-amount { text-align: right; }
 .fin .fin-amount b { font-size: var(--t-lg); font-weight: 700; }
 .fin .fin-caret { color: var(--muted); transition: transform var(--d-quick) var(--ease-out); }
-.fin .fin-charge.is-open .fin-caret { transform: rotate(180deg); }
 .fin .fin-list.is-quiet .fin-merchant b, .fin .fin-list.is-quiet .fin-amount b { color: var(--muted); font-weight: 600; }
 @media (max-width: 640px) {
   .fin .fin-charge-row { grid-template-columns: minmax(0, 1fr) auto 20px; }
   .fin .fin-flags { grid-column: 1 / -1; grid-row: 2; }
   .fin .fin-flags:empty { display: none; }
 }
-.fin .fin-detail { padding: 0 var(--s1) var(--s4); }
-.fin .fin-detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s4); margin: 0 0 var(--s3); font-size: var(--t-sm); }
-.fin .fin-detail dt { color: var(--muted); }
-.fin .fin-detail dd { margin: 0; overflow-wrap: anywhere; }
-.fin .fin-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 
 .fin .fin-stopped { margin-top: var(--s6); }
 .fin .fin-stopped summary { list-style: none; display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; cursor: pointer; color: var(--muted); font-weight: 600; }
