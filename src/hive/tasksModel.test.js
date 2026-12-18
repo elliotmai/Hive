@@ -44,3 +44,17 @@ test('smart add makes one task per item under each day label', () => {
   assert.deepEqual(parseTaskBatch('re: the vet', NOW).map((t) => t.title), ['re: the vet']);
   assert.equal(parseTaskBatch('  \n ', NOW).length, 0);
 });
+
+test('the deck holds my open tasks due by next week, most urgent first, minus the ones dealt with', async () => {
+  const { deckOf, nextDay } = await import('./tasksModel.js');
+  const t = (id, due, extra = {}) => ({ id, title: id, due, done: false, mine: true, ...extra });
+  const tasks = [t('none', null), t('soon', '2026-12-08'), t('far', '2026-12-30'), t('late', '2026-12-01'), t('today', '2026-12-04'),
+    t('theirs', '2026-12-04', { mine: false }), t('finished', '2026-12-04', { done: true })];
+  const d = deckOf(tasks, '2026-12-04');
+  assert.deepEqual(d.cards.map((x) => x.id), ['late', 'today', 'soon', 'none']);
+  assert.deepEqual([d.at, d.of, d.farOff], [1, 4, 1]);
+  const after = deckOf(tasks, '2026-12-04', new Set(['late', 'finished']));
+  assert.deepEqual(after.cards.map((x) => x.id), ['today', 'soon', 'none']);
+  assert.deepEqual([after.at, after.of], [3, 5]);
+  assert.equal(nextDay('2026-12-31'), '2027-01-01');
+});

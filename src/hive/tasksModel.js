@@ -106,3 +106,21 @@ export const todayKey = (now = new Date()) => iso(startOf(now));
 
 /** "Tue, Dec 15" for a due day (YYYY-MM-DD), for the add preview. */
 export const dueText = (due) => (due ? parseDate(due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'No date');
+
+/**
+ * The deck: your own open tasks that need a look now (late, today, this week,
+ * then undated), most urgent first, minus the ones already dealt with this
+ * pass (`handled`, a Set of ids). Tasks due after next week stay in the list
+ * only (`farOff` counts them). `at` and `of` are the "3 of 7" counter.
+ */
+export function deckOf(tasks, today, handled = new Set()) {
+  const mine = tasks.filter((t) => t.mine && !t.done);
+  const groups = groupTasks(mine, today);
+  const pick = (k) => groups.find((g) => g.key === k)?.tasks || [];
+  const all = [...pick('late'), ...pick('today'), ...pick('soon'), ...pick('none')];
+  const cards = all.filter((t) => !handled.has(t.id));
+  return { cards, at: handled.size + 1, of: handled.size + cards.length, farOff: pick('later').length };
+}
+
+/** The day after `today` (YYYY-MM-DD). */
+export const nextDay = (today) => iso(addDays(parseDate(today), 1));
