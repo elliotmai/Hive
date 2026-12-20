@@ -21,7 +21,7 @@ export const DEFAULT_LOOK = {
   search: true,
   inside: true, // open apps inside Hive (false: every app in its own tab)
   external: {}, // app id → true: its own tab; false: inside Hive (see opensInTab)
-  home: null, // 'map' | 'icons'; null: the map, except on the fridge tablet (homeStyle)
+  home: null, // 'map' | 'icons'; null: the icon pages (homeStyle)
 };
 
 /**
@@ -29,9 +29,9 @@ export const DEFAULT_LOOK = {
  * (Home.jsx). Unset, a screen that opens to Fridge Board or drifts back to it
  * (the fridge tablet) keeps the icons; everything else gets the map.
  */
-export function homeStyle(look, fridge = false) {
+export function homeStyle(look, fridge = false) { // eslint-disable-line no-unused-vars
   if (look.home === 'map' || look.home === 'icons') return look.home;
-  return fridge ? 'icons' : 'map';
+  return 'icons'; // Eli, 2026-12-20: the icon home is the default everywhere again
 }
 
 /**
