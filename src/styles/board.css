@@ -207,7 +207,12 @@ button.day:active { background: color-mix(in srgb, var(--kitchen) 10%, transpare
 .egg-n { font-size: 72px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .egg-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .egg-step { min-height: 76px; border-radius: var(--r-sm); background: var(--sunken); font-size: 26px; font-weight: 800; display: grid; place-content: center; }
+.egg-step { touch-action: manipulation; transition: transform .08s, filter .08s; }
+.egg-step:not(:disabled):active { transform: scale(.94); filter: brightness(.9); }
 .egg-step:disabled { opacity: .45; }
+.egg-n { animation: egg-pop .14s ease-out; }
+@keyframes egg-pop { from { transform: scale(1.25); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .egg-n { animation: none; } }
 .eggs-sheet .sheet-actions .primary { background: var(--farm); }
 .eggs-sheet .sheet-actions .primary:disabled { opacity: .55; }
 .egg-farm { justify-self: center; --c: var(--farm); }
