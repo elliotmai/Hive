@@ -6,6 +6,25 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.18',
+    date: 'December 2026',
+    items: [
+      'Wren’s app is a house now. Tap a room to go in: the Library has its interests, the Study its journal, the Bedroom its mood and needs, the Kitchen its activity and spending, the Garage its bench, the Attic its mind map and the Porch what it would like from you. You can see which room Wren is in right now. Its pictures hang on the Hall wall and its CAD files sit on a shelf in the Garage. The Living room is for chatting with Wren; guests can talk but not give orders, so chat never changes what Wren does. Pause is on every screen.',
+      'Tasks is a deck now: one card at a time, most urgent first. Swipe right for done, left for later, up for tomorrow, or tap the buttons under it, and Undo takes any of them back. Tap a card to edit it. Tap List for every task (on a laptop the list sits beside the deck). Type in the bar at the bottom to add a task, or tap + to add a few at once.',
+      'Calendar: your day is now a 24-hour dial. Each event is an arc in its calendar’s color, the sky-blue band shows daylight, and the middle says what’s on now or next. Tap an arc or the middle to open it, tap the ring to add something at that hour, and swipe sideways or tap the week strip to change days. The day’s list sits right under the dial, List shows the plain agenda, and Hours brings back the timeline for dragging. Type in the Ask bar (“lunch Fri 12 with Mom”) to see a draft, then Add.',
+      'Land opens on a map now. Your matches are pins with their match score, and the places you want to be near have drive-time rings at your wish-list limit. Tap a pin or a card along the bottom and the place rises from below with Fit, Facts and Notes. Your musts are chips at the top (tap one to change it). Tap List for the ranked list. Wish list, Places and Finding work as before.',
+      'Insights: a click map draws where people tap right on the real screen, by phone, tablet or laptop, with black dots where they tapped and nothing happened (tap a dot for who and when). Screens, Paths and Friction keep everything it showed before, and Claude gives a plain read of what gets in the way, with a button to make it a ticket. Personal apps stay blurred, and nothing anyone typed is ever shown.',
+      'Notes is a pinboard now. Drag a note anywhere (on a phone, hold it first), pinch or use the zoom buttons, and tap Tidy to put every note back in a neat grid (Undo is right there). Pick a paper color for each note. Tap List for search, labels, the archive and quick add by typing. Where you put a note follows you to every device.',
+      'Folks is now a night sky. You sit in the middle and your people are stars around you: the closer a star, the more recently you talked, and a ring means a birthday or other date is near. Tap a star to see them, tap again to open their page with Dates, Gifts, Notes and Touch. Gift ideas have a one-tap Mark bought. Tap List for Coming up, Reach out and the searchable people list.',
+      'Settings reads like sentences now: “Open Hive to the home screen.” Tap the underlined words to change them. Light mode can go dark at night on its own (from 10 pm to 6 am, or the hour you pick). Search settings at the bottom; Account, Household, Connected and This device are one tap below.',
+      'A new home: your apps are islands on a map, in Household, Personal, Claude and Apps. Tap an island (or pinch into it) and it opens; the Ask bar at the bottom searches Hive. Tap List for plain rows. Prefer the old icon pages? Wallpaper & home screen, Home: Icons.',
+      'Finances: your recurring charges are now bubbles, each as big as what it costs a month, with the month total on top. Tap a bubble for its details and to mark it canceled; a red ring means the price went up or it charged after you canceled, a dashed one is a trial. Tap List for the plain list, and tap a day in the next 30 days to open that charge.',
+      'Flight Watch: a new app that watches flights on the airlines you pick, between airports you pick, and looks for things worth flying to, like an airshow this weekend. It checks your calendar and the calendar of anyone you name (if they share it with the household), pings your phone, and says things like “Nate could fly Fri 7:00 PM and be back Mon 8:00 AM.” Tap Make a Wander trip to approve one. It never books or buys anything.',
+      'Brain: your projects now orbit the brain. Whatever needs you glows, with a badge. Tap a project to fly in, tap a session to watch its steps live, and drag the timeline to replay the last day. Needs you, Usage and Knows are still there, and List shows it all as plain rows.',
+      'Job Search, redesigned: Applications are now lanes (Interested, Applied, Interview, Offer). Drag a card to the next lane (on a phone, press and hold first), or tap its arrow, and Undo puts it back. Tap a card for its dossier: where it stands and anything Hive needs from you on top, then Fit, Resume, Packet and History. List shows the same applications as plain rows.',
+    ],
+  },
+  {
     version: '2026.12.16',
     date: 'December 2026',
     items: [

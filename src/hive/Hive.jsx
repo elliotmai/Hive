@@ -27,12 +27,20 @@ import { ClockScreen } from './ClockScreen';
 import { Home } from './Home';
 import { AppFades } from './Launch';
 import { addApp, addStack, addToFolder, addWidget, createFolder, defaultLayout, deleteFolder, locate, normalize, rename, stackWith, takeOut } from './layout';
-import { DEFAULT_LOOK, WALLPAPERS, accentFor, fromSaved } from './look';
+import { DEFAULT_LOOK, WALLPAPERS, accentFor, fromSaved, homeStyle } from './look';
+import { HiveMap } from './HiveMap';
+import { ASK_EVENT } from './shell';
 import { AddSheet, AppFrame, FolderView, NewFolderSheet, StackSheet, StackWithSheet } from './Sheets';
 import { Spotlight } from './Spotlight';
 import { DevBadge } from './DevBadge';
 import { WidgetActions } from './live';
 import { WIDGETS, signals, useLiveBoard, widgetIds } from './widgets';
+import { islandSoon, todayIn } from './folksModel';
+
+/** Folks' island line from the copy Folks keeps on this device (a count only; Folks itself is private). */
+const folksSoonLine = (now) => {
+  try { return islandSoon(JSON.parse(localStorage.getItem('hive.folks.cache') || 'null'), todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, now)); } catch { return null; }
+};
 import { homeView, showView, viewIn } from './nav';
 import { TABLET_QUERY } from './device';
 import { useFaceSwitch } from './useFaceSwitch';
@@ -76,6 +84,7 @@ const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calen
 const Notes = lazy(() => import('./Notes').then((m) => ({ default: m.Notes })));
 const Folks = lazy(() => import('./Folks').then((m) => ({ default: m.Folks })));
 const Land = lazy(() => import('./Land').then((m) => ({ default: m.Land })));
+const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
 const Tasks = lazy(() => import('./Tasks').then((m) => ({ default: m.Tasks })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
@@ -132,11 +141,13 @@ export function Hive() {
   const look = { ...DEFAULT_LOOK, ...fromSaved(storedLook) };
   const setLook = useCallback((f) => setStoredLook((l) => (typeof f === 'function' ? f({ ...DEFAULT_LOOK, ...fromSaved(l) }) : f)), [setStoredLook]);
   const [photo, setPhoto] = useStored('hive.wallpaperPhoto', null);
-  const { theme } = useTheme();
+  const { dark: themeDark } = useTheme();
   const wall = look.wallpaper === 'photo' && photo ? { css: `center / cover no-repeat url(${photo.dataUrl})`, dark: photo.dark } : WALLPAPERS[look.wallpaper] || WALLPAPERS.honey;
   const accent = accentFor(look, photo);
   const inTab = useCallback((id) => opensInTab(id, look), [look.inside, look.external]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wallDark = look.dim || (['honey', 'plain'].includes(look.wallpaper) || !WALLPAPERS[look.wallpaper] && look.wallpaper !== 'photo' ? theme === 'dark' : !!wall.dark);
+  const wallDark = look.dim || (['honey', 'plain'].includes(look.wallpaper) || !WALLPAPERS[look.wallpaper] && look.wallpaper !== 'photo' ? themeDark : !!wall.dark);
+  // The fridge tablet (opens to the board, or drifts back to it) keeps the icon home unless someone picks the map.
+  const mapHome = homeStyle(look, s.start === 'board' || idle === 'board') === 'map';
 
   // One Hive sign-in, handed to apps in frames as short passes (bridge.js).
   const { user, ready, recovering } = useHiveUser();
@@ -211,7 +222,7 @@ export function Hive() {
   const faces = useFaceSwitch(data?.screen?.people || null, { hold: teaching });
   const now = new Date(useTick(30000));
   const minute = Math.floor(now.getTime() / 60000);
-  const sig = useMemo(() => signals(data, now), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sig = useMemo(() => ({ ...signals(data, now), folksSoon: folksSoonLine(now) }), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Badges: what's waiting in each app, from the same feed as the widgets.
   const brainWaiting = useBrainBadge(accountsOn && user?.verified ? user.uid : null);
@@ -307,6 +318,15 @@ export function Hive() {
     if (id && fades.current && !fades.current.busy()) fades.current.close(id);
     else leaveApp();
   }, [leaveApp]);
+
+  // The Ask bar in the map and in redesigned apps (shell/AppShell.jsx), when the app doesn't answer it itself:
+  // for now Hive searches for it (Ask Hive comes in a later step of the redesign).
+  const [askText, setAskText] = useState('');
+  useEffect(() => {
+    const on = (e) => { setAskText(String(e.detail?.text || '')); if (viewRef.current && !desk) leaveApp(); setFolder(null); setSheet('search'); };
+    window.addEventListener(ASK_EVENT, on);
+    return () => window.removeEventListener(ASK_EVENT, on);
+  }, [leaveApp, desk]);
 
   // "Connect Google" and the like, from a widget or the board: Hive → Account.
   useEffect(() => {
@@ -525,6 +545,13 @@ export function Hive() {
         </div>
       )}
 
+      {(view === 'flights' || side === 'flights') && (
+        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); routes, events and travelers are personal.
+        <div className={`hive-view flights-view${paneOf('flights') ? ` pane-${paneOf('flights')}` : ''}`} data-app-view="flights" data-private="">
+          <Suspense fallback={null}><Flights onHome={toolHome('flights')} signedIn={!!user} /></Suspense>
+        </div>
+      )}
+
       {(view === 'hivetasks' || side === 'hivetasks') && (
         // data-private: usage tracking never names what's tapped in here (public/hive-track.js); task titles are personal.
         <div className={`hive-view tasks-view${paneOf('hivetasks') ? ` pane-${paneOf('hivetasks')}` : ''}`} data-app-view="hivetasks" data-private="">
@@ -557,6 +584,10 @@ export function Hive() {
 
       {/* Kept laid out behind an open app (hidden, not removed), so it's ready the moment the app fades out. */}
       <div className={`hive-view home-view ${view ? 'behind' : ''}`} aria-hidden={view ? 'true' : undefined} inert={view ? '' : undefined} style={{ '--wall': wall.css }}>
+        {mapHome ? (
+          <HiveMap layout={layout} sig={sig} badges={look.badges ? badges : {}} now={now} greet={faces.person} active={!view}
+            onOpen={open} onSearch={() => { setFolder(null); setSheet('search'); }} />
+        ) : <>
         <div className={`wallpaper ${look.dim ? 'dim' : ''}`} aria-hidden="true" />
         <WidgetActions.Provider value={act}>
         <Home layout={layout} setLayout={setLayout} data={data} now={now} greet={faces.person} sig={sig} look={desk ? { ...look, dock: false } : look} badges={badges} dark={wallDark}
@@ -567,6 +598,7 @@ export function Hive() {
           onEditIcon={setIconEdit} onAddToHome={(id) => setLayout(addApp(layout, id))}
           onSetExternal={(id, on) => setLook((l) => ({ ...l, external: { ...(l.external || {}), [id]: !!on } }))} account={account} />
         </WidgetActions.Provider>
+        </>}
       </div>
 
       {!view && folderItem?.k === 'folder' && (
@@ -583,11 +615,11 @@ export function Hive() {
           onCreate={(apps, name) => { setLayout(createFolder(layout, apps, name)); setSheet(null); }} />
       )}
       {(!view || desk) && sheet === 'search' && (
-        <Spotlight data={data} now={now} custom={layout.custom} recent={recentApps.filter((id) => CATALOG[id])}
-          onOpen={open} onAction={spotAction} onClose={() => setSheet(null)} />
+        <Spotlight key={askText} initial={askText} data={data} now={now} custom={layout.custom} recent={recentApps.filter((id) => CATALOG[id])}
+          onOpen={open} onAction={spotAction} onClose={() => { setSheet(null); setAskText(''); }} />
       )}
       {!view && sheet === 'look' && (
-        <AppearanceSheet look={look} setLook={setLook} photo={photo} setPhoto={setPhoto} onClose={() => setSheet(null)}
+        <AppearanceSheet fridge={s.start === 'board' || idle === 'board'} look={look} setLook={setLook} photo={photo} setPhoto={setPhoto} onClose={() => setSheet(null)}
           onShowClock={() => { setSheet(null); setResting(true); }} />
       )}
       {!view && iconEdit && <IconEditor id={iconEdit} layout={layout} setLayout={setLayout} onClose={() => setIconEdit(null)} />}
@@ -641,7 +673,8 @@ export function Hive() {
           <Settings start={sheet === 'settings' ? null : sheet} user={user} recovering={recovering} account={account} onClose={() => setSheet(null)}
           settings={{ ...s, idle }} setSettings={(f) => setSettings(f({ ...s, idle }))}
           onLook={() => setSheet('look')} onEdit={() => { setSheet(null); setEditing(true); }}
-          onResetLayout={() => setStored(defaultLayout())} />
+          onResetLayout={() => setStored(defaultLayout())}
+          look={look} setLook={setLook} fridge={s.start === 'board' || idle === 'board'} />
         </Suspense>
       )}
     </div>

@@ -5,7 +5,7 @@ import { AppIcon } from './Home';
 import { GLYPHS } from './glyphs';
 import { setCustom } from './layout';
 import { DEFAULT_REST } from './ClockScreen';
-import { WALLPAPERS, photoToWallpaper } from './look';
+import { WALLPAPERS, homeStyle, photoToWallpaper } from './look';
 import { WIDGETS, widgetIds } from './widgets';
 
 /** Escape closes, focus goes inside, and back where it was after. */
@@ -41,7 +41,7 @@ function Toggle({ label, hint, checked, onChange }) {
 }
 
 /** Wallpaper & home screen. Every change shows on the home screen behind the sheet as you make it. */
-export function AppearanceSheet({ look, setLook, photo, setPhoto, onClose, onShowClock }) {
+export function AppearanceSheet({ fridge, look, setLook, photo, setPhoto, onClose, onShowClock }) {
   const ref = useSheet(onClose);
   const { theme, setTheme } = useTheme();
   const [busy, setBusy] = useState(false);
@@ -76,6 +76,9 @@ export function AppearanceSheet({ look, setLook, photo, setPhoto, onClose, onSho
     <div className="scrim hive-layer see-through" onClick={onClose}>
       <div className="sheet-panel" role="dialog" aria-modal="true" aria-label="Wallpaper and home screen" ref={ref} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head"><h2>Wallpaper &amp; home screen</h2><button className="pill" onClick={onClose}>Done</button></div>
+
+        <div className="set-row stack"><span><b>Home</b><small>Map: your apps as islands to tap or pinch into. Icons: pages of icons and widgets, which you can arrange.</small></span>
+          <Seg label="Home" value={homeStyle(look, fridge)} onChange={set('home')} options={[['map', 'Map'], ['icons', 'Icons']]} /></div>
 
         <h3 className="sheet-sub">Wallpaper</h3>
         <div className="walls">

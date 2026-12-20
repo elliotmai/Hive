@@ -47,3 +47,27 @@ test('the household sees only what each member shares, read as them', async () =
   assert.deepEqual(out.notes.map((n) => [n.title, n.mine, n.owner]), [['mine', true, 'Eli'], ['theirs', false, 'Mom']]);
   assert.match(theirs.calls[0].sql, /where shared and not archived/);
 });
+
+test('moving a note on the board keeps its place in the list', async () => {
+  const ctx = ctxFor();
+  await changeNote(ctx, { id: 'n1', x: 120.6, y: 40 });
+  assert.equal(ctx.calls.length, 1);
+  assert.match(ctx.calls[0].sql, /set board_x = \?, board_y = \? where id/);
+  assert.doesNotMatch(ctx.calls[0].sql, /updated_at/);
+  assert.deepEqual(ctx.calls[0].v, [121, 40, 'n1']);
+  await assert.rejects(changeNote(ctxFor(), { id: 'n1', x: 'left' }), /isn’t a number/);
+});
+
+test('tidy and undo move many notes at once; null puts a note back in the grid', async () => {
+  const ctx = ctxFor();
+  const out = await changeNote(ctx, { moves: [{ id: 'a', x: null, y: null }, { id: 'b', x: 5, y: 99999 }] });
+  assert.deepEqual(out, { ok: true, moved: 2 });
+  assert.deepEqual(ctx.calls.map((c) => c.v), [[null, null, 'a'], [5, 20000, 'b']]);
+  await assert.rejects(changeNote(ctxFor(), { moves: [{ x: 1, y: 1 }] }), /Which note/);
+});
+
+test('paper color is one of five, or none', () => {
+  assert.deepEqual(noteFields({ color: 'mint' }, { partial: true }), { color: 'mint' });
+  assert.deepEqual(noteFields({ color: '' }, { partial: true }), { color: null });
+  assert.throws(() => noteFields({ color: 'gold' }, { partial: true }), /paper colors/);
+});

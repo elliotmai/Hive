@@ -13,8 +13,8 @@ import { UI } from './glyphs';
  * Results open the app that owns them, at the right page when the app has one.
  * Arrow keys move, Enter opens, Escape closes.
  */
-export function Spotlight({ data, now, custom, recent, onOpen, onAction, onClose }) {
-  const [q, setQ] = useState('');
+export function Spotlight({ initial = '', data, now, custom, recent, onOpen, onAction, onClose }) {
+  const [q, setQ] = useState(initial);
   const [sel, setSel] = useState(0);
   const input = useRef(null);
   useEffect(() => { input.current?.focus(); }, []);

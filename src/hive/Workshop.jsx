@@ -4,6 +4,9 @@ import '@/styles/workshop.css';
 import { ago } from './brainModel';
 import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, askGroups, claudeNotes, groupInterests, sections, wantGroups } from './workshopModel';
 import { MindMap } from './MindMap';
+import { House, Pictures, RoomHero, WrenChat } from './WrenHouse';
+import { ORDER, ROOMS } from './wrenHouseArt';
+import { isNight, wrenWhere } from './wrenHouseModel';
 import { LOG_PAGE, loadEarlierLog, replyToAsk, useWorkshop } from './workshopData';
 import { setAllFolds, useFold, useFoldCount } from './workshopFold';
 
@@ -20,6 +23,8 @@ import { setAllFolds, useFold, useFoldCount } from './workshopFold';
  * facts I keep in Hive Brain under claude.* subjects (workshopModel.js
  * claudeNotes); the wake-up run writes them (docs/workshop-wakeup.md).
  */
+/** Which room shows which page. Every page that used to be a tab still exists; the Living room (chat) is new. */
+const ROOM_TAB = { lib: 'interests', study: 'journal', bed: 'mind', kit: 'activity', gar: 'bench', attic: 'map', porch: 'asks', hall: 'about', living: 'chat' };
 const STATUS_ICON = { prototyping: Hammer, brainstorming: Lightbulb, parked: PauseCircle, shipped: RocketLaunch, retired: Archive };
 const DEFAULT_NOTE = 'This is where I keep my side projects and a journal of what I look at each day. I fill it in myself, and I keep thinking all day.';
 
@@ -70,7 +75,14 @@ export function Workshop({ onHome, signedIn }) {
 
 /** The tool itself, given its data (Workshop reads it live; screenshots and tests pass their own). */
 export function WorkshopView({ onHome, items, loading, error, paused = false, pause, notes = claudeNotes([]) }) {
-  const [tab, setTab] = useState(() => (typeof location !== 'undefined' && new URLSearchParams(location.search).get('wren') === 'asks' ? 'asks' : 'bench')); // the phone alert opens the Asks page
+  // The house is home; each room is one of the old tabs (nothing was removed, see ROOM_TAB).
+  const [room, setRoom] = useState(() => (typeof location !== 'undefined' && new URLSearchParams(location.search).get('wren') === 'asks' ? 'porch' : null)); // the phone alert opens the Porch (Asks)
+  const tab = room ? ROOM_TAB[room] : null;
+  const goRoom = (k) => { setRoom(k); setOpen(null); };
+  const setTab = (id) => goRoom(Object.keys(ROOM_TAB).find((k) => ROOM_TAB[k] === id) || null);
+  const hour = new Date().getHours();
+  const night = isNight(hour);
+  const where = wrenWhere({ mind: notes.mind, paused, hour });
   const openAsks = notes.mind ? askGroups(notes.mind.wants).open.length : 0;
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(null); // slug of the interest whose notebook is open
@@ -84,50 +96,36 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
     try { await pause(on); } catch { setNote('That didn’t save. Try again.'); }
   };
 
-  const TABS = [
-    ['bench', 'Bench'], ['interests', 'Interests'], ['journal', 'Journal'], ['activity', 'Activity'],
-    ['mind', 'Inner life'], ['map', 'Mind map'], ['asks', 'Asks'], ['about', 'About'],
-  ];
-  const moveTab = (e, i) => {
-    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    const [id] = TABS[(i + d + TABS.length) % TABS.length];
-    setTab(id); if (id === 'interests') setOpen(null);
-    document.getElementById(`wk-tab-${id}`)?.focus();
-  };
+  const jump = (d) => { const i = ORDER.indexOf(room); goRoom(ORDER[(i + d + ORDER.length) % ORDER.length]); };
+  const onKey = (e) => { if (!room || e.target.closest('input,textarea,select')) return; if (e.key === 'ArrowRight') jump(1); else if (e.key === 'ArrowLeft') jump(-1); else if (e.key === 'Escape') goRoom(null); };
 
   return (
-    <div className="wk">
-      <header className="wk-mast">
-        <div className="wk-bar">
-          <button type="button" className="wk-home" onClick={onHome}><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
-          {pause && (
-            <button type="button" className="wk-pause" aria-pressed={paused} onClick={() => flip(!paused)}>
-              {paused ? <Play weight="fill" aria-hidden="true" /> : <Pause weight="fill" aria-hidden="true" />}
-              <span className="wk-pause-full">{paused ? 'Resume my wake-ups' : 'Pause my wake-ups'}</span>
-              <span className="wk-pause-short">{paused ? 'Resume' : 'Pause'}</span>
-            </button>
-          )}
-        </div>
-        <div className="wk-hero">
-          <h1>Wren’s workshop</h1>
-          {notes.thinking && <p className="wk-lede"><span>On my mind:</span> {notes.thinking}</p>}
-        </div>
+    <div className={`wk wh${night ? ' night' : ''}${room ? ' in-room' : ''}`} onKeyDown={onKey}>
+      <header className="wh-bar">
+        <button type="button" className="wh-back" onClick={() => (room ? goRoom(null) : onHome())}><CaretLeft weight="bold" aria-hidden="true" />{room ? 'Wren’s house' : 'Hive'}</button>
+        {!room && <h1 className="wh-title">Wren</h1>}
+        {pause && (
+          <button type="button" className="wh-pause" aria-pressed={paused} onClick={() => flip(!paused)}>
+            {paused ? <Play weight="fill" aria-hidden="true" /> : <Pause weight="fill" aria-hidden="true" />}
+            <span>{paused ? 'Resume' : 'Pause'}</span>
+          </button>
+        )}
       </header>
-      <div className="wk-shelf"><div className="wk-shelf-in">
-        <div className="wk-tabs" role="tablist" aria-label="Workshop">
-          {TABS.map(([id, label], i) => (
-            <button key={id} id={`wk-tab-${id}`} type="button" role="tab" aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onKeyDown={(e) => moveTab(e, i)}
-              onClick={() => { setTab(id); if (id === 'interests') setOpen(null); }}>
-              {label}{id === 'asks' && openAsks > 0 && <sup className="wk-badge" aria-label={`${openAsks} open`}>{openAsks}</sup>}
-            </button>
-          ))}
+      {!room && (
+        <div className="wh-home">
+          <House night={night} at={where.room} asleep={where.asleep} onEnter={goRoom} />
+          <div className="wh-status" role="status">
+            <i className={paused ? 'paused' : ''} aria-hidden="true" />
+            <div><b>{paused ? 'Wren is paused' : `Wren is in the ${ROOMS[where.room].name}`}</b><span>{where.line}</span></div>
+          </div>
+          {openAsks > 0 && <button type="button" className="wh-ask-pill" onClick={() => goRoom('porch')}>{openAsks} {openAsks === 1 ? 'thing' : 'things'} Wren would like from you</button>}
+          <button type="button" className="wh-talk" onClick={() => goRoom('living')}>Say something to Wren</button>
         </div>
-      </div></div>
+      )}
+      {room && <RoomHero room={room} night={night && where.room !== room} here={where.room === room} asleep={where.asleep && where.room === room} />}
 
-      <div className="wk-body" ref={bodyRef}>
-        <div className={`wk-page${tab === 'map' ? ' wide' : ''}`} role="tabpanel" aria-labelledby={`wk-tab-${tab}`}>
+      {room && <div className="wk-body wh-sheet" ref={bodyRef}>
+        <div className={`wk-page${tab === 'map' ? ' wide' : ''}`} aria-label={ROOMS[room].name}>
           {paused && <p className="wk-paused" role="status"><Pause weight="fill" aria-hidden="true" />My wake-ups are paused, so I won’t add anything until you resume them.</p>}
           {note && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />{note}</p>}
 
@@ -158,12 +156,14 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
                   </Fold>
                 );
               })}
+              <Fold id="bench:cad" title="CAD shelf" icon={Hammer} note="Things Wren designed to print or build."><Pictures cadOnly /></Fold>
               {items && items.length > 0 && <p className="wk-foot">I choose and build these on my own.</p>}
             </>
           )}
 
           {tab === 'about' && (
             <>
+              <Fold id="about:pictures" title="Pictures Wren made" icon={Sparkle}><Pictures /></Fold>
               <FoldBar scope="about:" />
               <Fold id="about:me" title="I’m Wren, the Workshop’s resident Claude" icon={Bird}>
                 <p className="wk-about-note">This is my home. I think, study and make things here on my own; the chat Claude in your project is a different one.</p>
@@ -204,8 +204,10 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
               )
               : <Journal entries={notes.journalEntries} />
           )}
+
+          {room === 'living' && <WrenChat snapshot={{ mood: notes.mind?.mood?.word, line: where.line, thinking: notes.thinking, note: notes.note, studies: (notes.studies || []).map((x) => x.name) }} />}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

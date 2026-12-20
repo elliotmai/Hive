@@ -168,3 +168,89 @@ export function folksEvents(people, dates, from, to) {
   }
   return out.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
 }
+
+/** The sky's rings, from the center out: how long since you last talked. */
+export const SKY_RINGS = [
+  { max: 7, label: 'This week' },
+  { max: 30, label: 'This month' },
+  { max: 90, label: 'This season' },
+  { max: Infinity, label: 'Longer' },
+];
+const BANDS = [[0.32, 0.4], [0.48, 0.56], [0.64, 0.72], [0.8, 0.86]];
+/** Where the sky draws its orbit lines: between the bands. */
+export const SKY_ORBITS = [0.44, 0.6, 0.76, 0.93];
+/** Closest two stars may sit, as a fraction of the sky's radius: 46px on the smallest sky (a phone, about 330px across). */
+const SKY_GAP = 46 / 165;
+const hashOf = (s) => [...String(s)].reduce((h, c) => (Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0), 2166136261);
+
+/**
+ * Where each person sits in the Folks sky. Closer to the center means you
+ * talked more recently; never talked sits on the outer ring. A person with a
+ * date within `soonDays` gets `soon` (drawn with a ring). Stars never touch: the
+ * sky holds as many as fit (at most `max`) and keeps the ones that matter now (a date soon, overdue for
+ * a catch-up, talked recently) and `hidden` says how many are only in the list.
+ * Positions are fractions of the sky's radius; x and y are -1..1 from the center.
+ * An angle comes from the name, so a star doesn't jump between visits.
+ */
+export function skyLayout(people, dates, today, { max = 36, soonDays = 14 } = {}) {
+  const live = people.filter((p) => !p.archived);
+  const next = new Map();
+  for (const d of upcoming(live, dates, today, 366)) if (!next.has(d.person_id)) next.set(d.person_id, d);
+  const overdue = new Set(reachOuts(live, today).map((r) => r.person.id));
+  const rows = live.map((p) => {
+    const since = p.last_talked ? Math.max(0, daysBetween(p.last_talked, today)) : null;
+    const n = next.get(p.id);
+    const soon = !!n && n.days <= soonDays;
+    const ring = since === null ? 3 : SKY_RINGS.findIndex((r) => since <= r.max);
+    const score = (soon ? 1000 - n.days : 0) + (overdue.has(p.id) ? 500 : 0) + (since === null ? 0 : Math.max(0, 400 - since));
+    return { person: p, since, ring, soon, next: n || null, overdue: overdue.has(p.id), score };
+  });
+  // Most important first. Each person has a home angle from their id (so a star doesn't jump
+  // between visits) and a radius from how recently you talked, within their ring's band (closer
+  // is more recent). If the home spot is taken, the nearest free spot on the ring; if the ring
+  // is full, they wait in the list.
+  const out = [];
+  const shown = [];
+  for (const r of rows.sort((a, b) => b.score - a.score || a.person.name.localeCompare(b.person.name))) {
+    if (shown.length >= max) break;
+    const [lo, hi] = BANDS[r.ring];
+    const lower = r.ring === 0 ? 0 : SKY_RINGS[r.ring - 1].max;
+    const upper = SKY_RINGS[r.ring].max;
+    const t = r.since === null ? 1 : upper === Infinity ? Math.min(1, (r.since - lower) / 365) : (r.since - lower) / Math.max(1, upper - lower);
+    const radius = lo + (hi - lo) * Math.min(1, Math.max(0, t));
+    const home = ((hashOf(r.person.id) % 3600) / 3600) * Math.PI * 2;
+    let spot = null;
+    for (let k = 0; k <= 90 && !spot; k += 1) {
+      for (const sign of k ? [1, -1] : [1]) {
+        const angle = home + sign * k * (Math.PI / 90);
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (out.every((o) => Math.hypot(o.x - x, o.y - y) >= SKY_GAP)) { spot = { angle, x, y }; break; }
+      }
+    }
+    if (!spot) continue;
+    out.push({ ...r, radius, ...spot });
+    shown.push(r);
+  }
+  return { stars: out, hidden: live.length - shown.length };
+}
+
+/** The person the sky opens on: a date soon, else most overdue, else the most recent catch-up. */
+export function skyFocus(stars) {
+  if (!stars.length) return null;
+  const soon = stars.filter((s) => s.soon).sort((a, b) => a.next.days - b.next.days)[0];
+  if (soon) return soon.person.id;
+  const due = stars.filter((s) => s.overdue).sort((a, b) => (b.since ?? 1e9) - (a.since ?? 1e9))[0];
+  if (due) return due.person.id;
+  return [...stars].sort((a, b) => (a.since ?? 1e9) - (b.since ?? 1e9))[0].person.id;
+}
+
+/** "Birthday tomorrow, turning 78": a person's next date in words, or ''. */
+export const nextLine = (n) => (n ? `${dateName(n)} ${whenLabel(n.days)}${n.note ? `, ${n.note}` : ''}` : '');
+
+/** The Hive map island's line: how many dates fall in the next week ("2 soon"), or null. Only a count, never a name. */
+export function islandSoon(cache, today) {
+  if (!cache?.people || !cache?.dates) return null;
+  const n = upcoming(cache.people, cache.dates, today, 7).length;
+  return n ? `${n} soon` : null;
+}
