@@ -86,8 +86,8 @@ big numbers only), `--card`, `--r-xl`, `--shadow-card`, `--shadow-dock`,
 
 ## The Hive map (home)
 
-`src/hive/HiveMap.jsx`, regions and lines in `mapModel.js`. It is the home on
-phones and laptops; the fridge tablet keeps the icon home unless "Home: Map" is
-picked in Wallpaper & home screen. An island's live line comes from
+`src/hive/HiveMap.jsx`, regions and lines in `mapModel.js`. Off by default
+(Eli, 2026-12-20: the icon home is the default everywhere); anyone can turn it
+on with "Home: Map" in Wallpaper & home screen. An island's live line comes from
 `islandLine()`: add your app's case there (from `signals()` or `badges` in
 Hive.jsx) when you have something real to say.

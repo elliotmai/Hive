@@ -1,12 +1,12 @@
 /* Wren's house (src/hive/WrenHouse.jsx, Workshop.jsx). Indigo night, painted rooms. No gold. */
 .wk.wh { --ind: #4b43b8; --ink2: #1d1a45; --paper2: #f1effd; position: relative; background: var(--paper2); color: var(--ink2); overflow: hidden; height: 100%; }
 .wk.wh.night { --paper2: #ebe8fb; }
-.wh-bar { position: absolute; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: calc(8px + var(--safe-top, 0px)) 12px 0; pointer-events: none; }
+.wh-bar { position: absolute; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 0; pointer-events: none; }
 .wh-bar > * { pointer-events: auto; }
 .wh-back, .wh-pause { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 10px; border: 0; border-radius: 22px; background: #fffffff0; color: var(--ink2); font-weight: 700; box-shadow: 0 6px 16px -8px #1d1a4588; }
 .wh-pause { margin-left: auto; padding: 0 14px; }
 .wh-title { position: absolute; left: 0; right: 0; text-align: center; font-size: 17px; margin: 0; color: #fff; pointer-events: none; }
-.wh-home { height: 100%; position: relative; background: linear-gradient(#1b1650, #4b3aa0 45%, #e8a0a8 80%, #f6c9a8); display: flex; flex-direction: column; align-items: center; padding-top: calc(56px + var(--safe-top, 0px)); overflow-y: auto; }
+.wh-home { height: 100%; position: relative; background: linear-gradient(#1b1650, #4b3aa0 45%, #e8a0a8 80%, #f6c9a8); display: flex; flex-direction: column; align-items: center; padding-top: calc(56px + env(safe-area-inset-top, 0px)); overflow-y: auto; }
 .wh-house.day ~ * {}
 .wh-home:has(.wh-house.day) { background: linear-gradient(#8fd0f5, #cfeaf8 55%, #f7e9c8); }
 .wh-house { position: relative; width: min(100%, 420px); flex: none; }
