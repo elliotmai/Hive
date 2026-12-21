@@ -51,7 +51,7 @@ export function houseSvg(S){
   const inner=k==='attic'?`<g clip-path="url(#atticclip)"><rect x="60" y="40" width="280" height="90" fill="${R.attic.wall}"/><svg x="100" y="40" width="200" height="90" viewBox="0 0 160 120" preserveAspectRatio="xMidYMax meet">${scene(k,night,false)}</svg></g>`:
    `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${R[k].w} 120" preserveAspectRatio="${w>150?'xMidYMid meet':'xMidYMax slice'}">${scene(k,night,false)}</svg>`;
   const bg=k==='attic'||k==='porch'?'':`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${R[k].wall}"/>`;
-  const dark=lit?`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#glow)"/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#14122e" opacity="${night?.55:0}"/>`;
+  const dark=lit?`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#glow)"/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#14122e" opacity="${night?.3:0}"/>`;
   
   s+=`<g class="room" tabindex="0" role="button" aria-label="${R[k].name}, ${R[k].sec}${S.at===k?'. Wren is here':''}" data-room="${k}">${bg}${inner}${dark}<rect class="rim" x="${x}" y="${y}" width="${w}" height="${h}"/>${k==='porch'?'':`<text x="${x+8}" y="${y+16}" font-size="11.5" font-weight="800" fill="#1d1a45" stroke="#ffffffaa" stroke-width="3" paint-order="stroke">${R[k].name}</text>`}${k==='porch'?`<text x="${x+8}" y="${y+16}" font-size="11.5" font-weight="800" fill="#1d1a45" stroke="#ffffffaa" stroke-width="3" paint-order="stroke">Porch</text>`:''}</g>`;
  }

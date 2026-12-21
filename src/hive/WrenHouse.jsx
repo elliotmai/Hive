@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Cube, ShieldCheck, Warning, LockSimple } from '@phosphor-icons/react';
+import { ArrowUp, Cube, ShieldCheck, Warning, LockSimple, Graph, Moon, Books, PencilLine, Door, Couch, Pulse, Wrench, Envelope } from '@phosphor-icons/react';
 import { callApi } from '@/data/api';
 import { ORDER, ROOMS, cells, houseSvg, roomSvg } from './wrenHouseArt';
 import { loadPictures } from './wrenGallery';
@@ -22,6 +22,33 @@ export function House({ night, at, asleep, onEnter }) {
         })}
       </ul>
     </div>
+  );
+}
+
+const ROOM_ICON = { attic: Graph, bed: Moon, lib: Books, study: PencilLine, hall: Door, living: Couch, kit: Pulse, gar: Wrench, porch: Envelope };
+
+/** Every room as a button, in a row that scrolls sideways. The drawing is the pretty way in; this is the sure way in,
+ *  and the way to hop from one room to the next without going back out to the house. */
+export function RoomNav({ room, at, onEnter, className = '' }) {
+  const cur = useRef(null);
+  useEffect(() => { cur.current?.scrollIntoView?.({ inline: 'center', block: 'nearest' }); }, [room]);
+  return (
+    <nav className={`wh-rooms ${className}`} aria-label="Rooms in Wren’s house">
+      <ul>
+        {ORDER.map((k) => {
+          const Icon = ROOM_ICON[k];
+          return (
+            <li key={k}>
+              <button type="button" ref={room === k ? cur : null} aria-current={room === k ? 'page' : undefined} className={at === k ? 'here' : ''} onClick={() => onEnter(k)}>
+                <Icon weight={room === k ? 'fill' : 'bold'} aria-hidden="true" />
+                <span>{ROOMS[k].name}</span>
+                {at === k && <i aria-label="Wren is here" />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 

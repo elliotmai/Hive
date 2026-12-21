@@ -4,7 +4,7 @@ import '@/styles/workshop.css';
 import { ago } from './brainModel';
 import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, askGroups, claudeNotes, groupInterests, sections, wantGroups } from './workshopModel';
 import { MindMap } from './MindMap';
-import { House, Pictures, RoomHero, WrenChat } from './WrenHouse';
+import { House, Pictures, RoomHero, RoomNav, WrenChat } from './WrenHouse';
 import { ORDER, ROOMS } from './wrenHouseArt';
 import { isNight, wrenWhere } from './wrenHouseModel';
 import { LOG_PAGE, loadEarlierLog, replyToAsk, useWorkshop } from './workshopData';
@@ -119,12 +119,14 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
             <div><b>{paused ? 'Wren is paused' : `Wren is in the ${ROOMS[where.room].name}`}</b><span>{where.line}</span></div>
           </div>
           {openAsks > 0 && <button type="button" className="wh-ask-pill" onClick={() => goRoom('porch')}>{openAsks} {openAsks === 1 ? 'thing' : 'things'} Wren would like from you</button>}
+          <RoomNav room={null} at={where.room} onEnter={goRoom} className="wh-rooms-home" />
           <button type="button" className="wh-talk" onClick={() => goRoom('living')}>Say something to Wren</button>
         </div>
       )}
       {room && <RoomHero room={room} night={night && where.room !== room} here={where.room === room} asleep={where.asleep && where.room === room} />}
 
       {room && <div className="wk-body wh-sheet" ref={bodyRef}>
+        <RoomNav room={room} at={where.room} onEnter={goRoom} className="wh-rooms-in" />
         <div className={`wk-page${tab === 'map' ? ' wide' : ''}`} aria-label={ROOMS[room].name}>
           {paused && <p className="wk-paused" role="status"><Pause weight="fill" aria-hidden="true" />My wake-ups are paused, so I won’t add anything until you resume them.</p>}
           {note && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />{note}</p>}
