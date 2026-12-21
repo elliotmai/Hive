@@ -334,6 +334,18 @@ test('heats are logged at the farm time given, and nothing-to-do is said plainly
   assert.match((await action.prepare(none.ctx, { kind: 'bred', tags: ['Y12'] })).error, /Nothing to log\. Skipped: Y12/);
 });
 
+test('farm_animal gives a named animal with sire and age', async () => {
+  const action = farmActions.find((a) => a.name === 'farm_animal');
+  const calls = [];
+  const ctx = { async fetchApp(app, path) { calls.push(path); return { status: 200, body: { ok: true, animal: { name: 'Andromeda 6001A', species: 'cattle', sex: 'female', status: 'active', born: '2020-01-01', tags: ['Green 6001A'], registrations: [], sire: { name: 'ZNT Montego Bay', regNumber: '123', onFarm: false }, calves: ['Nova (2026-03-01)'] } } }; } };
+  const out = await action.run(ctx, { animal: 'Andromeda' });
+  assert.equal(calls[0], '/api/board/v1/animal?animal=Andromeda');
+  assert.match(out, /Andromeda 6001A · cattle, female, active/);
+  assert.match(out, /Sire: ZNT Montego Bay \(123\) \[not ours\]/);
+  assert.match(out, /Dam: not on file/);
+  assert.match(out, /years old/);
+});
+
 test('farm_sires lists the bulls for a cow, blocked ones with why, and asks when a name is ambiguous', async () => {
   const action = farmActions.find((a) => a.name === 'farm_sires');
   const calls = [];
