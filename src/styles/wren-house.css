@@ -9,8 +9,8 @@
 .wh-home { height: 100%; position: relative; background: linear-gradient(#1b1650, #4b3aa0 45%, #e8a0a8 80%, #f6c9a8); display: flex; flex-direction: column; align-items: center; padding-top: calc(56px + env(safe-area-inset-top, 0px)); overflow-y: auto; }
 .wh-house.day ~ * {}
 .wh-home:has(.wh-house.day) { background: linear-gradient(#8fd0f5, #cfeaf8 55%, #f7e9c8); }
-.wh-house { position: relative; width: min(100%, 420px); flex: none; }
-.wh-svg { width: 100%; display: block; }
+.wh-house { position: relative; width: min(100%, 460px); aspect-ratio: 400 / 470; flex: none; align-self: center; }
+.wh-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wh-svg .room { cursor: pointer; }
 .wh-svg .star { animation: wh-tw 3s ease-in-out infinite; }
 .wh-svg .bob { animation: wh-bob 2.6s ease-in-out infinite; }
