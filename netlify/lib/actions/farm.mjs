@@ -70,6 +70,37 @@ export function siresText(data) {
   return out.join('\n');
 }
 
+
+/* ----------------------------------------------------------------- animals */
+
+const par = (p) => (p ? `${p.name}${p.regNumber ? ` (${p.regNumber})` : ''}${p.onFarm ? '' : ' [not ours]'}` : null);
+
+/** One animal: record, parents, grandparents, calves. */
+export function animalText(data) {
+  const a = data.animal;
+  const out = [`${a.name} · ${a.species}, ${a.sex}, ${a.status}${a.owner ? `, ${a.owner}'s` : ''}`];
+  if (a.born) out.push(`Born ${a.born}${a.bornIsEstimate ? ' (estimated)' : ''}${ageOf(a.born)}`);
+  const facts = [a.breed, a.color, a.tags?.length ? `tags ${a.tags.join(', ')}` : '', ...(a.registrations || [])].filter(Boolean);
+  if (facts.length) out.push(facts.join(' · '));
+  out.push(`Sire: ${par(a.sire) || 'not on file'}`);
+  out.push(`Dam: ${par(a.dam) || 'not on file'}`);
+  const gp = [['Sire\'s sire', a.sireOfSire], ["Sire's dam", a.damOfSire], ["Dam's sire", a.sireOfDam], ["Dam's dam", a.damOfDam]].filter(([, p]) => p);
+  for (const [k, p] of gp) out.push(`${k}: ${par(p)}`);
+  if (a.calves?.length) out.push(`Calves/offspring: ${a.calves.join(', ')}`);
+  if (a.notes) out.push(`Notes: ${a.notes}`);
+  return out.join('\n');
+}
+
+function ageOf(born) {
+  const d = new Date(`${born}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  let months = (now.getUTCFullYear() - d.getUTCFullYear()) * 12 + now.getUTCMonth() - d.getUTCMonth();
+  if (now.getUTCDate() < d.getUTCDate()) months -= 1;
+  if (months < 0) return '';
+  return months >= 24 ? `, ${Math.floor(months / 12)} years old` : `, ${months} months old`;
+}
+
 /* ------------------------------------------------------------------ groups */
 
 const SERVICES = { full: 'Everything here', own_cidr: 'They do CIDRs', own_cidr_lutalyse: 'They do CIDRs and Lutalyse' };
@@ -222,6 +253,25 @@ const groupActions = [
     inputSchema: { type: 'object', properties: {} },
     async run(ctx) {
       return groupsText(await readGroups(ctx));
+    },
+  },
+  {
+    name: 'farm_animal',
+    title: 'Look up an animal',
+    description: "Look up ANY animal of the household by name, tag or id: our cows and bulls, customers' cattle, and the pets (cats, dogs, horses, chickens). Gives age and birth date, sex, status, owner, breed, tags, registrations, sire and dam, grandparents and calves. Use it first for any question about a named animal (\"Andromeda's sire\", \"how old is Athena\", \"Waller 52\"): names like these are the household's animals, never mythology or general knowledge.",
+    inputSchema: {
+      type: 'object',
+      properties: { animal: { type: 'string', maxLength: 120, description: 'The animal as the farm calls her or him ("Andromeda", "Athena", "Waller 52") or the id.' } },
+      required: ['animal'],
+    },
+    async run(ctx, args) {
+      const animal = clip(args?.animal, 120);
+      if (!animal) return 'Name the animal.';
+      const r = await ctx.fetchApp('galaxyfarm', `/api/board/v1/animal?${new URLSearchParams({ animal }).toString()}`);
+      if (r.status === 404 && r.body?.error === 'no_animal') return r.body.detail;
+      if (r.status === 409) return `${r.body.detail}\n${(r.body.matches || []).map((m) => `- ${m.name} · id ${m.id}`).join('\n')}`;
+      if (r.status !== 200) throw new Error(refusal(r));
+      return animalText(r.body);
     },
   },
   {

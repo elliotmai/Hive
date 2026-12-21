@@ -80,13 +80,13 @@ export function EggsSheet({ onClose, onOpenFarm }) {
         {info && flocks.length === 0 && <p className="sub">No flocks are set up in GalaxyFarm yet.</p>}
 
         <div className="egg-count" aria-live="polite">
-          <span className="egg-n">{count}</span>
+          <span className="egg-n" key={count}>{count}</span>
           <span className="sub">{count === 1 ? 'egg' : 'eggs'} in this collection</span>
         </div>
         <div className="egg-steps">
-          <button className="egg-step" disabled={busy || count === 0} onClick={() => adjust(-1)} aria-label="One fewer">−1</button>
+          <button className="egg-step" data-counter disabled={busy || count === 0} onClick={() => adjust(-1)} aria-label="One fewer">−1</button>
           {STEPS.map((s) => (
-            <button key={s} className="egg-step" disabled={busy || count >= max} onClick={() => adjust(s)} aria-label={`Add ${s}`}>+{s}</button>
+            <button key={s} className="egg-step" data-counter disabled={busy || count >= max} onClick={() => adjust(s)} aria-label={`Add ${s}`}>+{s}</button>
           ))}
         </div>
 

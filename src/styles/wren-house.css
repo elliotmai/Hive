@@ -9,8 +9,8 @@
 .wh-home { height: 100%; position: relative; background: linear-gradient(#1b1650, #4b3aa0 45%, #e8a0a8 80%, #f6c9a8); display: flex; flex-direction: column; align-items: center; padding-top: calc(56px + env(safe-area-inset-top, 0px)); overflow-y: auto; }
 .wh-house.day ~ * {}
 .wh-home:has(.wh-house.day) { background: linear-gradient(#8fd0f5, #cfeaf8 55%, #f7e9c8); }
-.wh-house { position: relative; width: min(100%, 420px); flex: none; }
-.wh-svg { width: 100%; display: block; }
+.wh-house { position: relative; width: min(100%, 460px); aspect-ratio: 400 / 470; flex: none; align-self: center; }
+.wh-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wh-svg .room { cursor: pointer; }
 .wh-svg .star { animation: wh-tw 3s ease-in-out infinite; }
 .wh-svg .bob { animation: wh-bob 2.6s ease-in-out infinite; }
@@ -99,3 +99,18 @@
 .wh-compose { width: 100%; box-sizing: border-box; }
 .wh-compose button { flex: none; }
 .wh-compose input { min-width: 0; }
+/* room row: every room one tap away, from the house and from inside any room */
+.wh-rooms { flex: none; }
+.wh-rooms ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.wh-rooms ul::-webkit-scrollbar { display: none; }
+.wh-rooms li { flex: none; scroll-snap-align: center; }
+.wh-rooms button { position: relative; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 12px; border: 0; border-radius: 22px; background: #fff; color: var(--ink2); font: inherit; font-weight: 700; font-size: 15px; box-shadow: 0 4px 12px -8px #1d1a4577; transition: transform .12s cubic-bezier(.22, 1, .36, 1); }
+.wh-rooms button:active { transform: scale(.96); }
+.wh-rooms button svg { width: 20px; height: 20px; color: var(--ind); }
+.wh-rooms button[aria-current="page"] { background: var(--ind); color: #fff; }
+.wh-rooms button[aria-current="page"] svg { color: #fff; }
+.wh-rooms button i { width: 8px; height: 8px; border-radius: 50%; background: #2f9e6a; box-shadow: 0 0 0 2px #fff; }
+.wh-rooms-home { width: min(100%, 420px); margin: 10px auto 0; padding: 0 12px; box-sizing: border-box; }
+.wh-rooms-in { position: sticky; top: 0; z-index: 3; padding: 10px 12px 8px; background: linear-gradient(var(--paper2) 78%, transparent); }
+.wh-rooms-in ul { mask-image: linear-gradient(90deg, #0000, #000 4% 96%, #0000); }
+.wh-rooms-home ul { mask-image: linear-gradient(90deg, #0000, #000 4% 96%, #0000); }

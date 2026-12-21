@@ -185,7 +185,8 @@
     taps = taps.filter(function (p) { return now - p.at < 800 && Math.abs(p.cx - ev.clientX) < 30 && Math.abs(p.cy - ev.clientY) < 30; });
     taps.push({ at: now, cx: ev.clientX, cy: ev.clientY });
     var name = el ? nameOf(el) : null;
-    if (taps.length === 3) push('rage_tap', { target: name, x: x, y: y });
+    // Counter buttons (data-counter) are meant to be tapped repeatedly.
+    if (taps.length === 3 && !(el && el.closest('[data-counter]'))) push('rage_tap', { target: name, x: x, y: y });
     var disabled = el && (el.disabled || el.getAttribute('aria-disabled') === 'true');
     if (el && !disabled) { push('tap', { target: name, x: x, y: y }); return; }
     if (disabled) { push('dead_tap', { target: name, x: x, y: y, detail: 'disabled' }); return; }
