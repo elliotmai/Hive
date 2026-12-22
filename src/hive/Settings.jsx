@@ -10,6 +10,7 @@ import { forgetJoinCode, joinLink, pendingJoinCode } from './joinCode';
 import { connectGoogle, GOOGLE_CHANGED, googleStatus, takeGoogleResult } from './googleConnect';
 import { homeStyle } from './look';
 import { AppShell, DetailSheet, Module, Row as ShellRow } from './shell';
+import { PatchBay } from './PatchBay';
 import { HOME_CHOICES, IDLE_CHOICES, NIGHT_CHOICES, PAGES, QUIET_FROM, QUIET_UNTIL, START_CHOICES, THEME_CHOICES, hourText, searchSettings } from './settingsModel';
 import {
   authMessage, brainKeys, makeBrainKey, revokeBrainKey, createAccount, createHousehold, eventPartners, householdMessage, makeEventPartner, removeEventPartner, removeMember, inviteCode, newInviteCode, joinHousehold, myHousehold,
@@ -216,6 +217,8 @@ function SettingsHome({ ctx, pages, onPick }) {
         </p>
       </div>
 
+      {!q && has('gaccounts') && <PatchBay household={household} loginEmail={user?.email || ''} />}
+
       {!q && (
         <section className="set-lines hs-card" ref={lines} aria-label="Quick settings, written as sentences">
           <Sentences ctx={ctx} quiet={quiet} flash={flash} />
@@ -270,7 +273,6 @@ function SettingsHome({ ctx, pages, onPick }) {
             <Module title="Connected">
               <ShellRow lead={<span className="set-lead"><CalendarCheck size={20} weight="bold" /></span>} title="Google Calendar & Tasks"
                 detail={<span className="set-status"><Dot tone={gState.tone} />{gState.short}</span>} trail={<Chev />} onClick={pick('google')} />
-              <ShellRow lead={<span className="set-lead"><GoogleLogo size={20} weight="bold" /></span>} title="Linked Google accounts" detail="Calendar and Tasks, any number of accounts" trail={<Chev />} onClick={pick('gaccounts')} />
               <ShellRow lead={<span className="set-lead"><Envelope size={20} weight="bold" /></span>} title="Email to drafts" detail="Orders and bookings, ready to approve" trail={<Chev />} onClick={pick('email')} />
               <ShellRow lead={<span className="set-lead"><Bell size={20} weight="bold" /></span>} title="Phone notifications" detail="With the free ntfy app, plus app keys" trail={<Chev />} onClick={pick('notify')} />
               <ShellRow lead={<span className="set-lead"><Key size={20} weight="bold" /></span>} title="Brain keys"
