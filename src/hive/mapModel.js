@@ -7,13 +7,13 @@
 /** The three regions of Hive's own apps, in reading order. Everything else on the home screen goes in "Apps". */
 export const REGIONS = [
   { key: 'household', name: 'Household', apps: ['board', 'calendar', 'hivetasks', 'notes'] },
-  { key: 'personal', name: 'Personal', apps: ['folks', 'finances', 'jobs', 'land', 'flights'] },
+  { key: 'personal', name: 'Personal', apps: ['folks', 'finances', 'jobs', 'land', 'flights', 'auctions'] },
   { key: 'claude', name: 'Claude', apps: ['brain', 'workshop', 'insights', 'settings'] },
 ];
 const IN_REGION = new Set(REGIONS.flatMap((r) => r.apps));
 
 /** Shorter names where the catalog's full name won't fit under an island (a name the person gave an app wins). */
-const SHORT = { board: 'Board', jobs: 'Jobs', flights: 'Flights', cattlegraph: 'Cattle', property: 'Property', stimultrack: 'Stimul', alcohol: 'Drinks', aerologger: 'AeroLogger', galaxyfarm: 'GalaxyFarm', journal: 'Journal', pool: 'Sensors' };
+const SHORT = { board: 'Board', jobs: 'Jobs', flights: 'Flights', auctions: 'Auctions', cattlegraph: 'Cattle', property: 'Property', stimultrack: 'Stimul', alcohol: 'Drinks', aerologger: 'AeroLogger', galaxyfarm: 'GalaxyFarm', journal: 'Journal', pool: 'Sensors' };
 export const islandName = (id, look, custom = {}) => (custom[id]?.name ? look.name : SHORT[id] || look.name);
 
 /**

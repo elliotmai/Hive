@@ -85,6 +85,7 @@ const Notes = lazy(() => import('./Notes').then((m) => ({ default: m.Notes })));
 const Folks = lazy(() => import('./Folks').then((m) => ({ default: m.Folks })));
 const Land = lazy(() => import('./Land').then((m) => ({ default: m.Land })));
 const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
+const Auctions = lazy(() => import('./Auctions').then((m) => ({ default: m.Auctions })));
 const Tasks = lazy(() => import('./Tasks').then((m) => ({ default: m.Tasks })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
@@ -557,6 +558,13 @@ export function Hive() {
         // data-private: usage tracking never names what's tapped in here (public/hive-track.js); routes, events and travelers are personal.
         <div className={`hive-view flights-view${paneOf('flights') ? ` pane-${paneOf('flights')}` : ''}`} data-app-view="flights" data-private="">
           <Suspense fallback={null}><Flights onHome={toolHome('flights')} signedIn={!!user} /></Suspense>
+        </div>
+      )}
+
+      {(view === 'auctions' || side === 'auctions') && (
+        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); what you watch for is personal.
+        <div className={`hive-view auctions-view${paneOf('auctions') ? ` pane-${paneOf('auctions')}` : ''}`} data-app-view="auctions" data-private="">
+          <Suspense fallback={null}><Auctions onHome={toolHome('auctions')} signedIn={!!user} /></Suspense>
         </div>
       )}
 

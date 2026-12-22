@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.7',
+    date: 'December 2026',
+    items: [
+      'Auction Watch is new. Tell it in your own words what you are hunting for (like “a small touchscreen for an ESP32 project”) and Hive checks Nellis every 15 minutes, judges each lot by what it is rather than matching words, and pings your phone about good fits. Lots ride a belt toward the gavel as cardboard boxes with the name, price and place; tap one and its shipping label peels off with the condition, specs and the link to the listing. Each site has its own filters. Big Iron and Ritchie Bros are next. Hive only looks: it never bids or buys.',
+    ],
+  },
+  {
     version: '2026.12.22.6',
     date: 'December 2026',
     items: [
