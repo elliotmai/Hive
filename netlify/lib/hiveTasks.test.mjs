@@ -46,10 +46,10 @@ function store(rows = []) {
       return Promise.resolve([]);
     }
     if (/update tasks.items set title = .*done = .*list_id/.test(sql)) {
-      Object.assign(find(v[6]), { title: v[0], notes: v[1], due: v[2], done: v[3], done_at: v[4], list_id: v[5], synced_at: new Date(Date.now() + 5), updated_at: new Date() });
+      Object.assign(find(v[7]), { title: v[0], notes: v[1], due: v[2], done: v[3], done_at: v[4], list_id: v[6], synced_at: new Date(Date.now() + 5), updated_at: new Date() });
       return Promise.resolve([]);
     }
-    if (/insert into tasks.items \(title, notes, due, shared, account_id\)/.test(sql)) {
+    if (/insert into tasks.items \(title, notes, due, shared, account_id, status/.test(sql)) {
       db.rows.push({ id: `l${db.rows.length + 1}`, title: v[0], notes: v[1], due: v[2], shared: v[3], account_id: v[4], updated_at: new Date(), deleted: false });
       return Promise.resolve([{ id: `l${db.rows.length}` }]);
     }
@@ -167,4 +167,132 @@ test('a second sync while one runs does nothing', async () => {
   const ctx = store();
   ctx.db.locked = true;
   assert.deepEqual(await syncAccount(ctx, ACC, { f: google() }), { skipped: true });
+});
+
+/* ---------- household tasks: owner, status, projects ---------- */
+import { changeMany, changeProject, changeTask, createProject, restoreTask } from './hiveTasks.mjs';
+
+/** A database that answers by pattern and records every statement and its values. */
+function scripted(answers = []) {
+  const log = [];
+  const tx = (strings, ...v) => {
+    const sql = strings.join('?').replace(/\s+/g, ' ');
+    log.push({ sql, v });
+    for (const [re, rows] of answers) if (re.test(sql)) return Promise.resolve(typeof rows === 'function' ? rows(v) : rows);
+    return Promise.resolve([]);
+  };
+  return { log, person: { uid: 'me', name: 'Eli' }, as: (fn) => fn(tx) };
+}
+const HID = 'h1';
+const KATY = '44444444-4444-4444-4444-444444444444';
+const deps = (extra = {}) => ({ hid: async () => HID, members: async () => [{ id: 'me', name: 'Eli' }, { id: KATY, name: 'Katy' }], notify: async () => ({}), ...extra });
+const CUR = { id: 't1', title: 'Fix gate', notes: '', due: null, done: false, account_id: null, google_id: null, household_id: null, assignee_id: null, project_id: null, status: 'todo', shared: false };
+const updates = (ctx) => ctx.log.filter((l) => /^update tasks.items set title/.test(l.sql));
+
+test('task fields check status, project and owner', () => {
+  assert.equal(taskFields({ status: 'doing' }, { partial: true }).status, 'doing');
+  assert.throws(() => taskFields({ status: 'later' }, { partial: true }), /status/);
+  assert.throws(() => taskFields({ project_id: 'nope' }, { partial: true }), /project/);
+  assert.throws(() => taskFields({ owner: 'someone' }, { partial: true }), /who does this/);
+  assert.equal(taskFields({ owner: 'household' }, { partial: true }).owner, 'household');
+});
+
+test('giving a private task to a housemate makes it a household task and nudges them', async () => {
+  const ctx = scripted([[/from tasks.items where id/, [CUR]]]);
+  const sent = [];
+  await changeTask(ctx, { id: 't1', owner: KATY }, deps({ notify: async (to, note) => sent.push([to, note]) }));
+  const [u] = updates(ctx);
+  // status, project, household, assignee are the values after done: [.., done, ..]
+  assert.ok(u.v.includes(HID) && u.v.includes(KATY));
+  assert.deepEqual(sent[0][0], { user: KATY });
+  assert.match(sent[0][1].message, /Eli gave you .Fix gate./);
+});
+
+test('giving a task to someone outside the household is refused', async () => {
+  const ctx = scripted([[/from tasks.items where id/, [CUR]]]);
+  await assert.rejects(changeTask(ctx, { id: 't1', owner: '11111111-1111-1111-1111-111111111111' }, deps()), /isn.t in your household/);
+  assert.equal(updates(ctx).length, 0);
+});
+
+test('"household" leaves nobody on it; "me" on a private task keeps it private', async () => {
+  const ctx = scripted([[/from tasks.items where id/, [CUR]]]);
+  await changeTask(ctx, { id: 't1', owner: 'household', status: 'backlog' }, deps());
+  const hh = updates(ctx)[0].v;
+  assert.ok(hh.includes(HID) && hh.includes('backlog'));
+  const ctx2 = scripted([[/from tasks.items where id/, [CUR]]]);
+  await changeTask(ctx2, { id: 't1', owner: 'me' }, deps());
+  assert.ok(!updates(ctx2)[0].v.includes(HID));
+});
+
+test('a private project only holds private tasks', async () => {
+  const ctx = scripted([[/from tasks.items where id/, [{ ...CUR, household_id: HID, assignee_id: 'me' }]], [/from tasks.projects where id/, [{ id: 'p9', household_id: null }]]]);
+  await assert.rejects(changeTask(ctx, { id: 't1', project_id: '22222222-2222-2222-2222-222222222222' }, deps()), /private project/i);
+});
+
+test('a household project makes a private task a household task owned by you', async () => {
+  const ctx = scripted([[/from tasks.items where id/, [CUR]], [/from tasks.projects where id/, [{ id: 'p1', household_id: HID }]]]);
+  await changeTask(ctx, { id: 't1', project_id: '33333333-3333-3333-3333-333333333333' }, deps());
+  const v = updates(ctx)[0].v;
+  assert.ok(v.includes(HID) && v.includes('me'));
+});
+
+test('status and done stay in step', async () => {
+  const ctx = scripted([[/from tasks.items where id/, [{ ...CUR, status: 'doing' }]]]);
+  await changeTask(ctx, { id: 't1', done: true }, deps());
+  assert.ok(updates(ctx)[0].v.includes('done'));
+  const ctx2 = scripted([[/from tasks.items where id/, [{ ...CUR, status: 'done', done: true }]]]);
+  await changeTask(ctx2, { id: 't1', done: false }, deps());
+  assert.ok(updates(ctx2)[0].v.includes('todo'));
+});
+
+test('a Google task given away becomes a household copy and leaves Google', async () => {
+  const f = google([{ id: 'g1', title: 'Fix gate', status: 'needsAction' }]);
+  const ctx = scripted([
+    [/from tasks.items where id = \? and not deleted/, [{ ...CUR, account_id: ACC.id, google_id: 'g1' }]],
+    [/insert into tasks.items \(title, notes, due, shared, status/, [{ id: 'copy1' }]],
+    [/select id, account_id, google_id from tasks.items/, [{ id: 't1', account_id: ACC.id, google_id: 'g1' }]],
+  ]);
+  const out = await changeTask(ctx, { id: 't1', owner: 'household' }, deps({ f, wait: async () => {} }));
+  assert.equal(out.id, 'copy1');
+  assert.ok(ctx.log.some((l) => /update tasks.items set deleted = true, updated_at/.test(l.sql)), 'the original is marked deleted so sync removes it from Google');
+});
+
+test('deleting a Hive-only task sends it to the trash; restore brings it back; Google ones cannot be restored', async () => {
+  const ctx = scripted([[/select id, account_id, google_id from tasks.items/, [{ id: 't1', account_id: null, google_id: null }]]]);
+  await deleteTask(ctx, { id: 't1' });
+  assert.ok(ctx.log.some((l) => /set deleted = true, deleted_at = now\(\)/.test(l.sql)));
+  assert.ok(!ctx.log.some((l) => /delete from tasks.items/.test(l.sql)));
+  const back = scripted([[/set deleted = false/, [{ id: 't1' }]]]);
+  assert.deepEqual(await restoreTask(back, { id: 't1' }), { ok: true });
+  await assert.rejects(restoreTask(scripted(), { id: 't1' }), /can.t be brought back/);
+});
+
+test('changing several tasks applies the same change to each', async () => {
+  const ctx = scripted([[/from tasks.items where id/, [CUR]]]);
+  const out = await changeMany(ctx, { ids: ['a', 'b'], status: 'doing' }, deps());
+  assert.deepEqual(out, { ok: true, ids: ['a', 'b'] });
+  assert.equal(updates(ctx).length, 2);
+  await assert.rejects(changeMany(ctx, { ids: [] }, deps()), /Pick some tasks/);
+});
+
+test('a household task cannot go on a Google account; a new household task is a backlog item when unowned', async () => {
+  const ctx = scripted([[/from google.accounts where id = .* and tasks_on/, [{ id: ACC.id, email: ACC.email }]]]);
+  await assert.rejects(createTask(ctx, { title: 'x', owner: 'household', accountId: ACC.id }, deps()), /can.t live on a Google account/);
+  const ctx2 = scripted([[/insert into tasks.items/, [{ id: 'n1' }]]]);
+  await createTask(ctx2, { title: 'Order hay', owner: 'household' }, deps());
+  const ins = ctx2.log.find((l) => /insert into tasks.items/.test(l.sql));
+  assert.ok(ins.v.includes('backlog') && ins.v.includes(HID));
+});
+
+test('projects: made for the household or just you, with checked color and icon', async () => {
+  const ctx = scripted([[/insert into tasks.projects/, [{ id: 'p1' }]]]);
+  assert.deepEqual(await createProject(ctx, { name: ' Garden ', color: '#2c6a43', icon: 'tree' }, { hid: async () => HID }), { id: 'p1' });
+  assert.ok(ctx.log[0].v.includes(HID) && ctx.log[0].v.includes('Garden'));
+  const mine = scripted([[/insert into tasks.projects/, [{ id: 'p2' }]]]);
+  await createProject(mine, { name: 'Mine', shared: false }, { hid: async () => HID });
+  assert.ok(!mine.log[0].v.includes(HID));
+  await assert.rejects(createProject(scripted(), { name: 'x', color: 'red' }, { hid: async () => HID }), /color/);
+  await assert.rejects(createProject(scripted(), { name: 'x', icon: 'rocket' }, { hid: async () => HID }), /icon/);
+  await assert.rejects(createProject(scripted(), { name: 'x' }, { hid: async () => null }), /Join a household/);
+  await assert.rejects(changeProject(scripted(), { id: 'p1', name: 'y' }), /gone/);
 });

@@ -21,6 +21,7 @@ export const APPS = [
   ['brain', 'Brain messages'],
   ['briefing', 'Morning briefing'],
   ['reminders', 'Event reminders'],
+  ['tasks', 'Tasks'],
   ['drafts', 'Drafts from your email'],
   ['finances', 'Finances'],
   ['jobs', 'Job Search'],
