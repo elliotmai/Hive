@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.22.2',
     date: 'December 2026',
     items: [
+      'Flight Watch is in the chatbot now. Ask what you are watching (with where you fly from, where to, what for, the top price and the nights), add a watch, change one (rename it, change its price or nights, turn it off or archive it) or delete one. Claude shows you the change first and saves it only when you say yes. It never books or buys a flight: approving a chance in Flight Watch is still what makes a trip.',
       'Your apps show their own icons on the home screen now: GalaxyFarm, KitchenHub, AeroLogger, Our Den and the rest, instead of a stand-in picture. If you picked your own color or symbol for an app, that still wins.',
     ],
   },

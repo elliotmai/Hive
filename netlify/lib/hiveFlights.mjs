@@ -7,8 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { airlineCodes, airportCodes, names } from '../../src/hive/flightsModel.js';
-import { ACTIONS } from './actions/index.mjs';
-import { commitWander } from './actions/wander.mjs';
+import { actions as wanderActions, commitWander } from './actions/wander.mjs';
 import { env } from './shared.mjs';
 
 export class FlightError extends Error {
@@ -104,7 +103,8 @@ export async function remove(ctx, body) {
 /* -------------------------------------------------------------- approve -- */
 
 const keyFor = (id, what) => createHash('sha256').update(`hive-flights:${id}:${what}`).digest('hex').slice(0, 20);
-const byName = (name) => ACTIONS.find((a) => a.name === name);
+// Only Wander's tools are used here. Importing the whole actions index would make a cycle (the index offers Flight Watch's tools).
+const byName = (name) => wanderActions.find((a) => a.name === name);
 
 async function runAction(ctx, name, args, key) {
   const out = await byName(name).prepare(ctx, args);
