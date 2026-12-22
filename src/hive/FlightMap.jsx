@@ -187,11 +187,11 @@ export function FlightMap({ routes, focus, onPick, describedBy }) {
         if (!pts.some(inView)) continue;
         ctx.beginPath();
         pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-        if (isCur || under) { ctx.strokeStyle = isCur ? 'rgba(236,228,214,0.16)' : 'rgba(229,87,59,0.10)'; ctx.lineWidth = isCur ? 6 : 4; ctx.setLineDash([]); ctx.stroke(); }
+        if (isCur || under) { ctx.strokeStyle = isCur ? 'rgba(236,228,214,0.14)' : 'rgba(229,87,59,0.07)'; ctx.lineWidth = isCur ? 6 : 4; ctx.setLineDash([]); ctx.stroke(); }
         ctx.beginPath();
         pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
         if (isCur) { ctx.strokeStyle = C.bone; ctx.lineWidth = 2; ctx.setLineDash([]); }
-        else if (under) { ctx.strokeStyle = 'rgba(229,87,59,0.66)'; ctx.lineWidth = 1.2; ctx.setLineDash([]); }
+        else if (under) { ctx.strokeStyle = 'rgba(229,87,59,0.5)'; ctx.lineWidth = 1; ctx.setLineDash([]); }
         else if (r.tone === 'over') { ctx.strokeStyle = 'rgba(217,160,143,0.55)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); }
         else { ctx.strokeStyle = 'rgba(236,228,214,0.3)'; ctx.lineWidth = 1; ctx.setLineDash([1, 3]); }
         ctx.stroke();
@@ -364,7 +364,8 @@ export function FlightMap({ routes, focus, onPick, describedBy }) {
       <canvas
         ref={canvas}
         className="fl-canvas"
-        role="img"
+        role="application"
+        aria-roledescription="map"
         aria-label={label}
         aria-describedby={describedBy}
         tabIndex={0}
