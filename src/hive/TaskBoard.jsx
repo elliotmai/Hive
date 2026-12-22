@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AirplaneTilt, Archive, ArrowBendUpLeft, Barn, BookOpen, Briefcase, CaretRight, Check, CheckCircle, Circle, CookingPot, Cow, Folder, Heart, House,
+  AirplaneTilt, Archive, ArrowBendUpLeft, Barn, BookOpen, Briefcase, CaretRight, Check, CheckCircle, Circle, CircleHalf, CookingPot, Cow, Folder, Heart, House,
   HandGrabbing, Plus, ShoppingCart, Trash, Tray, Tree, UserSwitch, Wrench, X,
 } from '@phosphor-icons/react';
 import { callApi } from '@/data/api';
 import { DetailSheet } from './shell';
-import { backlogGroups, boardTasks, columnsOf, countBy, dueLabel, eventText, filterTasks, initials, ownerChange, ownerName, pullChange, statusLabel, statusOf, STATUSES } from './tasksModel';
+import { swipeOf, backlogGroups, boardTasks, columnsOf, countBy, dueLabel, eventText, filterTasks, initials, ownerChange, ownerName, pullChange, statusLabel, statusOf, STATUSES } from './tasksModel';
 
 /**
  * The household side of Tasks: Board (four statuses), Backlog (the shared pile
@@ -71,46 +71,221 @@ export function revertOf(t, change) {
 
 /* ---------------------------------------------------------------- views -- */
 
-/** A task as a card: tick, name, project, due and owner. Press and hold to start selecting. */
-function TaskCard({ t, data, today, selecting, picked, onOpen, onTick, onHold, onToggle, draggable, onDragStart }) {
-  const hold = useRef(null);
-  const held = useRef(false);
+const FACES = (t, me) => (t.pool ? (t.assignee_id ? faceColor(t.assignee_id) : null) : (t.mine ? faceColor(me) : faceColor(t.owner)));
+const SWIPE_PX = 90;
+
+/** A task as a card: tick, name, project, due and owner. Tap to open, swipe to move on, hold to drag (the dock appears). */
+function TaskCard({ t, data, today, selecting, picked, ctl, draggable, onDragStart }) {
+  const li = useRef(null);
+  const g = useRef(null);
   const project = data.projects.find((p) => p.id === t.project_id);
-  const done = statusOf(t) === 'done';
-  const clear = () => { clearTimeout(hold.current); hold.current = null; };
+  const st = statusOf(t);
+  const done = st === 'done';
+  const oc = FACES(t, data.me.id);
+  const canGive = Boolean(data.me.householdId) || t.pool;
+  const reset = () => {
+    const el = li.current;
+    if (!el) return;
+    el.style.transition = 'transform 260ms var(--ease-out)'; el.style.transform = '';
+    el.style.setProperty('--sw', '0'); delete el.dataset.sw;
+  };
   const down = (e) => {
-    if (selecting || e.button > 0) return;
-    held.current = false;
-    const x = e.clientX, y = e.clientY;
-    hold.current = setTimeout(() => { held.current = true; navigator.vibrate?.(10); onHold(t); }, HOLD_MS);
-    e.currentTarget.dataset.px = `${x},${y}`;
+    if (selecting || e.button > 0 || e.target.closest('button.tsk-tick, button.tb-ownbtn, .tb-pull')) return;
+    const el = li.current;
+    g.current = { x: e.clientX, y: e.clientY, id: e.pointerId, mouse: e.pointerType === 'mouse', mode: null, t0: e.timeStamp };
+    el.style.transition = 'none';
+    g.current.timer = g.current.mouse ? null : setTimeout(() => { if (g.current && !g.current.mode) beginDrag(e.clientX, e.clientY); }, HOLD_MS - 220);
+  };
+  const beginDrag = (x, y) => {
+    const el = li.current, s = g.current;
+    if (!el || !s) return;
+    s.mode = 'drag';
+    try { el.setPointerCapture(s.id); } catch { /* the pointer is already gone */ }
+    const r = el.getBoundingClientRect();
+    const ghost = el.cloneNode(true);
+    ghost.classList.add('tb-ghost');
+    ghost.removeAttribute('data-id');
+    ghost.style.width = `${Math.min(r.width, 360)}px`;
+    ghost.style.left = `${r.left}px`; ghost.style.top = `${r.top}px`;
+    el.closest('.tsk').appendChild(ghost);
+    el.classList.add('is-lifted');
+    s.ghost = ghost; s.ox = x - r.left; s.oy = y - r.top;
+    navigator.vibrate?.(8);
+    s.stop = (ev) => { if (ev.cancelable) ev.preventDefault(); };
+    window.addEventListener('touchmove', s.stop, { passive: false }); // a held card drags, the page doesn't scroll
+    ctl.dragStart(t);
   };
   const move = (e) => {
-    const [x, y] = (e.currentTarget.dataset.px || '').split(',').map(Number);
-    if (hold.current && Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 8) clear();
+    const s = g.current;
+    if (!s) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (s.mode === 'drag') {
+      e.preventDefault();
+      s.ghost.style.left = `${e.clientX - s.ox}px`; s.ghost.style.top = `${e.clientY - s.oy}px`;
+      ctl.dragOver(e.clientX, e.clientY);
+      return;
+    }
+    if (s.mode) {
+      if (s.mode === 'swipe') {
+        const el = li.current;
+        el.style.transform = `translateX(${dx * 0.7}px)`;
+        const sw = swipeOf(t, dx > 0 ? 'right' : 'left');
+        if (sw) el.dataset.sw = dx > 0 ? 'right' : 'left'; else delete el.dataset.sw;
+        el.dataset.swl = sw?.label || '';
+        el.querySelector('.tb-swipe').textContent = sw?.label || '';
+        el.style.setProperty('--sw', String(Math.min(1, Math.abs(dx) / SWIPE_PX)));
+      }
+      return;
+    }
+    if (Math.hypot(dx, dy) > 8) {
+      clearTimeout(s.timer);
+      if (s.mouse && draggable) { beginDrag(s.x, s.y); move(e); return; }
+      if (Math.abs(dx) > Math.abs(dy) * 1.4) { s.mode = 'swipe'; try { li.current.setPointerCapture(s.id); } catch { /* the pointer is already gone */ } } else s.mode = 'scroll';
+    }
   };
-  const click = () => {
-    if (held.current) { held.current = false; return; }
-    if (selecting) onToggle(t); else onOpen(t);
+  const end = (e) => {
+    const s = g.current;
+    if (!s) return;
+    clearTimeout(s.timer);
+    g.current = null;
+    const el = li.current;
+    if (s.stop) window.removeEventListener('touchmove', s.stop);
+    if (s.mode === 'drag') {
+      s.ghost.remove(); el.classList.remove('is-lifted');
+      ctl.dragEnd(t, e.clientX, e.clientY, e.type === 'pointerup');
+      el.dataset.dragged = '1'; setTimeout(() => { if (el) delete el.dataset.dragged; }, 0);
+    } else if (s.mode === 'swipe') {
+      const dx = e.clientX - s.x;
+      reset();
+      if (e.type === 'pointerup' && Math.abs(dx) > SWIPE_PX) {
+        const sw = swipeOf(t, dx > 0 ? 'right' : 'left');
+        if (sw) { const r = el.getBoundingClientRect(); if (sw.change.status === 'done') ctl.burst(r.left + 40, r.top + r.height / 2); ctl.change([t], sw.change, sw.text); }
+      }
+      el.dataset.dragged = '1'; setTimeout(() => { if (el) delete el.dataset.dragged; }, 0);
+    }
   };
+  const click = (e) => {
+    if (li.current?.dataset.dragged) { e.preventDefault(); return; }
+    if (selecting) ctl.toggle(t); else ctl.open(t);
+  };
+  const tick = (e) => { const r = e.currentTarget.getBoundingClientRect(); if (!done) ctl.burst(r.left + r.width / 2, r.top + r.height / 2); ctl.tick(t); };
   return (
-    <li className={`tb-card${done ? ' is-done' : ''}${picked ? ' is-picked' : ''}`} draggable={draggable} onDragStart={onDragStart}>
+    <li ref={li} data-id={t.id} className={`tb-card${done ? ' is-done' : ''}${picked ? ' is-picked' : ''} is-${st}`} style={oc ? { '--oc': oc } : undefined}
+      onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}
+      draggable={false} data-drag={draggable ? '1' : undefined} onDragStart={onDragStart}>
+      <span className="tb-swipe" aria-hidden="true" />
       {selecting
         ? <span className={`tb-pick${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Check weight="bold" />}</span>
-        : <button type="button" className="tsk-tick" onClick={() => onTick(t)} aria-label={done ? `Mark “${t.title}” not done` : `Mark “${t.title}” done`} aria-pressed={done}>
-          {done ? <CheckCircle weight="fill" aria-hidden="true" /> : <Circle weight="bold" aria-hidden="true" />}
+        : <button type="button" className="tsk-tick" onClick={tick} aria-label={done ? `Mark “${t.title}” not done` : `Mark “${t.title}” done`} aria-pressed={done}>
+          <span className="tb-ring">{done ? <CheckCircle weight="fill" aria-hidden="true" /> : st === 'doing' ? <CircleHalf weight="fill" aria-hidden="true" /> : <Circle weight="bold" aria-hidden="true" />}</span>
         </button>}
-      <button type="button" className="tb-body" onClick={click} onPointerDown={down} onPointerMove={move} onPointerUp={clear} onPointerCancel={clear} onContextMenu={(e) => selecting || e.preventDefault()}
-        aria-pressed={selecting ? picked : undefined}>
+      <button type="button" className="tb-body" onClick={click} aria-pressed={selecting ? picked : undefined}>
         <span className="tsk-title">{t.title}</span>
         <span className="tsk-meta">
           <ProjectDot project={project} />
           {t.due && <b className={t.due < today && !done ? 'is-late' : ''}>{soft(dueLabel(t.due, today))}</b>}
         </span>
       </button>
-      <Face task={t} me={data.me.id} members={data.members} />
+      {!selecting && canGive
+        ? <button type="button" className="tb-ownbtn" onClick={() => ctl.chooseOwner(t)} aria-label={`Owner: ${ownerName(t, data.me.id, data.members)}. Change`}><Face task={t} me={data.me.id} members={data.members} /></button>
+        : <Face task={t} me={data.me.id} members={data.members} />}
     </li>
   );
+}
+
+/** The drop dock: while a card is dragged, every status and person is a big target. */
+export function Dock({ data, task }) {
+  if (!task) return null;
+  const people = [{ key: 'o:me', label: 'Me', c: faceColor(data.me.id), i: initials(data.me.name || 'Me') }];
+  if (data.me.householdId) {
+    for (const m of data.members) if (m.id !== data.me.id) people.push({ key: `o:${m.id}`, label: m.name.split(' ')[0], c: faceColor(m.id), i: initials(m.name) });
+  }
+  return (
+    <div className="tb-dock" role="group" aria-label="Drop the task on">
+      {STATUSES.map(([k, label]) => <div key={k} className="tb-zone" data-drop={`s:${k}`}><span className={`tb-dot is-${k}`} aria-hidden="true" />{label}</div>)}
+      {people.map((p) => <div key={p.key} className="tb-zone" data-drop={p.key}><span className="tb-face" style={{ '--sz': '26px', '--c': p.c }}>{p.i}</span>{p.label}</div>)}
+      {data.me.householdId && <div className="tb-zone" data-drop="o:household"><span className="tb-face is-house" style={{ '--sz': '26px' }}><House weight="bold" aria-hidden="true" /></span>Household</div>}
+    </div>
+  );
+}
+
+/** A ring of finished work and the line above the board: what is free, who has what. */
+export function Pulse({ data, tasks }) {
+  const mine = tasks.filter((t) => statusOf(t) !== 'backlog');
+  const doneN = mine.filter((t) => statusOf(t) === 'done').length;
+  const free = tasks.filter((t) => statusOf(t) === 'backlog' && (!t.pool || !t.assignee_id)).length;
+  const open = tasks.filter((t) => statusOf(t) !== 'done' && statusOf(t) !== 'backlog');
+  const who = [];
+  const mineOpen = open.filter((t) => t.mine).length;
+  who.push(`You have ${mineOpen} open`);
+  for (const m of data.members) if (m.id !== data.me.id) who.push(`${m.name.split(' ')[0]} has ${open.filter((t) => t.pool && t.assignee_id === m.id).length}`);
+  const frac = mine.length ? doneN / mine.length : 0;
+  return (
+    <div className="tb-pulse">
+      <div>
+        <h2>{free ? `${free} up for grabs` : 'Nothing unclaimed'}</h2>
+        <p>{who.join(', ')}.</p>
+      </div>
+      <div className="tb-meter" role="img" aria-label={`${doneN} of ${mine.length} finished`}>
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" className="bg" /><circle cx="32" cy="32" r="27" className="fg" pathLength="100" style={{ strokeDashoffset: 100 - frac * 100 }} /></svg>
+        <b>{doneN}/{mine.length}</b>
+      </div>
+    </div>
+  );
+}
+
+/** Light motes that burst from a point when something is finished. */
+export const Motes = forwardRef(function Motes(_, ref) {
+  const cv = useRef(null);
+  const parts = useRef([]);
+  const raf = useRef(0);
+  const run = () => {
+    const c = cv.current;
+    if (!c) return;
+    const f = c.getContext('2d');
+    let last = performance.now();
+    const loop = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      f.clearRect(0, 0, c.width, c.height);
+      parts.current = parts.current.filter((m) => (m.l -= dt * 1.1) > 0);
+      for (const m of parts.current) { m.vy += 220 * dt; m.x += m.vx * dt; m.y += m.vy * dt; f.fillStyle = `rgba(${m.c},${Math.max(0, m.l)})`; f.beginPath(); f.arc(m.x, m.y, 2.4 * m.l + 0.6, 0, 6.3); f.fill(); }
+      raf.current = parts.current.length ? requestAnimationFrame(loop) : 0;
+    };
+    if (!raf.current) raf.current = requestAnimationFrame(loop);
+  };
+  useEffect(() => {
+    const fit = () => { if (cv.current) { cv.current.width = window.innerWidth; cv.current.height = window.innerHeight; } };
+    fit(); window.addEventListener('resize', fit);
+    return () => { window.removeEventListener('resize', fit); cancelAnimationFrame(raf.current); };
+  }, []);
+  useImperativeHandle(ref, () => ({
+    burst(x, y) {
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      const tone = getComputedStyle(cv.current).getPropertyValue('--mote').trim() || '60,140,90';
+      for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, v = 40 + Math.random() * 130; parts.current.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, l: 1, c: Math.random() < 0.5 ? tone : '255,255,255' }); }
+      run();
+    },
+  }));
+  return <canvas ref={cv} className="tb-motes" aria-hidden="true" />;
+});
+
+/** Slide cards to where they now are (the list changed under them). */
+function useFlip(ref, dep) {
+  const rects = useRef(new Map());
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const next = new Map();
+    root.querySelectorAll('[data-id]').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      next.set(el.dataset.id, r);
+      const o = rects.current.get(el.dataset.id);
+      if (o && (Math.abs(o.left - r.left) > 1 || Math.abs(o.top - r.top) > 1) && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        el.animate([{ transform: `translate(${o.left - r.left}px, ${o.top - r.top}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)' });
+      }
+    });
+    rects.current = next;
+  }, [ref, dep]);
 }
 
 const SELECT_HINT = 'Tap tasks to pick them';
@@ -118,27 +293,18 @@ const SELECT_HINT = 'Tap tasks to pick them';
 /** Board: one status at a time on a phone, four columns on a wide screen (drag a card to move it). */
 export function Board({ data, tasks, today, wide, ctl }) {
   const [status, setStatus] = useState('doing');
-  const [over, setOver] = useState(null);
+  const root = useRef(null);
   const cols = useMemo(() => columnsOf(tasks), [tasks]);
   const counts = useMemo(() => countBy(tasks), [tasks]);
-  const cardProps = (t) => ({
-    t, data, today, selecting: ctl.selecting, picked: ctl.picked.has(t.id), onOpen: ctl.open, onTick: ctl.tick, onHold: ctl.hold, onToggle: ctl.toggle,
-    draggable: wide && !ctl.selecting, onDragStart: (e) => { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; },
-  });
-  const drop = (key) => (e) => {
-    e.preventDefault(); setOver(null);
-    const id = e.dataTransfer.getData('text/plain');
-    const t = tasks.find((x) => x.id === id);
-    if (t && statusOf(t) !== key) ctl.change([t], { status: key }, `Moved to ${statusLabel(key)}: ${t.title}`);
-  };
+  useFlip(root, tasks);
+  const cardProps = (t) => ({ t, data, today, selecting: ctl.selecting, picked: ctl.picked.has(t.id), ctl, draggable: wide && !ctl.selecting });
   const empty = (k) => <li className="tb-empty">{k === 'done' ? 'Nothing finished lately.' : k === 'backlog' ? 'Nothing waiting. Add to the backlog from the Backlog tab.' : 'Nothing here.'}</li>;
 
   if (wide) {
     return (
-      <div className="tb-cols">
+      <div className="tb-cols" ref={root}>
         {cols.map((c) => (
-          <section key={c.key} className={`tb-col${over === c.key ? ' is-over' : ''}`} aria-label={c.label}
-            onDragOver={(e) => { e.preventDefault(); setOver(c.key); }} onDragLeave={() => setOver((o) => (o === c.key ? null : o))} onDrop={drop(c.key)}>
+          <section key={c.key} className="tb-col" data-drop={`s:${c.key}`} aria-label={c.label}>
             <h3>{c.label}<span>{c.tasks.length}</span></h3>
             <ul>{c.tasks.length ? c.tasks.map((t) => <TaskCard key={t.id} {...cardProps(t)} />) : empty(c.key)}</ul>
           </section>
@@ -148,14 +314,14 @@ export function Board({ data, tasks, today, wide, ctl }) {
   }
   const col = cols.find((c) => c.key === status);
   return (
-    <div className="tb-phone">
+    <div className="tb-phone" ref={root}>
       <div className="tb-tabs" role="tablist" aria-label="Status">
         {STATUSES.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={status === k} className={status === k ? 'on' : ''} onClick={() => setStatus(k)}>{label}<em>{counts[k]}</em></button>
+          <button key={k} type="button" role="tab" aria-selected={status === k} className={status === k ? 'on' : ''} data-drop={`s:${k}`} onClick={() => setStatus(k)}>{label}<em>{counts[k]}</em></button>
         ))}
       </div>
       <ul className="tb-list hs-card" role="tabpanel">{col.tasks.length ? col.tasks.map((t) => <TaskCard key={t.id} {...cardProps(t)} />) : empty(col.key)}</ul>
-      {!ctl.selecting && col.tasks.length > 0 && <p className="tsk-hint tb-hint">Tap a task to change it. Press and hold to pick several.</p>}
+      {!ctl.selecting && col.tasks.length > 0 && <p className="tsk-hint tb-hint">Tap the circle to finish. Swipe a task right to move it on, or press and hold to drag it.</p>}
       {ctl.selecting && <p className="tsk-hint tb-hint">{SELECT_HINT}</p>}
     </div>
   );
@@ -177,7 +343,7 @@ export function Backlog({ data, tasks, today, ctl }) {
             {g.tasks.map((t) => {
               const free = t.pool && !t.assignee_id;
               return (
-                <li key={t.id} className="tb-card tb-brow">
+                <li key={t.id} data-id={t.id} className="tb-card tb-brow">
                   <button type="button" className="tb-body" onClick={() => (ctl.selecting ? ctl.toggle(t) : ctl.open(t))}>
                     <span className="tsk-title">{t.title}</span>
                     <span className="tsk-meta">

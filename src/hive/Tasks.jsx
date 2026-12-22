@@ -5,8 +5,8 @@ import { callApi } from '@/data/api';
 import { AppShell, DetailSheet, ShellButton, useListView } from './shell';
 import { linkGoogle, loginToOffer } from './googleLink';
 import { colorOf } from './calendarModel';
-import { boardTasks, deckOf, dueLabel, dueText, filterTasks, groupTasks, listTasks, nextDay, parseTaskBatch, statusOf, todayKey } from './tasksModel';
-import { Backlog, Board, BulkBar, Filters, ProjectsSheet, TaskSheet, applyLocal, revertOf, send } from './TaskBoard';
+import { boardTasks, deckOf, dropChange, dueLabel, dueText, filterTasks, groupTasks, listTasks, nextDay, ownerChange, parseTaskBatch, statusLabel, statusOf, todayKey } from './tasksModel';
+import { Backlog, Board, BulkBar, Chooser, Dock, Filters, Motes, ProjectsSheet, Pulse, TaskSheet, applyLocal, ownerOptions, revertOf, send } from './TaskBoard';
 import { useSmartAdd } from './useSmartAdd';
 
 /**
@@ -65,13 +65,17 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   const [pass, setPass] = useState({ done: 0, tomorrow: 0, later: 0 });
   const [flipped, setFlipped] = useState(null); // id of the card turned over to edit
   const [wide, setWide] = useState(false);
-  const [view, setView] = useState(() => (['deck', 'board', 'backlog'].includes(store.get(VIEW_KEY, 'deck')) ? store.get(VIEW_KEY, 'deck') : 'deck'));
+  const [view, setView] = useState(() => (['deck', 'board', 'backlog'].includes(store.get(VIEW_KEY, 'board')) ? store.get(VIEW_KEY, 'board') : 'board'));
   const [project, setProject] = useState(null); // board and backlog: one project, or all
   const [who, setWho] = useState('everyone');
   const [sheet, setSheet] = useState(null); // the task sheet's task
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [picked, setPicked] = useState(null); // a Set of ids while picking several, else null
   const [sure, setSure] = useState(false);
+  const [dragging, setDragging] = useState(null); // the task being dragged (the dock shows)
+  const [ownerFor, setOwnerFor] = useState(null); // the task whose owner is being chosen
+  const motes = useRef(null);
+  const seen = useRef(null);
   const list = useListView('hivetasks');
   const root = useRef(null);
   const live = useRef(true);
@@ -104,6 +108,26 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
     const id = setTimeout(() => setUndo(null), UNDO_MS);
     return () => clearTimeout(id);
   }, [undo]);
+
+  // Keep in step with the household: look again every 30 seconds, and say when someone else moves a task.
+  useEffect(() => {
+    if (!signedIn || !household) return undefined;
+    const id = setInterval(() => { if (!document.hidden) load(false); }, 30000);
+    return () => clearInterval(id);
+  }, [signedIn, household, load]);
+  useEffect(() => {
+    const now = new Map((state.tasks || []).map((t) => [t.id, t]));
+    const before = seen.current;
+    seen.current = now;
+    if (!before || state.stale) return;
+    for (const [id, t] of now) {
+      const o = before.get(id);
+      if (!o || o.mine || t.mine || !t.pool) continue;
+      const who = (t.owner || '').split(' ')[0] || 'Someone';
+      if (statusOf(o) !== 'done' && statusOf(t) === 'done') { setUndo({ text: `${who} finished: ${t.title}` }); return; }
+      if (statusOf(o) === 'backlog' && statusOf(t) !== 'backlog') { setUndo({ text: `${who} took: ${t.title}` }); return; }
+    }
+  }, [state.tasks, state.stale]);
 
   const today = todayKey();
   const tasks = useMemo(() => state.tasks || [], [state.tasks]);
@@ -224,7 +248,24 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
     pickedTasks: tasks.filter((t) => picked?.has(t.id)),
     open: setSheet, change, apply, remove,
     tick: (t) => change([t], { done: statusOf(t) !== 'done' }, statusOf(t) === 'done' ? `Not done: ${t.title}` : `Done: ${t.title}`),
-    hold: (t) => setPicked(new Set([t.id])),
+    burst: (x, y) => motes.current?.burst(x, y),
+    chooseOwner: setOwnerFor,
+    dragStart: (t) => setDragging(t),
+    dragOver: (x, y) => {
+      document.querySelectorAll('.tsk .is-drop').forEach((e) => e.classList.remove('is-drop'));
+      const z = document.elementsFromPoint(x, y).find((e) => e.closest?.('[data-drop]'))?.closest('[data-drop]');
+      if (z) z.classList.add('is-drop');
+    },
+    dragEnd: (t, x, y, ok) => {
+      const z = ok ? document.elementsFromPoint(x, y).find((e) => e.closest?.('[data-drop]'))?.closest('[data-drop]') : null;
+      document.querySelectorAll('.tsk .is-drop').forEach((e) => e.classList.remove('is-drop'));
+      setDragging(null);
+      const zone = z?.dataset.drop;
+      const c = zone ? dropChange(t, zone) : null;
+      if (!c) return;
+      if (c.status === 'done') motes.current?.burst(x, y);
+      change([t], c, `${zone.startsWith('s:') ? statusLabel(c.status) : zone === 'o:backlog' ? 'Backlog' : zone === 'o:household' ? 'Household' : (zone === 'o:me' ? 'You' : data.members.find((m) => m.id === zone.slice(2))?.name || 'Them')}: ${t.title}`);
+    },
     toggle: (t) => setPicked((p) => { const n = new Set(p); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); return n; }),
   };
   const pickView = (v) => { setView(v); store.set(VIEW_KEY, v); stopPicking(); };
@@ -309,6 +350,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
           )}
           {signedIn && view !== 'deck' && (
             <>
+              <Pulse data={data} tasks={shown} />
               <Filters projects={data.projects} project={project} onProject={setProject} who={who} onWho={setWho} onProjects={() => setProjectsOpen(true)} />
               {state.loading && !tasks.length
                 ? <p className="tsk-quiet">Loading…</p>
@@ -349,6 +391,10 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
         </div>
       )}
       {picked && <BulkBar data={data} ctl={ctl} />}
+      <Motes ref={motes} />
+      <Dock data={data} task={dragging} />
+      {ownerFor && <Chooser title="Who does this?" status={ownerFor.title} options={ownerOptions(data, { current: ownerFor.pool ? (ownerFor.assignee_id ? (ownerFor.assignee_id === data.me.id ? 'me' : ownerFor.assignee_id) : (statusOf(ownerFor) === 'backlog' ? 'backlog' : 'household')) : 'me' })} onClose={() => setOwnerFor(null)}
+        onPick={(k) => { const t = ownerFor; const c = ownerChange(t, k); if (statusOf(t) === 'backlog' && k !== 'backlog' && k !== 'household') c.status = 'todo'; change([t], c, `${k === 'me' ? 'You' : k === 'household' ? 'Household' : k === 'backlog' ? 'Backlog' : data.members.find((m) => m.id === k)?.name || 'Them'}: ${t.title}`); }} />}
       {sheet && <TaskSheet task={sheet} data={data} today={today} ctl={ctl} onClose={() => setSheet(null)} />}
       {projectsOpen && <ProjectsSheet data={data} counts={counts} reload={() => load(false)} setUndo={setUndo} onClose={() => setProjectsOpen(false)} />}
       {adding && (

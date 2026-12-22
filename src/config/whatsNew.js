@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.5',
+    date: 'December 2026',
+    items: [
+      'Tasks opens on a live board now. Tap the circle to finish a task (with a burst of light), tap a face to give it to someone, swipe a task right to move it on or left to step back, or hold it to drag onto a dock of statuses and people. A ring shows how much is finished, the top line says how much is up for grabs, and what your household does shows up within 30 seconds.',
+    ],
+  },
+  {
     version: '2026.12.22.4',
     date: 'December 2026',
     items: [

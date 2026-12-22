@@ -208,3 +208,33 @@ export function eventText(e, nameOf) {
   if (e.kind === 'created') return `${who} created it. ${e.detail}`.trim();
   return `${who} changed it`;
 }
+
+/** What a swipe right does to a task, in words and as a change (null = nothing to do). */
+export function swipeOf(t, dir) {
+  const st = statusOf(t);
+  if (dir === 'right') {
+    if (st === 'backlog') return { change: pullChange(t), text: `Pulled: ${t.title}`, label: 'Take it' };
+    if (st === 'todo') return { change: { status: 'doing' }, text: `Doing: ${t.title}`, label: 'Start' };
+    if (st === 'doing') return { change: { status: 'done' }, text: `Done: ${t.title}`, label: 'Done' };
+    return null;
+  }
+  if (st === 'doing') return { change: { status: 'todo' }, text: `Back to To do: ${t.title}`, label: 'Back' };
+  if (st === 'todo') return { change: ownerChange(t, 'backlog'), text: `Back to the backlog: ${t.title}`, label: 'Backlog' };
+  if (st === 'done') return { change: { status: 'doing' }, text: `Reopened: ${t.title}`, label: 'Reopen' };
+  return null;
+}
+
+/** The change a drop on a dock or column zone means ("s:doing", "o:me", "o:<id>", "o:household", "o:backlog"). */
+export function dropChange(t, zone) {
+  const [kind, v] = zone.split(':');
+  const free = t.pool && !t.assignee_id;
+  const st = statusOf(t);
+  if (kind === 's') {
+    if (st === v) return null;
+    return v !== 'backlog' && free ? { status: v, owner: 'me' } : { status: v };
+  }
+  if (v === 'backlog') return st === 'backlog' && free ? null : ownerChange(t, 'backlog');
+  const change = ownerChange(t, v);
+  if (st === 'backlog' && v !== 'household') change.status = 'todo';
+  return change;
+}

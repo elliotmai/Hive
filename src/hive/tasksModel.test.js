@@ -59,7 +59,7 @@ test('the deck holds my open tasks due by next week, most urgent first, minus th
   assert.equal(nextDay('2026-12-31'), '2027-01-01');
 });
 
-import { backlogGroups, boardTasks, columnsOf, eventText, filterTasks, listTasks, ownerChange, ownerName, pullChange, statusOf } from './tasksModel.js';
+import { backlogGroups, boardTasks, columnsOf, eventText, filterTasks, listTasks, ownerChange, ownerName, pullChange, statusOf, swipeOf, dropChange } from './tasksModel.js';
 
 const T = (o) => ({ id: o.id || Math.random().toString(36), title: 'x', done: false, mine: false, pool: false, ...o });
 
@@ -117,4 +117,29 @@ test('activity lines read as sentences', () => {
   assert.equal(eventText({ who: 'k', kind: 'status', detail: 'doing' }, nameOf), 'Katy moved it to Doing');
   assert.equal(eventText({ who: 'e', kind: 'owner', detail: 'k' }, nameOf), 'Eli gave it to Katy');
   assert.equal(eventText({ who: 'e', kind: 'owner', detail: 'household' }, nameOf), 'Eli gave it to the household');
+});
+
+test('swiping right moves a task on: pull, start, finish; nothing past done', () => {
+  const free = { id: 'a', title: 'A', status: 'backlog', pool: true, assignee_id: null };
+  assert.deepEqual(swipeOf(free, 'right').change, { owner: 'me', status: 'todo' });
+  assert.deepEqual(swipeOf({ id: 'b', title: 'B', status: 'todo', mine: true }, 'right').change, { status: 'doing' });
+  assert.deepEqual(swipeOf({ id: 'c', title: 'C', status: 'doing', mine: true }, 'right').change, { status: 'done' });
+  assert.equal(swipeOf({ id: 'd', title: 'D', status: 'done', done: true, mine: true }, 'right'), null);
+});
+
+test('swiping left steps a task back; a to-do goes back to the backlog', () => {
+  assert.deepEqual(swipeOf({ id: 'c', title: 'C', status: 'doing', mine: true }, 'left').change, { status: 'todo' });
+  assert.deepEqual(swipeOf({ id: 'b', title: 'B', status: 'todo', mine: true }, 'left').change, { owner: 'household', status: 'backlog' });
+  assert.equal(swipeOf({ id: 'a', title: 'A', status: 'backlog', pool: true }, 'left'), null);
+});
+
+test('dropping on a status or a person sets the change; a free task also becomes yours', () => {
+  const free = { id: 'a', title: 'A', status: 'backlog', pool: true, assignee_id: null };
+  const mine = { id: 'b', title: 'B', status: 'todo', mine: true };
+  assert.deepEqual(dropChange(free, 's:doing'), { status: 'doing', owner: 'me' });
+  assert.deepEqual(dropChange(mine, 's:doing'), { status: 'doing' });
+  assert.equal(dropChange(mine, 's:todo'), null);
+  assert.deepEqual(dropChange(free, 'o:u2'), { owner: 'u2', status: 'todo' });
+  assert.deepEqual(dropChange(mine, 'o:household'), { owner: 'household' });
+  assert.deepEqual(dropChange(mine, 'o:backlog'), { owner: 'household', status: 'backlog' });
 });
