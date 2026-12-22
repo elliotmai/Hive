@@ -174,3 +174,72 @@ export function flightsLink({ origin, dest, depart_at: out, return_at: back }) {
 
 export const FIT_LABEL = { free: 'Everyone is free', busy: 'Calendar conflict', unknown: 'Calendar not checked' };
 export const STATUSES = [['new', 'New'], ['saved', 'Saved'], ['approved', 'Trip made'], ['dismissed', 'Passed']];
+
+/* ------------------------------------------------- prices and offers -- */
+
+const quantile = (sorted, q) => {
+  const pos = (sorted.length - 1) * q;
+  const lo = Math.floor(pos); const hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+};
+
+/**
+ * Is this price good? Only from stored checks: `history` is [{ at, low }], one
+ * point per search run (the lowest fare that run found). Under three points there
+ * is no usual to compare with, so it returns null and the screen says so.
+ * verdict: 'lowest' (at or below every check), 'good' (in the cheapest quarter),
+ * 'high' (in the priciest quarter) or 'usual'.
+ */
+export function priceStats(history, current) {
+  const pts = (history || []).map((h) => Number(h.low)).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+  if (pts.length < 3) return null;
+  const p25 = Math.round(quantile(pts, 0.25));
+  const p75 = Math.round(quantile(pts, 0.75));
+  const cur = Number(current);
+  const verdict = !Number.isFinite(cur) ? 'usual' : cur <= pts[0] ? 'lowest' : cur <= p25 ? 'good' : cur >= p75 ? 'high' : 'usual';
+  return { count: pts.length, low: pts[0], high: pts[pts.length - 1], usual: [p25, p75], median: Math.round(quantile(pts, 0.5)), verdict };
+}
+
+/**
+ * Group stored offers (flights.offers rows) by chance. Each chance gets the offers
+ * from its latest search run (cheapest first) and its history, one point per run.
+ * `rows` need { dedupe, batch, seen_at, price, ... }. Returns Map dedupe → { offers, history }.
+ */
+export function offersByChance(rows) {
+  const byKey = new Map();
+  for (const r of rows || []) {
+    if (!byKey.has(r.dedupe)) byKey.set(r.dedupe, new Map());
+    const runs = byKey.get(r.dedupe);
+    if (!runs.has(r.batch)) runs.set(r.batch, { at: String(r.seen_at), offers: [] });
+    runs.get(r.batch).offers.push(r);
+  }
+  const out = new Map();
+  for (const [key, runs] of byKey) {
+    const list = [...runs.values()].sort((a, b) => a.at.localeCompare(b.at));
+    const latest = list[list.length - 1];
+    const offers = latest.offers
+      .map((o) => ({ price: Number(o.price), airline: o.airline || '', number: o.number || '', from: o.origin || '', to: o.dest || '', depart_at: o.depart_at || '', arrive_at: o.arrive_at || '', stops: Number(o.stops) || 0 }))
+      .sort((a, b) => a.price - b.price || a.stops - b.stops);
+    const history = list.slice(-12).map((run) => ({ at: run.at, low: Math.min(...run.offers.map((o) => Number(o.price))) }));
+    out.set(key, { offers, history, latestAt: latest.at });
+  }
+  return out;
+}
+
+/**
+ * Can this watch be searched now, and if not, why? The reason is shown on the
+ * disabled button. `source` is { live, used, cap } from the load; `running` is a look in progress.
+ */
+export function searchStatus(source, { running = false } = {}) {
+  if (running) return { ok: false, reason: 'A look is running. Try again when it finishes.' };
+  if (!source?.live) return { ok: false, reason: 'Add a SerpApi key to check fares.' };
+  if ((source.used ?? 0) >= (source.cap ?? 240)) return { ok: false, reason: `All ${source.cap ?? 240} searches for this month are used. Hive can search again next month.` };
+  return { ok: true, reason: '' };
+}
+
+/** A watch with a home airport and at least one destination can have its fares searched. */
+export function watchSearchable(w) {
+  if (!w?.from_airports?.length) return { ok: false, reason: 'Add the airport you fly from.' };
+  if (!w?.to_airports?.length) return { ok: false, reason: 'Searching fares needs a destination airport. Event watches are checked each morning.' };
+  return { ok: true, reason: '' };
+}

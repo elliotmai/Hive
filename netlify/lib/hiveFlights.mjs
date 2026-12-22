@@ -6,7 +6,7 @@
  * ever books or buys a flight: approving only makes a Wander trip.
  */
 import { createHash } from 'node:crypto';
-import { airlineCodes, airportCodes, names } from '../../src/hive/flightsModel.js';
+import { airlineCodes, airportCodes, names, offersByChance } from '../../src/hive/flightsModel.js';
 import { actions as wanderActions, commitWander } from './actions/wander.mjs';
 import { env } from './shared.mjs';
 
@@ -61,12 +61,25 @@ export const searchKey = () => env('FLIGHTS_SERPAPI_KEY') || env('SERPAPI_KEY') 
 export async function load(ctx) {
   const [watches, sightings, scans, used] = await ctx.as((tx) => Promise.all([
     tx`select id, name, from_airports, to_airports, airlines, who, interests, max_price, min_nights, max_nights, days_ahead, watch, archived, created_at from flights.watches order by created_at limit 50`,
-    tx`select id, watch_id, kind, title, place, origin, dest, depart_at, return_at, legs, price, airline, link, event, who, fit, status, wander_trip_id, found_at
+    tx`select id, watch_id, kind, dedupe, title, place, origin, dest, depart_at, return_at, legs, price, airline, link, event, who, fit, status, wander_trip_id, found_at
        from flights.sightings where status <> 'dismissed' or found_at > now() - interval '14 days' order by depart_at, found_at desc limit 300`,
     tx`select status, started_at, finished_at, result, error from flights.scans order by started_at desc limit 1`,
     tx`select searches from flights.usage where month = ${monthKey(ctx.now ? new Date(ctx.now()) : new Date())}`,
   ]));
-  return { watches, sightings, scan: scans[0] || null, source: { live: Boolean(searchKey()), used: used[0]?.searches ?? 0, cap: monthlyCap() } };
+  // Offers come in their own transaction: a database that has not had the offers migration yet
+  // still loads Flight Watch, just without offer lists and price history.
+  const offers = await ctx.as((tx) => tx`select dedupe, batch, seen_at, price, airline, number, origin, dest, depart_at, arrive_at, stops from flights.offers
+       where seen_at > now() - interval '120 days' order by seen_at desc limit 4000`).catch(() => []);
+  // Each chance gets the offers from its latest search and its price history (one point per search run).
+  const byChance = offersByChance(offers.flatMap((o) => {
+    const at = new Date(o.seen_at);
+    return Number.isNaN(at.getTime()) ? [] : [{ ...o, seen_at: at.toISOString() }];
+  }));
+  const chances = sightings.map(({ dedupe, ...s }) => {
+    const got = byChance.get(dedupe);
+    return { ...s, offers: got?.offers || [], history: got?.history || [] };
+  });
+  return { watches, sightings: chances, scan: scans[0] || null, source: { live: Boolean(searchKey()), used: used[0]?.searches ?? 0, cap: monthlyCap() } };
 }
 
 export async function create(ctx, body) {
