@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.1',
+    date: 'December 2026',
+    items: [
+      'Wren\'s Workshop is now a house at dusk or noon, whatever the real time is. Windows glow where Wren is; tap one to open that room. Slide the sky to see other hours. You can pick which Wren alerts you get in the Hall, and turn them all off in Settings, Notifications.',
+    ],
+  },
+  {
     version: '2026.12.22',
     date: 'December 2026',
     items: [

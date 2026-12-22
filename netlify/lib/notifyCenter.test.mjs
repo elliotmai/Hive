@@ -108,3 +108,15 @@ test('urgent notifications skip quiet hours; a late-morning digest goes now; pri
   assert.equal(decide(ny, { digest: true }, at('2026-12-02T18:00:00Z')).hold, 'digest'); // 1 PM → tomorrow
   assert.equal(combine([{ message: 'a' }, { message: 'b', priority: 4 }]).priority, 4);
 });
+
+test('Wren: the one Wren switch silences every kind, and each kind has its own switch', () => {
+  const noon = new Date('2026-12-03T18:00:00Z');
+  const p = (apps_off) => withDefaults({ apps_off, quiet_start: null, quiet_end: null, time_zone: 'America/Chicago' });
+  assert.deepEqual(decide(p([]), { app: 'wren.asks' }, noon), { now: true });
+  assert.deepEqual(decide(p(['wren.asks']), { app: 'wren.asks' }, noon), { skip: true });
+  assert.deepEqual(decide(p(['wren.asks']), { app: 'wren.github' }, noon), { now: true });
+  assert.deepEqual(decide(p(['wren']), { app: 'wren.github' }, noon), { skip: true });
+  assert.deepEqual(decide(p(['wren']), { app: 'wander' }, noon), { now: true });
+  assert.deepEqual(cleanPrefs({ apps_off: ['wren', 'wren.asks'] }).apps_off, ['wren', 'wren.asks']);
+  assert.throws(() => cleanPrefs({ apps_off: ['wren.nope'] }));
+});

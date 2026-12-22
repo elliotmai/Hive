@@ -896,7 +896,7 @@ export async function notifyWrenPush({ repo, branch, message, short, url }, { re
       message: `${repo} (${branch}${short ? ` ${short}` : ''}): ${String(message).slice(0, 200)}${url ? `\n${url}` : ''}`,
       ...(url ? { click: url } : {}),
       tags: ['bird'],
-      app: 'brain',
+      app: 'wren.github',
     })));
     return true;
   } catch (e) {
@@ -916,7 +916,7 @@ export async function notifyWrenAsk({ title, body }, { read = adminRead, send = 
       message,
       click: `${String(origin).replace(/\/$/, '')}/?wren=asks#workshop`,
       tags: ['bird'],
-      app: 'brain',
+      app: 'wren.asks',
     })));
     return true;
   } catch (e) {
