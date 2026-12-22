@@ -24,10 +24,11 @@ import { actions as wanderActions, commitWander } from './wander.mjs';
 import { actions as learnleafActions, commitLearnleaf } from './learnleaf.mjs';
 import { actions as folksActions, commitFolks } from './folks.mjs';
 import { actions as taskActions, commitTask } from './tasks.mjs';
+import { actions as flightActions, commitFlight } from './flights.mjs';
 
-export const ACTIONS = [...wanderActions, ...kitchenActions, ...farmActions, ...learnleafActions, ...calendarActions, ...taskActions, ...folksActions, ...decisionActions];
+export const ACTIONS = [...wanderActions, ...kitchenActions, ...farmActions, ...learnleafActions, ...calendarActions, ...taskActions, ...folksActions, ...flightActions, ...decisionActions];
 const BY_NAME = new Map(ACTIONS.map((a) => [a.name, a]));
-const COMMIT = { trip: commitWander, 'item-change': commitWander, 'item-remove': commitWander, travel: commitWander, stay: commitWander, event: commitWander, idea: commitWander, recipe: commitKitchen, shopping: commitKitchen, 'meal-add': commitKitchen, 'meal-change': commitKitchen, 'meal-remove': commitKitchen, 'shopping-tick': commitKitchen, inventory: commitKitchen, 'inventory-remove': commitKitchen, chores: commitFarm, 'farm-write': commitFarmWrite, learnleaf: commitLearnleaf, 'folks-note': commitFolks, 'folks-gift': commitFolks, 'task-write': commitTask };
+const COMMIT = { trip: commitWander, 'item-change': commitWander, 'item-remove': commitWander, travel: commitWander, stay: commitWander, event: commitWander, idea: commitWander, recipe: commitKitchen, shopping: commitKitchen, 'meal-add': commitKitchen, 'meal-change': commitKitchen, 'meal-remove': commitKitchen, 'shopping-tick': commitKitchen, inventory: commitKitchen, 'inventory-remove': commitKitchen, chores: commitFarm, 'farm-write': commitFarmWrite, learnleaf: commitLearnleaf, 'folks-note': commitFolks, 'folks-gift': commitFolks, 'task-write': commitTask, 'flight-write': commitFlight };
 
 const DRAFT_NOTE = 'This is only a draft: nothing is saved yet. Show the person exactly what it would do, and call confirm with the draft id only after they say yes. If they want changes, draft again.';
 
