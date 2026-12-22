@@ -37,3 +37,23 @@ test('a row keeps hi, lo, headline and locks only fully observed past days', () 
   assert.equal(conditionsOf([[40, 2, 'R', 3], [40, 2, 'R', 1]]), 'Heavy Rain');
   assert.match(todayIn('America/Chicago', new Date('2026-12-22T03:00:00Z')), /2026-12-21/);
 });
+
+test('an empty table backfills from January 1; a filled one looks back a few days', async () => {
+  const { refreshPlace } = await import('./almanac.mjs');
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_test';
+  const urls = [];
+  const mk = (have) => async (u) => {
+    urls.push(String(u));
+    if (String(u).includes('select=day')) return { ok: true, json: async () => (have ? [{ day: '2026-12-01' }] : []) };
+    if (String(u).includes('asos.py')) return { ok: true, text: async () => 'station,valid,tmpf,skyc1,skyc2,skyc3,wxcodes\n' };
+    if (String(u).includes('api.weather.gov')) return { ok: true, json: async () => ({ properties: { periods: [] } }) };
+    return { ok: true };
+  };
+  const now = new Date('2026-12-22T12:00:00Z');
+  await refreshPlace('grapevine-tx', { f: mk(false), now });
+  assert.match(urls.find((u) => u.includes('asos.py')), /sts=2026-01-01T00:00Z/);
+  urls.length = 0;
+  await refreshPlace('grapevine-tx', { f: mk(true), now });
+  assert.match(urls.find((u) => u.includes('asos.py')), /sts=2026-12-19T00:00Z/);
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+});
