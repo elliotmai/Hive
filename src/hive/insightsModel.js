@@ -90,3 +90,51 @@ export function ticketFor(r, { days }) {
     ].filter(Boolean).join('\n\n'),
   };
 }
+
+/* ---------------------------------------------------------- the loupe -- */
+
+/** The heat to draw: the whole period, or one day of it (`sel` indexes `ruler`). */
+export function heatFor(data, ruler, sel) {
+  if (sel == null) return data?.heat || [];
+  const day = ruler?.[sel]?.day;
+  return (data?.byDay || []).find((d) => d.day === day)?.bins || [];
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** One entry per day of the period, oldest first, zero where nothing was tapped: { day, date, taps, dead, rage }. */
+export function rulerOf(byDay, days, today = new Date()) {
+  const by = new Map((byDay || []).map((d) => [d.day, d]));
+  const n = Math.min(90, Math.max(1, days || 30));
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+    const day = ymd(date);
+    const d = by.get(day);
+    out.push({ day, date, taps: d?.taps || 0, dead: d?.dead || 0, rage: d?.rage || 0 });
+  }
+  return out;
+}
+
+/** Every spot worth reading, busiest first, for the loupe's previous and next buttons. */
+export function spotsOf(targets, spots) {
+  return [
+    ...(targets || []).map((t) => ({ k: 'tap', name: t.target, x: t.x, y: t.y, n: t.n })),
+    ...(spots || []).map((s) => ({ k: s.kind, name: s.target || '', x: s.x, y: s.y, n: s.n, people: s.people, spot: s })),
+  ].filter((s) => Number.isFinite(s.x) && Number.isFinite(s.y)).sort((a, b) => b.n - a.n);
+}
+
+/**
+ * What is under the loupe at `pt` (percent of the screen): a dead or rapid spot
+ * within `reach`, else the nearest tapped target within `reach` x 1.6, else null.
+ */
+export function underLoupe(pt, list, reach = 7) {
+  let best = null;
+  for (const s of list || []) {
+    const r = s.k === 'tap' ? reach * 1.6 : reach;
+    const d = Math.hypot(pt.x - s.x, pt.y - s.y);
+    if (d <= r && (!best || (s.k !== 'tap' && best.s.k === 'tap') || (s.k === best.s.k && d < best.d))) best = { s, d };
+  }
+  return best?.s || null;
+}
