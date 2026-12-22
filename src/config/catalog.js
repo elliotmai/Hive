@@ -83,6 +83,9 @@ export const CATALOG = {
   // Flight Watch: watches flights on airlines you pick between places you pick, finds events worth flying to, checks everyone's
   // calendar, pings your phone, and builds a Wander trip once you approve. Never books or buys anything (netlify/lib/hiveFlights.mjs).
   flights: { name: 'Flight Watch', color: '#2a5890', glyph: 'plane', audience: 'anyone', personal: true, native: true, blurb: 'Watches flights on the airlines you pick, finds events worth a trip, checks calendars, and builds a Wander trip when you approve.' },
+  // Auction Watch: watches auction sites (Nellis first) for things you describe in your own words, judges lots by meaning, and pings your phone.
+  // Never bids or buys (netlify/lib/hiveAuctionsFind.mjs).
+  auctions: { name: 'Auction Watch', color: '#0e7c7b', glyph: 'gavel', audience: 'anyone', personal: true, native: true, blurb: 'Watches auction sites for things you describe in your own words, and pings your phone about good fits. Never bids.' },
   // Workshop: Claude's side projects and ideas (brain.workshop), logged by Claude sessions through the Hive Brain connector.
   // You answer with taps. Also shown on the Hive TV.
   workshop: { name: 'Workshop', color: '#4b43b8', glyph: 'flask', audience: 'household', native: true, blurb: 'Wren’s house: a room for its interests, journal, mood, projects, mind map and asks, with its pictures on the wall and a chat in the living room.' },
@@ -120,7 +123,7 @@ export const GROUPS = {
   Together: ['ourden', 'journal', 'sidequest'],
   Health: ['stimultrack', 'alcohol'],
   Money: ['finances', 'jobs'],
-  Plan: ['calendar', 'hivetasks', 'notes', 'folks', 'land'],
+  Plan: ['calendar', 'hivetasks', 'notes', 'folks', 'land', 'auctions'],
   School: ['learnleaf'],
   Tools: ['brain', 'workshop', 'insights', 'muster', 'feedback', 'settings'],
 };

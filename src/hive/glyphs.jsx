@@ -2,7 +2,7 @@
    GLYPHS are the app-tile glyphs (keys are stored in people's layouts, so keep them);
    UI are the icons on Hive's own buttons and menus. */
 import {
-  AddressBook, AirplaneTilt, ArrowUpRight, Barn, Binoculars, BookOpen, CalendarBlank, CaretRight, ListChecks, Note, ChartBar, Check, Circle, Coffee, CookingPot, Cow,
+  AddressBook, AirplaneTilt, Gavel, ArrowUpRight, Barn, Binoculars, BookOpen, CalendarBlank, CaretRight, ListChecks, Note, ChartBar, Check, Circle, Coffee, CookingPot, Cow,
   DiceFive, Flask, Folder, ForkKnife, Gear, Graph, Heart, House, Kanban, Leaf, Lightning, MagnifyingGlass, MinusCircle,
   MoonStars, MusicNotes, Palette, PencilSimple, Planet, Plus, PlusSquare, Pulse, SquaresFour, Layout, Star, Thermometer, Ticket,
   Briefcase, MapTrifold, Wallet, Waves, Wine, Wrench,
@@ -23,6 +23,7 @@ export const GLYPHS = {
   wrench: G(Wrench),
   moon: G(MoonStars),
   plane: G(AirplaneTilt),
+  gavel: G(Gavel),
   binoculars: G(Binoculars),
   leaf: G(Leaf),
   book: G(BookOpen),
