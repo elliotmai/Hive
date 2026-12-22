@@ -56,6 +56,13 @@ export function sunAltitude(astro, minute) {
   return Math.asin(clamp(Math.sin(la) * Math.sin(astro.dec) + Math.cos(la) * Math.cos(astro.dec) * Math.cos(hp), -1, 1)) / RAD;
 }
 
+/** Sun altitude and azimuth (degrees, azimuth from north through east) at a local minute. */
+export function sunAltAz(astro, minute) {
+  const hp = ((minute - astro.noon) / 4) * RAD, la = astro.lat * RAD, alt = sunAltitude(astro, minute);
+  const az = (Math.atan2(Math.sin(hp), Math.cos(hp) * Math.sin(la) - Math.tan(astro.dec) * Math.cos(la)) + Math.PI) / RAD;
+  return { alt, az };
+}
+
 /** Moon altitude and azimuth (degrees) at a local minute, with parallax, and its phase. */
 export function moonAltAz(astro, minute) {
   const jd = (Date.UTC(astro.y, astro.m - 1, astro.d) + (minute - astro.off) * 60000) / 864e5 + 2440587.5, a = moonAstro(jd);
