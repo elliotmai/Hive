@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.3',
+    date: 'December 2026',
+    items: [
+      'Notes is a card drawer now. A steel drawer of index cards stands in front of the real sky: the front card is readable, older ones peek behind it. Drag up or down to flip, swipe sideways to change drawer (a drawer is a label), tap the front card to open it. Spread lays them out as tiles, and every gesture has a button. Type in the bar to add a card.',
+    ],
+  },
+  {
     version: '2026.12.22.2',
     date: 'December 2026',
     items: [
