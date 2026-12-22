@@ -7,16 +7,17 @@
  *   DELETE /api/flights           { what: 'watch', id } → { ok }
  *   POST   /api/flights/approve   { id } → { tripId, already, notes }   makes the Wander trip. Never books anything.
  *   POST   /api/flights/scan      {} → { started, busy }              look now (the morning look does the same)
+ *   POST   /api/flights/search    { id } → { found, searches, notes, used, cap }   search one watch's fares now (under the monthly cap)
  *
  * Signed in with your Hive session. Everything here is yours alone.
  */
 import { contextFor } from '../lib/actions/index.mjs';
 import { FlightError, approve, change, create, load, remove } from '../lib/hiveFlights.mjs';
-import { kickScan, startScan } from '../lib/hiveFlightsFind.mjs';
+import { kickScan, searchWatchNow, startScan } from '../lib/hiveFlightsFind.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
-export const config = { path: ['/api/flights', '/api/flights/approve', '/api/flights/scan'] };
+export const config = { path: ['/api/flights', '/api/flights/approve', '/api/flights/scan', '/api/flights/search'] };
 
 export async function handle(req, { verify = verifySupabaseToken, context = contextFor, start = startScan, kick = kickScan } = {}) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
@@ -30,6 +31,10 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
     const body = await req.json().catch(() => ({}));
     const b = body && typeof body === 'object' ? body : {};
     if (path.endsWith('/approve')) return req.method === 'POST' ? json(200, await approve(ctx, b)) : json(405, { error: 'Not allowed' });
+    if (path.endsWith('/search')) {
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      return json(200, await searchWatchNow(ctx, String(b.id || ''), {}));
+    }
     if (path.endsWith('/scan')) {
       if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
       const scan = await start(ctx);
