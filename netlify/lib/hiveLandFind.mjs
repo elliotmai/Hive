@@ -21,7 +21,7 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
-import { evaluate, missNote } from '../../src/hive/landModel.js';
+import { evaluate, missNote, splitPlaces, stateOf } from '../../src/hive/landModel.js';
 import { accessToken, denFor, gmailGet, header, hiveUrl, listIds, pool, senderOf, unseal } from './finances.mjs';
 import { enrichListing, tidyListing } from './hiveLandAssist.mjs';
 import { mailText } from './jobs.mjs';
@@ -32,6 +32,30 @@ export const FIND_MODEL = 'claude-haiku-5-5';
 const UA = 'HiveLand/1.0 (reads feeds its owner added; contact via Hive)';
 
 export const ALERT_QUERY = (days) => `newer_than:${days}d -in:chats {from:(zillow OR redfin OR realtor OR landwatch OR land.com OR landsofamerica OR landandfarm OR landsearch OR trulia OR homes.com OR rocket OR remax OR coldwellbanker OR kw.com OR loopnet OR whitetailproperties OR mossyoakproperties OR ranchworldllc OR farmflip OR auctionzip OR hud OR usda) subject:("new listing" OR "new listings" OR "new homes" OR "new properties" OR "new land" OR "saved search" OR "price drop" OR "price reduced" OR "just listed" OR "listing alert" OR "acres")}`;
+
+/**
+ * The states every watched wish list allows, as lowercase two-letter codes, or null when any
+ * of them has no state-only location rule (then nothing is narrowed). Lets a site crawl spend
+ * its newest-first cap on places someone wants instead of the whole country.
+ */
+export function wantedStates(searches) {
+  const out = new Set();
+  const watched = (searches || []).filter((s) => s.watch !== false);
+  if (!watched.length) return null;
+  for (const s of watched) {
+    const crit = Array.isArray(s.criteria) ? s.criteria : [];
+    const rule = crit.find((c) => c.field === 'location' && c.op === 'in' && c.weight === 'must');
+    if (!rule) return null;
+    const places = (Array.isArray(rule.value) ? rule.value : []).flatMap(splitPlaces);
+    if (!places.length) return null;
+    for (const p of places) {
+      const st = stateOf({ state: p });
+      if (!st) return null; // a county or town: can't tell the state, so don't narrow
+      out.add(st.toLowerCase());
+    }
+  }
+  return out;
+}
 
 const MAIL_CHARS = 6000, MAIL_FULL = 24, MAIL_LIST = 120, PER_SENDER = 5, BATCH = 8, MAX_NEW = 60, MAX_ENRICH = 15;
 
@@ -215,9 +239,10 @@ export async function runFind(ctx, scanId, { claude, f = fetch, now = new Date()
     const known = await ctx.as((tx) => tx`select title, url, address, acres, price from land.listings`);
     const have = new Set(known.map((k) => dupKey(k)));
     const haveUrl = new Set(known.map((k) => k.url).filter(Boolean));
+    const states = wantedStates(searches);
     for (const fd of feeds) {
       try {
-        const got = crawlerFor(fd.url) ? await crawlSite(fd.url, { f, days: Math.min(days, 4), skip: haveUrl, wait: crawlWait }) : await fetchFeed(fd.url, { f });
+        const got = crawlerFor(fd.url) ? await crawlSite(fd.url, { f, days: Math.min(days, 4), skip: haveUrl, wait: crawlWait, states }) : await fetchFeed(fd.url, { f });
         await ctx.as((tx) => tx`update land.feeds set last_ok = now(), last_error = null where id = ${fd.id}`);
         for (const g of got.filter((x) => !haveUrl.has(x.link)).slice(0, 25)) {
           counts.feedItems += 1;

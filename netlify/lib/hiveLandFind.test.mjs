@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ALERT_QUERY, cleanFound, dupKey, extractListings, fetchFeed, parseFeed, runFind, safeFeedUrl, scanKey, scanKeyOk } from './hiveLandFind.mjs';
+import { ALERT_QUERY, cleanFound, dupKey, extractListings, fetchFeed, parseFeed, runFind, safeFeedUrl, scanKey, scanKeyOk, wantedStates } from './hiveLandFind.mjs';
 
 const RSS = `<?xml version="1.0"?><rss><channel>
 <item><title>62 acres with barn, Stroud OK</title><link>https://broker.example/p/1</link><description><![CDATA[<p>Pasture &amp; pond. $465,000</p>]]></description></item>
@@ -138,4 +138,15 @@ test('parseFeed reads the Federal Register JSON used for federal land sales', ()
   assert.match(got[0].text, /80 acres/);
   assert.doesNotMatch(got[0].text, /<b>/);
   assert.deepEqual(parseFeed('{not json'), []);
+});
+
+test('wantedStates: the states every watched wish list allows, or null when any is open', () => {
+  const loc = (value, weight = 'must') => [{ field: 'location', op: 'in', value, weight }];
+  assert.deepEqual([...wantedStates([{ watch: true, criteria: loc(['TX, OK']) }])].sort(), ['ok', 'tx']);
+  assert.deepEqual([...wantedStates([{ watch: true, criteria: loc(['Texas']) }, { watch: true, criteria: loc(['MT']) }])].sort(), ['mt', 'tx']);
+  assert.equal(wantedStates([{ watch: true, criteria: loc(['Dothan, AL']) }]), null);
+  assert.equal(wantedStates([{ watch: true, criteria: loc(['TX'], 'nice') }]), null);
+  assert.equal(wantedStates([{ watch: true, criteria: [] }]), null);
+  assert.equal(wantedStates([]), null);
+  assert.deepEqual([...wantedStates([{ watch: true, criteria: loc(['TX']) }, { watch: false, criteria: [] }])], ['tx']);
 });

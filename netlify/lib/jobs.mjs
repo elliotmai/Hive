@@ -973,6 +973,7 @@ export async function runScan(ctx, scanId, { claude, f = fetch, now = new Date()
     try {
       const found = await searchSources(profile, { f, env: searchEnv(ctx), clean: cleanListing, keep: (l) => plausible(profile, l) });
       counts.search = found.used.length;
+      counts.sources = found.report;
       candidates.push(...found.listings);
     } catch (e) { console.warn('[jobs] search sites failed:', e.message); }
     candidates = candidates.filter((l) => !profile.companies_avoid.some((c) => sameCompany(c, l.company)) && !blocked(profile, l));
