@@ -20,7 +20,7 @@ The dev and sandbox Hive use a **Supabase branch** of Hive's project (`develop`,
 
 - Keep it in step: apply each new migration to the branch too (`apply_migration` on the branch ref), or the dev Hive will miss the new tables.
 - The branch has no real accounts. Sign in with the dev test account (see Signing in), or sign up on the dev Hive.
-- Still real: **apps with their own databases** (GalaxyFarm, cattle-graph, the Firebase apps) and the Netlify functions that use the service-role key (`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` have no branch scope, so they point at production). Anything saved through those, including phone notifications through Hive notify, is real.
+- Still real: **apps with their own databases** (GalaxyFarm, cattle-graph, the Firebase apps) and the Netlify functions that use the service-role key (`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` now have branch-deploy values for the Supabase dev branch, so these functions use dev data on dev/sandbox; production keeps its own). Anything saved through those, including phone notifications through Hive notify, is real.
 - **Usage tracking is off** on dev, and **crons only run on production deploys**.
 - Run migrations on the usual rules (backup first, CI green) against production; the branch is where to try them first.
 

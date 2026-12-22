@@ -19,6 +19,7 @@
  *
  * Environment (Netlify → Project configuration → Environment variables):
  *   SUPABASE_SERVICE_ROLE_KEY   Supabase secret key. Secret. (Already used by carry-over.)
+ *                               Branch deploys (dev, sandbox) have their own value for the Supabase dev branch.
  *   Optional: SUPABASE_URL, GOOGLE_CLIENT_ID (defaults in src/config).
  *
  * Tokens are never logged. Every outside call takes `f` (fetch) for the tests.
