@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowCounterClockwise, Broom, Check, ListChecks, MagnifyingGlass, MagnifyingGlassMinus, MagnifyingGlassPlus, Plus, PushPin, Sparkle, Trash, UsersThree, X } from '@phosphor-icons/react';
+import { Archive, ArrowCounterClockwise, ArrowSquareOut, CaretDown, CaretUp, Check, GridFour, ListChecks, MagnifyingGlass, Palette, Paperclip, Plus, PushPin, Sparkle, Trash, UsersThree, X } from '@phosphor-icons/react';
 import '@/styles/notes.css';
 import { callApi } from '@/data/api';
 import { AppShell, DetailSheet, ShellButton, useListView } from './shell';
 import { useSmartAdd } from './useSmartAdd';
+import { createDrawer } from './notesDrawer/scene';
+import { homePlace } from './daylight/almanacData';
 import {
-  NOTE_H, NOTE_W, PAPERS, bodyLines, boardSize, clampSpot, columnsFor, filterNotes, labelsIn, layoutBoard, noteFound,
-  paperOf, parseNoteSmart, progressOf, sortNotes, tidyMoves, tiltOf, toggleChecklist, toggleLine,
+  PAPERS, PAPER_NAMES, bodyLines, cardOf, drawerCards, drawersOf, filterNotes, labelsIn, noteFound,
+  paperOf, parseNoteSmart, progressOf, sortNotes, toggleChecklist, toggleLine,
 } from './notesModel';
 
 /**
- * Notes: your own notes and checklists, kept in Hive, on a pinboard
- * (docs/redesign-shell.md; mockup "Notes: pinboard"). Drag a note anywhere
- * (press and hold on a phone), pinch or use the zoom buttons, tidy the board
- * back into a grid. The list is one tap away: search, labels, the archive,
- * and quick add by typing. A note is private unless "Household can see this
- * note" is on; other people's shared notes are for looking
- * (netlify/functions/notes.mjs), and where you put them is kept on this
- * device only.
+ * Notes: your own notes and checklists, kept in Hive, in a card drawer
+ * (docs/redesign-shell.md; mockup "Notes: card drawer"). A steel drawer of index
+ * cards stands in front of the real sky. The front card is readable, older ones
+ * peek behind it as title strips, newer ones fall forward below. Drag up or
+ * down to flip, swipe sideways to change drawer (a drawer is a label), tap the
+ * front card to open it. Every gesture has a button. Spread lays the cards out
+ * as tiles. The list is one tap away: search, labels, the archive, and quick add
+ * by typing. A note is private unless "Household can see this note" is on;
+ * other people's shared notes are for looking (netlify/functions/notes.mjs).
  *
  * The whole view sits in [data-private] (Hive.jsx), so usage tracking never
  * names what's tapped here.
@@ -28,13 +31,7 @@ const store = {
 };
 const HOUSEHOLD_KEY = 'hive.notes.household';
 const CACHE_KEY = 'hive.notes.cache';
-const SPOTS_KEY = 'hive.notes.spots'; // where you put household members' notes, on this device
-const ZOOM_KEY = 'hive.notes.zoom';
-const HINT_KEY = 'hive.notes.hinted'; // the "drag a note anywhere" line goes once you've moved one
 const readJson = (k, d) => { try { return JSON.parse(store.get(k, 'null')) ?? d; } catch { return d; } };
-const PAPER_NAMES = { yellow: 'Yellow', mint: 'Mint', coral: 'Coral', sky: 'Sky', lilac: 'Lilac' };
-const ZOOMS = [0.5, 0.65, 0.8, 1, 1.25, 1.5];
-const clampZoom = (z) => Math.min(ZOOMS.at(-1), Math.max(ZOOMS[0], z));
 
 export function Notes({ onHome, signedIn }) {
   const [household, setHousehold] = useState(() => store.get(HOUSEHOLD_KEY, '1') !== '0');
@@ -42,6 +39,9 @@ export function Notes({ onHome, signedIn }) {
   const [query, setQuery] = useState('');
   const [label, setLabel] = useState('');
   const [archived, setArchived] = useState(false);
+  const [drawer, setDrawer] = useState(''); // the open drawer: '' is all notes, else a label
+  const [spread, setSpread] = useState(false);
+  const [focus, setFocus] = useState(null); // a card to bring to the front
   const [edit, setEdit] = useState(null); // a note, or {} for a new one
   const [note, setNote] = useState(null); // { text, undo? }
   const list = useListView('notes');
@@ -64,6 +64,9 @@ export function Notes({ onHome, signedIn }) {
   useEffect(() => { if (signedIn) load(); }, [signedIn, load]);
 
   const all = useMemo(() => state.notes || [], [state.notes]);
+  const drawers = useMemo(() => drawersOf(all), [all]);
+  const open = drawers.some((d) => d.key === drawer) ? drawer : ''; // a drawer whose last card left closes itself
+  const cards = useMemo(() => drawerCards(all, { label: open }), [all, open]);
   const flip = () => setHousehold((v) => { store.set(HOUSEHOLD_KEY, v ? '0' : '1'); return !v; });
   const patchLocal = (id, patch) => setState((s) => ({ ...s, notes: (s.notes || []).map((n) => (n.id === id ? { ...n, ...patch } : n)) }));
   const save = async (n, patch) => {
@@ -73,52 +76,40 @@ export function Notes({ onHome, signedIn }) {
     if (!r.ok) { say(r.data?.error || 'Couldn’t save that. Try again.'); load(); }
   };
   const tick = (n, i) => save(n, { body: toggleLine(n.body, i) });
+  const archive = (n) => {
+    save(n, { archived: true });
+    say(`Archived “${n.title || 'note'}”.`, () => { say(null); save(n, { archived: false }); });
+  };
 
-  // Where a note sits. Yours go to the server; household members' stay on this device.
-  const [spots, setSpots] = useState(() => readJson(SPOTS_KEY, {}));
-  const move = async (n, x, y) => {
-    if (!n.mine) {
-      setSpots((s) => { const next = { ...s, [n.id]: { x, y } }; store.set(SPOTS_KEY, JSON.stringify(next)); return next; });
-      return;
-    }
-    patchLocal(n.id, { board_x: x, board_y: y });
-    const r = await callApi('/api/notes', { method: 'PATCH', body: { id: n.id, x, y } });
+  // Typing in the Ask bar adds a card (find is the magnifier). Undo deletes it again.
+  const add = async (text) => {
+    const p = parseNoteSmart(text);
+    if (!p.title && !p.body) return;
+    const r = await callApi('/api/notes', { method: 'POST', body: { title: p.title, body: p.body, labels: p.labels.join(', '), pinned: p.pinned, shared: p.shared } });
     if (!live.current) return;
-    if (!r.ok) { say(r.data?.error || 'Couldn’t move that note. Try again.'); load(); }
-  };
-  const sendMoves = async (moves) => {
-    setState((s) => ({ ...s, notes: (s.notes || []).map((n) => { const m = moves.find((x) => x.id === n.id); return m ? { ...n, board_x: m.x, board_y: m.y } : n; }) }));
-    const r = await callApi('/api/notes', { method: 'PATCH', body: { moves } });
-    if (!live.current) return false;
-    if (!r.ok) { say(r.data?.error || 'Couldn’t move the notes. Try again.'); load(); return false; }
-    return true;
-  };
-  const onBoard = useMemo(() => all.filter((n) => !n.archived), [all]);
-  const tidy = async () => {
-    const { moves, undo } = tidyMoves(onBoard);
-    const oldSpots = spots;
-    setSpots({}); store.set(SPOTS_KEY, '{}');
-    if (moves.length && !(await sendMoves(moves))) return;
-    say('Board tidied.', async () => {
+    if (!r.ok) { say(r.data?.error || 'Couldn’t add that. Try again.'); return; }
+    const id = r.data?.id;
+    setDrawer(''); setSpread(false); setFocus(id || null);
+    say(`Added “${p.title || p.body.split('\n')[0]}”.`, id ? async () => {
       say(null);
-      setSpots(oldSpots); store.set(SPOTS_KEY, JSON.stringify(oldSpots));
-      if (undo.length && (await sendMoves(undo))) say('Notes put back.');
-    });
+      const d = await callApi('/api/notes', { method: 'DELETE', body: { id } });
+      if (live.current) { if (d.ok) say('Card removed.'); else say(d.data?.error || 'Couldn’t remove it.'); load(); }
+    } : undefined);
+    load();
   };
 
-  const openSearch = () => { list.set(true); setTimeout(() => searchRef.current?.focus(), 0); };
-  const find = (text) => { setArchived(false); setLabel(''); setQuery(text); list.set(true); };
+  const showDrawer = !list.on && signedIn && !(state.error && !all.length) && !(state.loading && !all.length);
 
   return (
     <AppShell app="notes" onHome={onHome}
-      list={{ ...list, objectLabel: 'Board' }}
+      list={{ ...list, objectLabel: 'Drawer' }}
       actions={(
         <>
-          {!list.on && <ShellButton icon={MagnifyingGlass} label="Search notes" onClick={openSearch} disabled={!signedIn} why="Sign in to Hive first" />}
+          {!list.on && <ShellButton icon={GridFour} label={spread ? 'Stack the cards again' : 'Spread the cards out'} pressed={spread} onClick={() => setSpread((v) => !v)} disabled={!signedIn || !cards.length} why={!signedIn ? 'Sign in to Hive first' : 'No cards to spread yet'} />}
           <ShellButton icon={UsersThree} label={household ? 'Hide the household’s shared notes' : 'Show the household’s shared notes'} pressed={household} onClick={flip} disabled={!signedIn} why="Sign in to Hive first" />
         </>
       )}
-      ask={{ placeholder: 'Find a note', onAsk: find }}
+      ask={{ placeholder: 'Add a card: gate code: 4417 #farm', onAsk: add }}
       fab={{ icon: Plus, label: 'New note', onClick: () => setEdit({}), disabled: !signedIn }}
       className="nts">
       {!signedIn && <div className="nts-empty"><h2>Sign in to Hive to see your notes</h2><p>Notes follow you, so Hive needs to know it’s you.</p></div>}
@@ -131,8 +122,9 @@ export function Notes({ onHome, signedIn }) {
       )}
       {signedIn && state.error && !all.length && <div className="nts-empty"><h2>Notes couldn’t load</h2><p>{state.error}</p><button type="button" className="hs-btn" onClick={load}>Try again</button></div>}
       {signedIn && state.loading && !all.length && !state.error && <p className="nts-quiet">Loading your notes…</p>}
-      {signedIn && !list.on && !(state.error && !all.length) && !(state.loading && !all.length) && (
-        <Board notes={onBoard} spots={spots} onOpen={setEdit} onMove={move} onTick={tick} onTidy={tidy} onNew={() => setEdit({})} />
+      {showDrawer && (
+        <Drawer cards={cards} drawers={drawers} open={open} setOpen={setDrawer} spread={spread} setSpread={setSpread} focus={focus} onFocused={() => setFocus(null)}
+          onEdit={setEdit} save={save} archive={archive} say={say} />
       )}
       {signedIn && list.on && (
         <NoteList all={all} loading={state.loading} error={state.error} query={query} setQuery={setQuery} label={label} setLabel={setLabel}
@@ -143,184 +135,109 @@ export function Notes({ onHome, signedIn }) {
   );
 }
 
-/* ---------- The pinboard ---------- */
+/* ---------- The card drawer ---------- */
 
-const HOLD_MS = 260; // a finger has to rest this long on a note before it lifts (a quick swipe scrolls the board)
-const SLOP = 6;
+function Drawer({ cards, drawers, open, setOpen, spread, setSpread, focus, onFocused, onEdit, save, archive, say }) {
+  const host = useRef(null);
+  const stageEl = useRef(null);
+  const canvas = useRef(null);
+  const scene = useRef(null);
+  const [view, setView] = useState({ index: -1, count: 0, id: null, rect: null, lip: null });
+  const [pop, setPop] = useState(false);
+  const place = useMemo(() => homePlace(), []);
+  const cur = useRef({});
+  const front = cards[view.index] || null;
+  const index = drawers.findIndex((d) => d.key === open);
+  cur.current = { cards, drawers, index, onEdit, say, setOpen, setSpread };
 
-function Board({ notes, spots, onOpen, onMove, onTick, onTidy, onNew }) {
-  const view = useRef(null);
-  const [width, setWidth] = useState(0);
-  const [height, setHeight] = useState(0);
-  const [zoom, setZoom] = useState(() => clampZoom(Number(store.get(ZOOM_KEY, '1')) || 1));
-  const [drag, setDrag] = useState(null); // { id, x, y }
-  const [front, setFront] = useState([]); // ids most recently moved, last on top
   useLayoutEffect(() => {
-    const el = view.current;
-    if (!el) return undefined;
-    const fit = () => { setWidth(el.clientWidth); setHeight(el.clientHeight); };
+    const s = createDrawer(canvas.current, {
+      onView: (v) => { setView(v); if (!v.rect) setPop(false); },
+      onOpen: (i) => { const n = cur.current.cards[i]; if (!n) return; if (n.mine) cur.current.onEdit(n); else cur.current.say(`Only ${n.owner} can change “${n.title || 'this note'}”.`); },
+      onSpread: (v) => cur.current.setSpread(v),
+      onDrawer: (dir) => {
+        const { drawers: ds, index: at } = cur.current;
+        if (ds.length < 2) return;
+        const next = (at + dir + ds.length) % ds.length;
+        s.set({ slide: dir * 90 });
+        cur.current.setOpen(ds[next].key);
+      },
+    });
+    scene.current = s;
+    s.start();
+    return () => s.stop();
+  }, []);
+  useLayoutEffect(() => {
+    const el = host.current;
+    const fit = () => {
+      const h = el.getBoundingClientRect(), st = stageEl.current.getBoundingClientRect();
+      scene.current.layout({ width: h.width, height: h.height, ratio: window.devicePixelRatio || 1, stage: { x: st.left - h.left, y: st.top - h.top, w: st.width, h: st.height } });
+    };
     fit();
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
-    ro?.observe(el);
-    return () => ro?.disconnect();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
-  const setZ = useCallback((z) => setZoom((cur) => { const v = clampZoom(typeof z === 'function' ? z(cur) : z); store.set(ZOOM_KEY, String(v)); return v; }), []);
-  const columns = columnsFor(width / zoom);
-  const items = useMemo(() => layoutBoard(notes, { columns, spots }), [notes, columns, spots]);
-  const size = boardSize(items, { width: width / zoom, height: height / zoom });
-
-  // Pinch (two fingers) and Ctrl/⌘ + wheel zoom the board; the zoom buttons do the same.
+  useEffect(() => { scene.current.set({ place }); }, [place]);
   useEffect(() => {
-    const el = view.current;
-    if (!el) return undefined;
-    let pinch = null;
-    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    const start = (e) => { if (e.touches.length === 2) pinch = { d: dist(e.touches), z: zoomRef.current }; };
-    const moveT = (e) => { if (pinch && e.touches.length === 2) { e.preventDefault(); setZ(pinch.z * (dist(e.touches) / pinch.d)); } };
-    const end = (e) => { if (e.touches.length < 2) pinch = null; };
-    const wheel = (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); setZ((z) => z * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); };
-    el.addEventListener('touchstart', start, { passive: true });
-    el.addEventListener('touchmove', moveT, { passive: false });
-    el.addEventListener('touchend', end, { passive: true });
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', moveT); el.removeEventListener('touchend', end); el.removeEventListener('wheel', wheel); };
-  }, [setZ]);
-  const [hinted, setHinted] = useState(() => store.get(HINT_KEY, '') === '1');
-  const touchy = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
-  const drop = (n, x, y) => { if (!hinted) { setHinted(true); store.set(HINT_KEY, '1'); } const s = clampSpot(x, y); setFront((f) => [...f.filter((id) => id !== n.id), n.id]); onMove(n, s.x, s.y); };
-  const step = (dir) => setZ((z) => (dir > 0 ? ZOOMS.find((v) => v > z + 0.001) ?? ZOOMS.at(-1) : [...ZOOMS].reverse().find((v) => v < z - 0.001) ?? ZOOMS[0]));
+    const d = drawers.find((x) => x.key === open);
+    scene.current.set({
+      cards: cards.map(cardOf), drawer: open ? `#${d?.name || open}` : 'All notes', focus,
+      emptyTitle: open ? 'No cards in this drawer' : 'Your drawer is empty',
+      emptyText: open ? 'Pick another drawer, or add a card.' : 'Type in the bar below to add a card.',
+    });
+    if (focus && cards.some((n) => n.id === focus)) onFocused();
+  }, [cards, drawers, open, focus, onFocused]);
+  useEffect(() => { scene.current.setSpread(spread); }, [spread]);
+
+  const lip = view.lip;
+  const mine = front?.mine;
+  const barW = 4 * 44;
+  const r = view.rect;
 
   return (
-    <div className="ntb">
-      <div className="ntb-tools" role="toolbar" aria-label="Board">
-        <button type="button" onClick={() => step(-1)} disabled={zoom <= ZOOMS[0]} aria-label="Zoom out" title={zoom <= ZOOMS[0] ? 'Already as small as it goes' : 'Zoom out'}><MagnifyingGlassMinus weight="bold" aria-hidden="true" /></button>
-        <button type="button" className="ntb-pct" onClick={() => setZ(1)} aria-label={`Zoom ${Math.round(zoom * 100)}%. Reset to 100%`}>{Math.round(zoom * 100)}%</button>
-        <button type="button" onClick={() => step(1)} disabled={zoom >= ZOOMS.at(-1)} aria-label="Zoom in" title={zoom >= ZOOMS.at(-1) ? 'Already as big as it goes' : 'Zoom in'}><MagnifyingGlassPlus weight="bold" aria-hidden="true" /></button>
-        <span className="ntb-sep" aria-hidden="true" />
-        <button type="button" className="ntb-tidy" onClick={onTidy} disabled={!notes.length} title={notes.length ? 'Put every note back in a neat grid' : 'Nothing on the board yet'}><Broom weight="bold" aria-hidden="true" />Tidy</button>
-      </div>
-      {notes.length > 0 && !hinted && <p className="ntb-hint">Drag a note anywhere{touchy ? ' (hold it first)' : ''}. Pinch or use the buttons to zoom.</p>}
-      <div className="ntb-view" ref={view}>
-        {!notes.length ? (
-          <div className="nts-empty ntb-empty">
-            <h2>Your board is empty</h2>
-            <p>Pin up anything you want to find again: a gate code, a packing list, a recipe idea.</p>
-            <button type="button" className="hs-btn" onClick={onNew}><Plus weight="bold" aria-hidden="true" />New note</button>
-          </div>
-        ) : (
-          <div className="ntb-size" style={{ width: size.w * zoom, height: size.h * zoom }}>
-            <ul className="ntb-board" style={{ width: size.w, height: size.h, transform: `scale(${zoom})` }} aria-label="Notes board. Drag a note to move it, or focus it and use the arrow keys.">
-              {items.map(({ note: n, x, y }) => {
-                const d = drag?.id === n.id ? drag : null;
-                const z = front.indexOf(n.id) + 2;
-                return (
-                  <Sticky key={n.id} n={n} x={d ? d.x : x} y={d ? d.y : y} z={d ? 999 : z} zoom={zoom} lifted={!!d}
-                    onDrag={(nx, ny) => setDrag({ id: n.id, x: nx, y: ny })}
-                    onDrop={(nx, ny) => { setDrag(null); drop(n, nx, ny); }}
-                    onCancel={() => setDrag(null)}
-                    onNudge={(dx, dy) => drop(n, x + dx, y + dy)}
-                    onOpen={() => n.mine && onOpen(n)} onTick={(i) => onTick(n, i)} />
-                );
-              })}
-            </ul>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** One sticky note: tap to open, drag to move (hold first on a phone), arrows to nudge, tick its checklist in place. */
-function Sticky({ n, x, y, z, zoom, lifted, onDrag, onDrop, onCancel, onNudge, onOpen, onTick }) {
-  const el = useRef(null);
-  const g = useRef(null); // the gesture in progress
-  const moved = useRef(false);
-  const lines = bodyLines(n.body).filter((l) => l.box || l.text.trim());
-  const shown = lines.slice(0, n.title ? 4 : 6);
-  const more = lines.length - shown.length;
-  const progress = progressOf(n.body);
-
-  // While a finger is dragging, stop the page from scrolling under it.
-  useEffect(() => {
-    const node = el.current;
-    const stop = (e) => { if (g.current?.dragging) e.preventDefault(); };
-    node?.addEventListener('touchmove', stop, { passive: false });
-    return () => node?.removeEventListener('touchmove', stop);
-  }, []);
-
-  const down = (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (e.target.closest('input, label')) return; // ticking a line isn't a drag
-    moved.current = false;
-    const s = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x, y, dragging: false, touch: e.pointerType === 'touch', ready: e.pointerType !== 'touch' };
-    if (s.touch) s.timer = setTimeout(() => { if (g.current === s) { s.ready = true; s.dragging = true; capture(s.id); onDrag(s.x, s.y); navigator.vibrate?.(8); } }, HOLD_MS);
-    g.current = s;
-  };
-  // Capture only once a drag starts, so a plain tap still reaches the note's button.
-  const capture = (id) => { try { el.current?.setPointerCapture?.(id); } catch { /* pointer already gone */ } };
-  const mv = (e) => {
-    const s = g.current;
-    if (!s || s.id !== e.pointerId) return;
-    const dx = (e.clientX - s.sx) / zoom, dy = (e.clientY - s.sy) / zoom;
-    if (!s.dragging) {
-      if (Math.hypot(dx, dy) * zoom < SLOP) return;
-      if (!s.ready) { clearTimeout(s.timer); g.current = null; return; } // a quick swipe: let the board scroll
-      s.dragging = true;
-      capture(s.id);
-    }
-    moved.current = true;
-    s.nx = s.x + dx; s.ny = s.y + dy;
-    onDrag(s.nx, s.ny);
-  };
-  const up = (e) => {
-    const s = g.current;
-    if (!s || s.id !== e.pointerId) return;
-    clearTimeout(s.timer);
-    g.current = null;
-    if (s.dragging && moved.current) onDrop(s.nx, s.ny);
-    else if (s.dragging) onCancel();
-  };
-  const cancel = () => { const s = g.current; if (s) { clearTimeout(s.timer); g.current = null; if (s.dragging) onCancel(); } };
-  const key = (e) => {
-    const by = e.shiftKey ? 64 : 16;
-    const d = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] }[e.key];
-    if (!d) return;
-    e.preventDefault();
-    onNudge(d[0], d[1]);
-  };
-
-  const name = n.title || lines[0]?.text || 'note';
-  return (
-    <li ref={el} className={`stk paper-${paperOf(n)}${lifted ? ' is-lifted' : ''}${n.pinned ? ' is-pinned' : ''}${n.mine ? '' : ' is-theirs'}`}
-      style={{ left: x, top: y, zIndex: z, width: NOTE_W, maxHeight: NOTE_H, '--tilt': `${tiltOf(n.id)}deg` }}
-      onPointerDown={down} onPointerMove={mv} onPointerUp={up} onPointerCancel={cancel} onLostPointerCapture={cancel}>
-      <button type="button" className="stk-open" onKeyDown={key}
-        onClick={(e) => { if (moved.current) { e.preventDefault(); moved.current = false; return; } onOpen(); }}
-        aria-label={n.mine ? `Open ${name}${n.pinned ? ', pinned' : ''}` : `${name}, shared by ${n.owner}. Only ${n.owner} can change it.`}
-        aria-disabled={!n.mine || undefined} />
-      {n.pinned ? <PushPin weight="fill" className="stk-pin" aria-hidden="true" /> : <i className="stk-tape" aria-hidden="true" />}
-      {n.title && <h3>{n.title}</h3>}
-      <div className="stk-body">
-        {shown.map((l) => (l.box
-          ? (
-            <label key={l.i} className={`stk-line is-box${l.done ? ' is-done' : ''}`}>
-              <input type="checkbox" checked={l.done} disabled={!n.mine} onChange={() => onTick(l.i)} /><span>{l.text}</span>
-            </label>
-          )
-          : <p key={l.i}>{l.text}</p>))}
-      </div>
-      {(more > 0 || progress || !n.mine || n.shared || (n.labels || []).length > 0) && (
-        <footer>
-          {more > 0 && <small>+{more} more</small>}
-          {progress && <small>{progress}</small>}
-          {(n.labels || []).slice(0, 2).map((l) => <span key={l} className="stk-tag">#{l}</span>)}
-          {!n.mine && <small className="stk-by">{n.owner}</small>}
-          {n.mine && n.shared && <UsersThree weight="bold" aria-label="Household can see this" className="stk-shared" />}
-        </footer>
+    <div className="ntd" ref={host}>
+      <canvas ref={canvas} className="ntd-canvas" tabIndex={0} role="application"
+        aria-label="Card drawer. Up and down arrows flip through the cards, left and right change drawer, Enter opens the front card." />
+      <div className="ntd-stage" ref={stageEl} aria-hidden="true" />
+      <ul className="ntd-drawers" aria-label="Drawers">
+        {drawers.map((d) => (
+          <li key={d.key || 'all'}>
+            <button type="button" aria-pressed={d.key === open} onClick={() => { setOpen(d.key); setSpread(false); }}>
+              {d.key ? `#${d.name}` : d.name}<b>{d.count}</b>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {lip && (
+        <div className="ntd-lip" style={{ left: lip.x, top: lip.y }}>
+          <button type="button" onClick={() => scene.current.step(1)} disabled={view.index >= view.count - 1} aria-label="Older card" title={view.index >= view.count - 1 ? 'This is the oldest card' : 'Older card'}><CaretUp weight="bold" aria-hidden="true" /></button>
+          <button type="button" onClick={() => scene.current.step(-1)} disabled={view.index <= 0} aria-label="Newer card" title={view.index <= 0 ? 'This is the newest card' : 'Newer card'}><CaretDown weight="bold" aria-hidden="true" /></button>
+        </div>
       )}
-    </li>
+      {r && front && (
+        <div className="ntd-bar" style={{ left: r.x + r.w - barW - 6, top: r.foot + 2 }}>
+          {pop && mine && (
+            <div className="ntd-pop" role="group" aria-label="Paper color">
+              {PAPERS.map((p) => (
+                <button key={p} type="button" className={`ntd-sw paper-${p}`} aria-pressed={paperOf(front) === p} aria-label={PAPER_NAMES[p]} onClick={() => { save(front, { color: p }); setPop(false); }}>
+                  {paperOf(front) === p && <Check weight="bold" aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+          )}
+          {mine ? (
+            <>
+              <button type="button" onClick={() => onEdit(front)} aria-label="Open this card" title="Open"><ArrowSquareOut weight="bold" aria-hidden="true" /></button>
+              <button type="button" onClick={() => save(front, { pinned: !front.pinned })} aria-pressed={Boolean(front.pinned)} aria-label={front.pinned ? 'Take the clip off' : 'Clip to the front'} title={front.pinned ? 'Unclip' : 'Clip'}><Paperclip weight={front.pinned ? 'fill' : 'bold'} aria-hidden="true" /></button>
+              <button type="button" onClick={() => setPop((v) => !v)} aria-expanded={pop} aria-label="Paper color" title="Color"><Palette weight="bold" aria-hidden="true" /></button>
+              <button type="button" onClick={() => archive(front)} aria-label="Archive this card" title="Archive"><Archive weight="bold" aria-hidden="true" /></button>
+            </>
+          ) : <span className="ntd-by">Shared by {front.owner}</span>}
+        </div>
+      )}
+      <p className="hs-sr" aria-live="polite">{front ? `Card ${view.index + 1} of ${view.count}: ${front.title || 'Note'}` : ''}</p>
+    </div>
   );
 }
 
