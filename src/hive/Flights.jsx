@@ -29,6 +29,9 @@ const PRESETS = [
 ];
 
 const fitOf = (s) => s.fit?.status || 'unknown';
+const VERDICT = { lowest: 'Lowest Hive has seen for these dates', good: 'In the cheapest quarter of its checks', high: 'High for these dates', usual: 'About what it usually costs' };
+/** The one open chance with the lowest known fare, so the screen has one highlight. */
+const bestOf = (list) => list.reduce((best, s) => (s.price != null && (!best || s.price < best.price) ? s : best), null)?.id ?? null;
 const watchOf = (watches, s) => watches.find((w) => w.id === s.watch_id) || null;
 
 export function Flights({ onHome, signedIn }) {
@@ -125,6 +128,7 @@ export function Flights({ onHome, signedIn }) {
     load();
   };
 
+  const bestId = useMemo(() => (filter === 'open' ? bestOf(shown) : null), [filter, shown]);
   const openChance = (id) => { setFocusId(id); setSheet({ type: 'see', id }); };
   const chance = sheet?.type === 'see' ? sightings.find((s) => s.id === sheet.id) : null;
   const empty = signedIn && !state.loading && !state.error && !watches.length;
@@ -134,7 +138,7 @@ export function Flights({ onHome, signedIn }) {
       <header className="fl-top">
         <button type="button" className="fl-home" onClick={onHome}><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
         <h1><AirplaneTilt weight="bold" aria-hidden="true" />Flight Watch</h1>
-        {signedIn && watches.length > 0 && <button type="button" className="fl-add" onClick={() => setSheet({ type: 'watch' })}><Plus weight="bold" aria-hidden="true" />Watch</button>}
+        {signedIn && watches.length > 0 && <button type="button" className="fl-add" aria-label="New watch" onClick={() => setSheet({ type: 'watch' })}><Plus weight="bold" aria-hidden="true" /><span className="fl-add-label">Watch</span></button>}
       </header>
       <main className="fl-main">
         {!signedIn && <div className="fl-empty"><h2>Sign in to Hive to watch flights</h2><p>Flight Watch reads your calendars, so Hive needs to know it’s you.</p></div>}
@@ -194,7 +198,7 @@ export function Flights({ onHome, signedIn }) {
                         <ul className="fl-list">
                           {shown.map((s) => (
                             <li key={s.id}>
-                              <Pass s={s} busy={busy === s.id} onSee={() => openChance(s.id)} onApprove={() => setSheet({ type: 'approve', s })} onMark={(status) => send('PATCH', { what: 'sighting', id: s.id, status })} />
+                              <Pass s={s} best={s.id === bestId} busy={busy === s.id} onSee={() => openChance(s.id)} onApprove={() => setSheet({ type: 'approve', s })} onMark={(status) => send('PATCH', { what: 'sighting', id: s.id, status })} />
                             </li>
                           ))}
                         </ul>
@@ -255,18 +259,20 @@ function watchGate(w, source, looking) {
 
 /* ---------- one chance, drawn like a boarding pass ---------- */
 
-function Pass({ s, busy, onSee, onApprove, onMark }) {
+function Pass({ s, best, busy, onSee, onApprove, onMark }) {
   const fit = fitOf(s);
   const real = s.legs?.[0]?.kind === 'real';
+  const verdict = priceStats(s.history, s.price)?.verdict;
   return (
-    <article className={`fl-pass is-${fit}${s.status === 'dismissed' ? ' is-passed' : ''}`}>
-      <div className="fl-route" aria-label={`${s.origin} to ${s.dest}`}>
+    <article className={`fl-pass is-${fit}${s.status === 'dismissed' ? ' is-passed' : ''}${best ? ' is-best' : ''}`}>
+      <div className="fl-route" role="img" aria-label={`${s.origin} to ${s.dest}`}>
         <b>{s.origin}</b><AirplaneTakeoff weight="bold" aria-hidden="true" /><b>{s.dest}</b>
         {s.price !== null && s.price !== undefined && <span className="fl-price">{money(s.price)}</span>}
       </div>
       <div className="fl-body">
         <h3>{s.title}{s.kind === 'event' && s.place ? <small>{s.place}</small> : null}</h3>
         {s.event?.why && <p className="fl-why">{s.event.why}</p>}
+        {verdict && <p className="fl-verdict">{VERDICT[verdict]}.</p>}
         <p className="fl-plan">{planLine(s)}{s.event?.starts ? ` ${s.kind === 'event' ? 'Event' : ''} ${whenLabel(`${s.event.starts}T12:00`).replace(/, .*/, '')}${s.event.ends && s.event.ends !== s.event.starts ? ` to ${whenLabel(`${s.event.ends}T12:00`).replace(/, .*/, '')}` : ''}.` : ''}</p>
         {real ? <p className="fl-real"><AirplaneTilt weight="bold" aria-hidden="true" />{s.airline} {s.legs[0].number} leaves {dayTime(s.legs[0].depart_at)}. Return time is a suggestion.</p> : <p className="fl-real is-plain">Times are a suggestion. Pick the real flight when you look.</p>}
         <p className={`fl-fit is-${fit}`}>
@@ -277,6 +283,7 @@ function Pass({ s, busy, onSee, onApprove, onMark }) {
         </p>
       </div>
       <div className="fl-acts">
+        {best && <span className="fl-pill is-ok"><Check weight="bold" aria-hidden="true" />Best price</span>}
         <button type="button" className="fl-btn" onClick={onSee}><ArrowSquareOut weight="bold" aria-hidden="true" />Flights and prices</button>
         {s.status !== 'approved' && s.status !== 'dismissed' && <button type="button" className="fl-btn is-primary" disabled={busy} onClick={onApprove}>{busy ? 'Making…' : 'Make a Wander trip'}</button>}
         {s.status === 'approved' && <span className="fl-pill is-ok"><Check weight="bold" aria-hidden="true" />Trip made in Wander</span>}

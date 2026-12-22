@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.22.6',
     date: 'December 2026',
     items: [
+      'Flight Watch fits a phone screen now and the best price is marked. Each chance says in words whether the price is the lowest Hive has seen or high for those dates.',
       'Flight Watch has a map now. Every open chance is a route from your airport on a quiet world map that shows where it is day and night right now. Solid routes are under your top price, dashed ones are over it. Tap a price to open the chance: the flights its last search found (airline, flight, times, stops, price), how its price compares with earlier checks once there are three, and a Book on Google Flights link. Nothing is booked for you.',
       'Search now checks one watch’s fares right away, under the same monthly search limit as the morning look, and the page says how many of the month’s searches are used. Airports in the watch form suggest as you type, so you can type a city as well as a code.',
     ],
