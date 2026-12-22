@@ -1,10 +1,9 @@
 /* Folks (src/hive/Folks.jsx), built in the redesign shell (shell.css).
-   The one bold thing is the sky: a night panel in both themes, people as
-   stars, rings for how long since you talked. Everything around it stays
+   The one bold thing is the card file: a night panel in both themes, a stack
+   of index cards (one per person) you drag like a Rolodex. Everything around it stays
    quiet and uses the shell's parts. Accent is the app color (--app, persimmon). No gold. */
 .folks-view { position: fixed; inset: 0; z-index: 30; background: var(--bg); color: var(--ink); overflow: hidden; }
 .fk {
-  --fk-night: #161a3d; --fk-night-2: #252b63; --fk-star-ink: #171a33; --fk-sky-ink: #dfe2f5; --fk-sky-mute: #9ba1c9;
   height: 100%; font-family: var(--font);
 }
 .fk .hs-body { overflow-y: auto; overscroll-behavior: contain; }
@@ -26,74 +25,22 @@
 .fk .fk-av.is-big { width: 56px; height: 56px; font-size: var(--t-md); }
 .fk .hs-row-lead:has(.fk-av) { background: none; width: auto; height: auto; }
 
-/* ---------- The sky ---------- */
-.fk .fk-skyview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); padding-top: var(--s2); max-width: 1080px; margin: 0 auto; }
-.fk .fk-skyview > .fk-note { grid-column: 1 / -1; margin: 0; }
-.fk .fk-sky {
-  position: relative; width: 100%; max-width: 560px; aspect-ratio: 1; margin: 0 auto; border-radius: var(--r-xl); overflow: hidden;
-  background: radial-gradient(circle at 50% 50%, var(--fk-night-2), var(--fk-night) 72%);
+/* ---------- The card file ---------- */
+.fk .fk-cardview { max-width: 600px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding-top: var(--s2); }
+.fk .fk-cardview > .fk-note { margin: 0; }
+.fk .fk-sorts { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.fk .fk-cardfile {
+  position: relative; height: clamp(440px, 62dvh, 620px); border-radius: var(--r-xl); overflow: hidden; background: #0d1428;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--shadow-card);
-  color: var(--fk-sky-ink); container-type: inline-size; --star: clamp(44px, 9cqi, 56px);
 }
-.fk .fk-sky-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
-.fk .fk-orbit { fill: none; stroke: rgb(255 255 255 / .1); stroke-width: .35; }
-.fk .fk-sky-lines line { stroke: rgb(255 255 255 / .1); stroke-width: .3; transition: stroke var(--d-quick, 150ms) var(--ease-out); }
-.fk .fk-sky-lines line.is-on { stroke: color-mix(in srgb, var(--app) 80%, white); stroke-width: .6; }
-.fk .fk-you {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40px; height: 40px; border-radius: 50%;
-  display: grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--fk-night);
-  background: var(--fk-sky-ink); box-shadow: 0 0 0 6px rgb(255 255 255 / .08), 0 0 24px rgb(255 255 255 / .25);
-}
-.fk .fk-stars { list-style: none; margin: 0; padding: 0; position: absolute; inset: 0; }
-.fk .fk-stars li { position: absolute; left: calc(50% + var(--x) * 50%); top: calc(50% + var(--y) * 50%); width: 0; height: 0; }
-.fk .fk-star {
-  position: absolute; left: calc(var(--star) / -2); top: calc(var(--star) / -2); width: var(--star); height: var(--star); border-radius: 50%; border: 0; padding: 0;
-  display: grid; place-items: center; font-size: calc(var(--star) * .27); font-weight: 800; letter-spacing: .02em; color: var(--fk-star-ink);
-  background: color-mix(in srgb, var(--av) 45%, white); background-clip: content-box; padding: 6px;
-  transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
-  animation: fk-rise 420ms var(--ease-out) both; animation-delay: calc(var(--i) * 18ms);
-}
-.fk .fk-star:hover { transform: scale(1.08); }
-.fk .fk-star.is-soon { box-shadow: inset 0 0 0 2px var(--fk-night), inset 0 0 0 4px color-mix(in srgb, var(--app) 85%, white); padding: 4px; }
-.fk .fk-star.is-on { transform: scale(1.2); z-index: 2; box-shadow: 0 0 0 3px var(--fk-night), 0 0 0 6px color-mix(in srgb, var(--app) 85%, white), 0 0 22px color-mix(in srgb, var(--app) 60%, transparent); padding: 3px; }
-.fk .fk-star.is-on.is-soon { box-shadow: 0 0 0 3px var(--fk-night), 0 0 0 6px color-mix(in srgb, var(--app) 85%, white), 0 0 22px color-mix(in srgb, var(--app) 60%, transparent); }
-.fk .fk-star:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
-@keyframes fk-rise { from { opacity: 0; transform: scale(.6); } }
-@media (prefers-reduced-motion: reduce) { .fk .fk-star { animation: none; transition: none; } }
-
-.fk .fk-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); align-content: start; min-width: 0; }
-.fk .fk-legend { margin: 0; text-align: center; color: var(--muted); font-size: var(--t-sm); line-height: 1.5; text-wrap: balance; }
-.fk .fk-focus { display: grid; gap: var(--s2); }
-.fk .fk-focus-card {
-  display: flex; align-items: center; gap: var(--s3); width: 100%; padding: var(--s3); border-radius: var(--r-lg); text-align: left;
-  background: var(--card); box-shadow: var(--shadow-card); border-left: 4px solid var(--app);
-}
-.fk .fk-focus-card > svg { color: var(--muted); flex: none; }
-.fk .fk-focus-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.fk .fk-focus-text strong { font-family: var(--font-display); font-size: var(--t-lg); line-height: 1.15; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.fk .fk-focus-text small { color: var(--muted); font-size: var(--t-sm); }
-.fk .fk-focus-text small:first-of-type { color: var(--app); font-weight: 700; }
-.fk .fk-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--s2); }
-.fk .fk-quick .hs-btn { justify-content: center; white-space: nowrap; padding: 0 8px; background: var(--card); box-shadow: var(--shadow-card); font-size: var(--t-sm); }
-.fk .fk-quick svg { color: var(--app); flex: none; }
-
-.fk .fk-soon ul { list-style: none; margin: 0; padding: 2px 2px 6px; display: flex; gap: var(--s2); overflow-x: auto; scroll-snap-type: x proximity; }
-.fk .fk-soon li { flex: none; scroll-snap-align: start; }
-.fk .fk-soon-chip { display: grid; gap: 0; min-width: 132px; max-width: 180px; padding: var(--s2) var(--s3); border-radius: var(--r-md); text-align: left; background: var(--card); box-shadow: var(--shadow-card); }
-.fk .fk-soon-chip b { font-family: var(--font-display); font-size: var(--t-md); color: var(--app); font-variant-numeric: tabular-nums; }
-.fk .fk-soon-chip span { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fk .fk-soon-chip small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fk .fk-soon-chip.is-near { background: var(--app-tint); }
-.fk .fk-reachlink { justify-self: center; }
-
-@media (min-width: 900px) {
-  .fk .fk-skyview { grid-template-columns: minmax(0, 560px) minmax(280px, 380px); justify-content: center; align-items: start; gap: var(--s5); padding-top: var(--s4); }
-  .fk .fk-legend { text-align: left; }
-  .fk .fk-reachlink { justify-self: start; }
-  .fk .fk-soon ul { flex-direction: column; overflow: visible; }
-  .fk .fk-soon-chip { max-width: none; width: 100%; grid-template-columns: 6.5rem 1fr; column-gap: var(--s3); align-items: center; }
-  .fk .fk-soon-chip small { grid-column: 2; }
-}
+.fk .fk-cardfile canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+.fk .fk-cardfile canvas:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+.fk .fk-cardnav { display: flex; gap: 6px; justify-content: center; align-items: center; }
+.fk .fk-cardnav .hs-btn { background: var(--card); box-shadow: var(--shadow-card); font-size: var(--t-sm); padding: 0 10px; gap: 6px; min-width: 0; }
+.fk .fk-cardnav .hs-btn svg { color: var(--app); }
+.fk .fk-step { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--card); box-shadow: var(--shadow-card); flex: none; }
+.fk .fk-step:disabled { opacity: .4; cursor: not-allowed; }
+.fk .fk-count { text-align: center; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
 
 /* ---------- The list ---------- */
 .fk .fk-listview { max-width: 44rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); padding-top: var(--s2); }
