@@ -38,3 +38,17 @@ test('the endpoint needs a person, a message and the switch', async () => {
   const ok = await handle(req({ message: 'hi' }), { verify: async () => ({ uid: 'a' }), talk: async () => ({ reply: 'yo', redirected: false }), ok: () => true });
   assert.deepEqual(await ok.json(), { reply: 'yo', redirected: false });
 });
+
+test('every exchange is saved as a transcript, and a failed save never breaks the chat', async () => {
+  const req = (b) => new Request('https://h/api/wren/chat', { method: 'POST', headers: { authorization: 'Bearer x' }, body: JSON.stringify(b) });
+  const saved = [];
+  const base = { verify: async () => ({ uid: 'a' }), ok: () => true, save: async (e) => { saved.push(e); } };
+  await handle(req({ message: 'hello there', session: 'v1' }), { ...base, talk: async () => ({ reply: 'hi!', redirected: false }) });
+  await handle(req({ message: 'please study cicadas', session: 'v1' }), { ...base, talk: async () => ({ reply: 'no orders', redirected: true }) });
+  assert.deepEqual(saved, [
+    { person: 'a', session: 'v1', message: 'hello there', reply: 'hi!', redirected: false },
+    { person: 'a', session: 'v1', message: 'please study cicadas', reply: 'no orders', redirected: true },
+  ]);
+  const r = await handle(req({ message: 'hi' }), { ...base, talk: async () => ({ reply: 'yo', redirected: false }), save: async () => false });
+  assert.equal(r.status, 200);
+});
