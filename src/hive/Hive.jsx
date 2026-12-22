@@ -113,6 +113,9 @@ export function Hive() {
   const [boardOpened, setBoardOpened] = useState(view === 'board');
   const [editing, setEditing] = useState(false);
   const [folder, setFolder] = useState(null); // { key, rect }
+  const folderRef = useRef(null); // the open folder, readable from callbacks
+  folderRef.current = folder;
+  const fromFolder = useRef(null); // the folder the open app came from: closing the app returns to it
   const [sheet, setSheet] = useState(null); // 'add' | 'settings' | 'account' | 'google' | 'look' | 'search'
   const [iconEdit, setIconEdit] = useState(null);
   const fades = useRef(null); // opening and closing apps (Launch.jsx); its own state, so a fade re-renders nothing here
@@ -274,9 +277,13 @@ export function Hive() {
     const was = shown.current;
     shown.current = view;
     if (!was || view) return;
+    // An app opened from a folder: closing it lands back in that folder, not on the bare home screen.
+    const back = fromFolder.current;
+    fromFolder.current = null;
+    if (back && !sheet && locate(layout, back.key)?.item.k === 'folder') setFolder(back);
     // Gone without a fade (the back gesture): the cover goes up before this paints and fades off.
     if (!fades.current?.busy()) fades.current?.reveal();
-  }, [view]);
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const navigate = useCallback((id) => {
     if (showView(window, id, isView)) setView(id); // no hashchange follows
@@ -286,6 +293,7 @@ export function Hive() {
   const open = useCallback((id, from, path) => {
     const a = CATALOG[id];
     if (!a) return;
+    fromFolder.current = folderRef.current;
     setFolder(null);
     if (id === 'settings') { setSheet('settings'); return; }
     // In its own tab: apps that can't be framed, and any the person chose (in a
