@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowBendUpLeft, ArrowClockwise, ArrowLeft, ArrowUp, Check, CheckCircle, Circle, PencilSimple, Plus, Trash, UsersThree, Warning, X } from '@phosphor-icons/react';
+import { ArrowBendUpLeft, ArrowClockwise, ArrowLeft, ArrowUp, Check, CheckCircle, CheckSquare, Circle, FolderSimple, HandGrabbing, Kanban, PencilSimple, Plus, Stack, Tray, Trash, UsersThree, Warning, X } from '@phosphor-icons/react';
 import '@/styles/tasks.css';
 import { callApi } from '@/data/api';
 import { AppShell, DetailSheet, ShellButton, useListView } from './shell';
 import { linkGoogle, loginToOffer } from './googleLink';
 import { colorOf } from './calendarModel';
-import { deckOf, dueLabel, dueText, groupTasks, nextDay, parseTaskBatch, todayKey } from './tasksModel';
+import { boardTasks, deckOf, dropChange, dueLabel, dueText, filterTasks, groupTasks, listTasks, nextDay, ownerChange, parseTaskBatch, statusLabel, statusOf, todayKey } from './tasksModel';
+import { Backlog, Board, BulkBar, Chooser, Dock, Filters, Motes, ProjectsSheet, Pulse, TaskSheet, applyLocal, ownerOptions, revertOf, send } from './TaskBoard';
 import { useSmartAdd } from './useSmartAdd';
 
 /**
@@ -31,6 +32,7 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage may be blocked */ } },
 };
 const HOUSEHOLD_KEY = 'hive.tasks.household';
+const VIEW_KEY = 'hive.tasks.view';
 const CACHE_KEY = 'hive.tasks.cache';
 const WHERE_KEY = 'hive.tasks.where';
 const WIDE_PX = 960; // deck and list side by side from here (the app's own width, so a laptop split pane counts)
@@ -39,7 +41,7 @@ const FLING_MS = 200;
 
 const cacheRead = () => { try { return JSON.parse(store.get(CACHE_KEY, 'null')); } catch { return null; } };
 const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const acctName = (t) => (t.account ? (t.mine ? t.account.split('@')[0] : t.owner) : t.mine ? (t.shared ? 'Hive · household' : 'Hive') : t.owner);
+const acctName = (t) => (t.pool ? (t.mine ? 'Household' : t.owner) : t.account ? (t.mine ? t.account.split('@')[0] : t.owner) : t.mine ? (t.shared ? 'Hive · household' : 'Hive') : t.owner);
 const soft = (l) => (/^(Today|Tomorrow|Yesterday)$/.test(l) ? l.toLowerCase() : l);
 const Spin = (p) => <ArrowClockwise {...p} className="tsk-spin" />;
 
@@ -53,7 +55,6 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   const [household, setHousehold] = useState(() => store.get(HOUSEHOLD_KEY, '1') !== '0');
   const [state, setState] = useState(() => { const c = cacheRead(); return c ? { loading: true, stale: true, ...c } : { loading: true }; });
   const [where, setWhere] = useState(() => store.get(WHERE_KEY, 'auto'));
-  const [edit, setEdit] = useState(null);
   const [adding, setAdding] = useState(null); // the add sheet, with any text carried in
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState(null);
@@ -64,6 +65,17 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   const [pass, setPass] = useState({ done: 0, tomorrow: 0, later: 0 });
   const [flipped, setFlipped] = useState(null); // id of the card turned over to edit
   const [wide, setWide] = useState(false);
+  const [view, setView] = useState(() => (['deck', 'board', 'backlog'].includes(store.get(VIEW_KEY, 'board')) ? store.get(VIEW_KEY, 'board') : 'board'));
+  const [project, setProject] = useState(null); // board and backlog: one project, or all
+  const [who, setWho] = useState('everyone');
+  const [sheet, setSheet] = useState(null); // the task sheet's task
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [picked, setPicked] = useState(null); // a Set of ids while picking several, else null
+  const [sure, setSure] = useState(false);
+  const [dragging, setDragging] = useState(null); // the task being dragged (the dock shows)
+  const [ownerFor, setOwnerFor] = useState(null); // the task whose owner is being chosen
+  const motes = useRef(null);
+  const seen = useRef(null);
   const list = useListView('hivetasks');
   const root = useRef(null);
   const live = useRef(true);
@@ -78,11 +90,11 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   }, []);
 
   const load = useCallback(async (sync = true) => {
-    const r = await callApi(`/api/tasks?${sync ? 'sync=1&' : ''}${household ? 'household=1' : ''}`);
+    const r = await callApi(`/api/tasks?board=1&${sync ? 'sync=1&' : ''}${household ? 'household=1' : ''}`);
     if (!live.current) return;
     if (r.ok) {
       setState({ loading: false, ...r.data });
-      store.set(CACHE_KEY, JSON.stringify({ tasks: r.data.tasks, accounts: r.data.accounts, problems: r.data.problems }));
+      store.set(CACHE_KEY, JSON.stringify({ tasks: r.data.tasks, accounts: r.data.accounts, problems: r.data.problems, projects: r.data.projects, members: r.data.members, me: r.data.me }));
     } else setState((s) => ({ ...s, loading: false, error: r.data?.error || 'Tasks couldn’t load. Try again.' }));
   }, [household]);
   // Show what Hive has right away; trade with Google in a second, slower pass.
@@ -97,10 +109,35 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
     return () => clearTimeout(id);
   }, [undo]);
 
+  // Keep in step with the household: look again every 30 seconds, and say when someone else moves a task.
+  useEffect(() => {
+    if (!signedIn || !household) return undefined;
+    const id = setInterval(() => { if (!document.hidden) load(false); }, 30000);
+    return () => clearInterval(id);
+  }, [signedIn, household, load]);
+  useEffect(() => {
+    const now = new Map((state.tasks || []).map((t) => [t.id, t]));
+    const before = seen.current;
+    seen.current = now;
+    if (!before || state.stale) return;
+    for (const [id, t] of now) {
+      const o = before.get(id);
+      if (!o || o.mine || t.mine || !t.pool) continue;
+      const who = (t.owner || '').split(' ')[0] || 'Someone';
+      if (statusOf(o) !== 'done' && statusOf(t) === 'done') { setUndo({ text: `${who} finished: ${t.title}` }); return; }
+      if (statusOf(o) === 'backlog' && statusOf(t) !== 'backlog') { setUndo({ text: `${who} took: ${t.title}` }); return; }
+    }
+  }, [state.tasks, state.stale]);
+
   const today = todayKey();
   const tasks = useMemo(() => state.tasks || [], [state.tasks]);
-  const groups = useMemo(() => groupTasks(tasks, today), [tasks, today]);
+  const listed = useMemo(() => listTasks(tasks, household), [tasks, household]);
+  const groups = useMemo(() => groupTasks(listed, today), [listed, today]);
   const deck = useMemo(() => deckOf(tasks, today, handled), [tasks, today, handled]);
+  const data = useMemo(() => ({ projects: state.projects || [], members: state.members || [], me: state.me || { id: '', name: '', householdId: null } }), [state.projects, state.members, state.me]);
+  const shown = useMemo(() => filterTasks(boardTasks(tasks), { project, who }), [tasks, project, who]);
+  const counts = useMemo(() => { const c = {}; for (const t of boardTasks(tasks)) if (statusOf(t) !== 'done' && t.project_id) c[t.project_id] = (c[t.project_id] || 0) + 1; return c; }, [tasks]);
+  const pullable = useMemo(() => tasks.filter((t) => t.pool && !t.assignee_id && statusOf(t) === 'backlog').slice(0, 3), [tasks]);
   const accounts = (state.accounts || []).filter((a) => a.status === 'ok');
   // Unless you chose Hive only, a new task goes to your first linked account, so it reaches Google.
   const whereId = where === 'hive' ? '' : accounts.some((a) => a.id === where) ? where : (accounts[0]?.id || '');
@@ -120,7 +157,9 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
 
   /** Add a list of read tasks; one request, one Google sync. Returns the new ids, or null. */
   const addList = async (items, accountId) => {
-    const r = await callApi('/api/tasks', { method: 'POST', body: { items: items.map((t) => ({ title: t.title, due: t.due })), accountId: accountId || undefined } });
+    const extra = extraFor();
+    const shared = Boolean(extra.owner) || Boolean(data.projects.find((p) => p.id === extra.project_id)?.household_id);
+    const r = await callApi('/api/tasks', { method: 'POST', body: { items: items.map((t) => ({ title: t.title, due: t.due, ...extra })), accountId: shared ? undefined : (accountId || undefined) } });
     if (!live.current) return null;
     if (!r.ok) { setNote({ text: r.data?.error || 'Couldn’t add that. Try again.', bad: true }); return null; }
     load(false);
@@ -148,6 +187,89 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
     if (ids) added(items, ids); else setAdding({ text });
   };
 
+  // What a task added from the board or backlog starts with: the project you are looking at, and "backlog" there.
+  const extraFor = () => {
+    if (view === 'deck') return {};
+    const proj = data.projects.find((p) => p.id === project);
+    return {
+      ...(proj ? { project_id: proj.id } : {}),
+      ...(view === 'backlog' ? { status: 'backlog', ...(proj?.household_id ? { owner: 'household' } : {}) } : {}),
+    };
+  };
+
+  /* Changing tasks from the board: show it now, tell the server, undo on request. */
+  const setTasks = (fn) => setState((s) => ({ ...s, tasks: fn(s.tasks || []) }));
+  const apply = async (ts, change, text, { undo: allowUndo = true } = {}) => {
+    const ids = new Set(ts.map((t) => t.id));
+    const before = new Map(ts.map((t) => [t.id, t]));
+    setTasks((all) => all.map((t) => (ids.has(t.id) ? applyLocal(t, change, data.me.id, data.members) : t)));
+    let out;
+    try {
+      out = await send('PATCH', ts.length === 1 ? { id: ts[0].id, ...change } : { ids: ts.map((t) => t.id), ...change });
+    } catch (e) {
+      if (live.current) setTasks((all) => all.map((t) => before.get(t.id) || t));
+      throw e;
+    }
+    if (!live.current) return;
+    const copied = out.id ? out.id !== ts[0].id : (out.ids || []).some((id, i) => id !== ts[i]?.id);
+    const back = ts.map((t) => [t.id, revertOf(t, change)]).filter(([, b]) => Object.keys(b).length);
+    setUndo({
+      text,
+      run: allowUndo && !copied && back.length ? async () => {
+        setTasks((all) => all.map((t) => (before.has(t.id) ? before.get(t.id) : t)));
+        try { for (const [id, b] of back) await send('PATCH', { id, ...b }); } catch (e) { setNote({ text: e.message, bad: true }); }
+        load(false);
+      } : undefined,
+    });
+    load(false);
+  };
+  const change = (ts, c, text) => apply(ts, c, text).catch((e) => setNote({ text: e.message, bad: true }));
+  const stopPicking = () => { setPicked(null); setSure(false); };
+  const remove = async (ts) => {
+    const ids = ts.map((t) => t.id);
+    setTasks((all) => all.filter((t) => !ids.includes(t.id)));
+    stopPicking();
+    try { await send('DELETE', ts.length === 1 ? { id: ids[0] } : { ids }); } catch (e) { setNote({ text: e.message, bad: true }); load(false); return; }
+    setUndo({
+      text: ts.length === 1 ? `Deleted: ${ts[0].title}` : `Deleted ${ts.length} tasks`,
+      run: async () => {
+        for (const t of ts) {
+          try { await send('PATCH', { id: t.id, restore: true }); } catch {
+            // It left Google or the trash: make it again.
+            await send('POST', { title: t.title, notes: t.notes, due: t.due, status: statusOf(t), accountId: t.account_id || undefined }).catch(() => {});
+          }
+        }
+        load(false);
+      },
+    });
+  };
+  const ctl = {
+    selecting: Boolean(picked), picked: picked || new Set(), sure, setSure, stop: stopPicking,
+    pickedTasks: tasks.filter((t) => picked?.has(t.id)),
+    open: setSheet, change, apply, remove,
+    tick: (t) => change([t], { done: statusOf(t) !== 'done' }, statusOf(t) === 'done' ? `Not done: ${t.title}` : `Done: ${t.title}`),
+    burst: (x, y) => motes.current?.burst(x, y),
+    chooseOwner: setOwnerFor,
+    dragStart: (t) => setDragging(t),
+    dragOver: (x, y) => {
+      document.querySelectorAll('.tsk .is-drop').forEach((e) => e.classList.remove('is-drop'));
+      const z = document.elementsFromPoint(x, y).find((e) => e.closest?.('[data-drop]'))?.closest('[data-drop]');
+      if (z) z.classList.add('is-drop');
+    },
+    dragEnd: (t, x, y, ok) => {
+      const z = ok ? document.elementsFromPoint(x, y).find((e) => e.closest?.('[data-drop]'))?.closest('[data-drop]') : null;
+      document.querySelectorAll('.tsk .is-drop').forEach((e) => e.classList.remove('is-drop'));
+      setDragging(null);
+      const zone = z?.dataset.drop;
+      const c = zone ? dropChange(t, zone) : null;
+      if (!c) return;
+      if (c.status === 'done') motes.current?.burst(x, y);
+      change([t], c, `${zone.startsWith('s:') ? statusLabel(c.status) : zone === 'o:backlog' ? 'Backlog' : zone === 'o:household' ? 'Household' : (zone === 'o:me' ? 'You' : data.members.find((m) => m.id === zone.slice(2))?.name || 'Them')}: ${t.title}`);
+    },
+    toggle: (t) => setPicked((p) => { const n = new Set(p); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); return n; }),
+  };
+  const pickView = (v) => { setView(v); store.set(VIEW_KEY, v); stopPicking(); };
+
   // The three deck moves, each with its undo.
   const done = async (t) => {
     mark(t.id, true); count('done', 1);
@@ -171,7 +293,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
 
   // In the list: the circle ticks or unticks.
   const tick = async (t) => {
-    if (!t.mine) return;
+    if (!t.mine && !t.pool) return;
     const d = !t.done;
     patchLocal(t.id, { done: d, done_at: d ? new Date().toISOString() : null });
     await save({ id: t.id, done: d }, () => patchLocal(t.id, { done: !d }));
@@ -180,22 +302,24 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
     const r = await linkGoogle(hint);
     if (!r.ok && live.current) setNote({ text: r.error, bad: true });
   };
-  const edited = (text) => { setEdit(null); setFlipped(null); setUndo({ text }); load(false); };
+  const edited = (text) => { setFlipped(null); setUndo({ text }); load(false); };
 
   const showDeck = signedIn && (wide || !list.on);
   const showList = signedIn && (wide || list.on);
-  const empty = signedIn && !state.loading && !state.error && !tasks.length;
+  const empty = signedIn && view === 'deck' && !state.loading && !state.error && !tasks.length;
 
   return (
-    <div className="tsk" ref={root}>
+    <div className={`tsk${picked ? ' is-picking' : ''}`} ref={root}>
       <AppShell app="hivetasks" onHome={onHome}
-        list={signedIn && !wide ? { ...list, objectLabel: 'Deck' } : undefined}
+        list={signedIn && !wide && view === 'deck' ? { ...list, objectLabel: 'Deck' } : undefined}
         actions={signedIn && <>
+          {view !== 'deck' && <ShellButton icon={CheckSquare} label={picked ? 'Stop picking' : 'Pick several tasks'} pressed={Boolean(picked)} onClick={() => (picked ? stopPicking() : setPicked(new Set()))} />}
+          {view !== 'deck' && <ShellButton icon={FolderSimple} label="Projects" onClick={() => setProjectsOpen(true)} />}
           <ShellButton icon={state.loading ? Spin : ArrowClockwise} label="Refresh" onClick={() => load(true)} />
           <ShellButton icon={UsersThree} label={household ? 'Showing household tasks' : 'Show household tasks'} pressed={household} onClick={flip} />
         </>}
-        ask={signedIn ? { placeholder: 'Add a task: buy hay tomorrow', onAsk: quickAdd, busy: asking } : false}
-        fab={signedIn ? { icon: Plus, label: 'Add tasks', onClick: () => setAdding({ text: '' }) } : undefined}>
+        ask={signedIn && !picked ? { placeholder: view === 'backlog' ? 'Add to the backlog: order hay' : 'Add a task: buy hay tomorrow', onAsk: quickAdd, busy: asking } : false}
+        fab={signedIn && !picked ? { icon: Plus, label: 'Add tasks', onClick: () => setAdding({ text: '' }) } : undefined}>
         <div className={`tsk-body${wide ? ' is-wide' : ''}`}>
           {!signedIn && <div className="tsk-empty"><h2>Sign in to Hive to see your tasks</h2><p>Tasks follow you, so Hive needs to know it’s you.</p></div>}
           {signedIn && (offer || note || state.problems?.length > 0) && (
@@ -217,6 +341,24 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
               ))}
             </div>
           )}
+          {signedIn && (
+            <div className="tb-views" role="tablist" aria-label="View">
+              {[['deck', 'Deck', Stack], ['board', 'Board', Kanban], ['backlog', 'Backlog', Tray]].map(([k, label, Icon]) => (
+                <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => pickView(k)}><Icon weight="bold" aria-hidden="true" />{label}</button>
+              ))}
+            </div>
+          )}
+          {signedIn && view !== 'deck' && (
+            <>
+              <Pulse data={data} tasks={shown} />
+              <Filters projects={data.projects} project={project} onProject={setProject} who={who} onWho={setWho} onProjects={() => setProjectsOpen(true)} />
+              {state.loading && !tasks.length
+                ? <p className="tsk-quiet">Loading…</p>
+                : view === 'board'
+                  ? <Board data={data} tasks={shown} today={today} wide={wide} ctl={ctl} />
+                  : <Backlog data={data} tasks={shown} today={today} ctl={ctl} />}
+            </>
+          )}
           {signedIn && state.error && !tasks.length && <div className="tsk-empty"><h2>Tasks couldn’t load</h2><p>{state.error}</p><button type="button" className="hs-btn" onClick={() => load(true)}>Try again</button></div>}
           {empty && (
             <div className="tsk-empty">
@@ -225,17 +367,17 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
               {!accounts.length && <button type="button" className="hs-btn" onClick={() => startLink(offer || undefined)}>{loginEmail ? `Link ${offer || loginEmail}` : 'Link a Google account'}</button>}
             </div>
           )}
-          {!empty && !(state.error && !tasks.length) && (
+          {view === 'deck' && !empty && !(state.error && !tasks.length) && (
             <div className="tsk-panes">
               {showDeck && (
                 <Deck deck={deck} today={today} loading={state.loading && !tasks.length} pass={pass} flipped={flipped}
-                  keys={!edit && !adding} onDone={done} onLater={later} onTomorrow={tomorrow} onFlip={setFlipped}
-                  onAgain={again} onList={wide ? null : () => list.set(true)}
+                  keys={!sheet && !adding && !projectsOpen && !picked} onDone={done} onLater={later} onTomorrow={tomorrow} onFlip={setFlipped}
+                  onAgain={again} onList={wide ? null : () => list.set(true)} pullable={pullable} onPull={(t) => change([t], { owner: 'me', status: 'todo' }, `Pulled: ${t.title}`)} onBoard={() => pickView('backlog')}
                   back={(t) => <TaskEditor task={t} onCancel={() => setFlipped(null)} onDone={edited} compact />} />
               )}
               {showList && (
                 <TaskList groups={groups} today={today} loading={state.loading && !tasks.length} showDone={showDone}
-                  onShowDone={() => setShowDone((v) => !v)} onTick={tick} onOpen={setEdit} />
+                  onShowDone={() => setShowDone((v) => !v)} onTick={tick} onOpen={setSheet} />
               )}
             </div>
           )}
@@ -248,13 +390,13 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
           {undo.run && <button type="button" onClick={() => { const u = undo; setUndo(null); u.run(); }}><ArrowBendUpLeft weight="bold" aria-hidden="true" />Undo</button>}
         </div>
       )}
-      {edit && (
-        <DetailSheet app="hivetasks" title={edit.title} label="Edit task"
-          status={[edit.due ? dueLabel(edit.due, today) : 'No date', acctName(edit)].join(' · ')}
-          onClose={() => setEdit(null)}>
-          <TaskEditor task={edit} onCancel={() => setEdit(null)} onDone={edited} />
-        </DetailSheet>
-      )}
+      {picked && <BulkBar data={data} ctl={ctl} />}
+      <Motes ref={motes} />
+      <Dock data={data} task={dragging} />
+      {ownerFor && <Chooser title="Who does this?" status={ownerFor.title} options={ownerOptions(data, { current: ownerFor.pool ? (ownerFor.assignee_id ? (ownerFor.assignee_id === data.me.id ? 'me' : ownerFor.assignee_id) : (statusOf(ownerFor) === 'backlog' ? 'backlog' : 'household')) : 'me' })} onClose={() => setOwnerFor(null)}
+        onPick={(k) => { const t = ownerFor; const c = ownerChange(t, k); if (statusOf(t) === 'backlog' && k !== 'backlog' && k !== 'household') c.status = 'todo'; change([t], c, `${k === 'me' ? 'You' : k === 'household' ? 'Household' : k === 'backlog' ? 'Backlog' : data.members.find((m) => m.id === k)?.name || 'Them'}: ${t.title}`); }} />}
+      {sheet && <TaskSheet task={sheet} data={data} today={today} ctl={ctl} onClose={() => setSheet(null)} />}
+      {projectsOpen && <ProjectsSheet data={data} counts={counts} reload={() => load(false)} setUndo={setUndo} onClose={() => setProjectsOpen(false)} />}
       {adding && (
         <DetailSheet app="hivetasks" title="Add tasks" status="One task, or a few: “today: gas, CVS”" onClose={() => setAdding(null)}>
           <AddForm initial={adding.text} accounts={accounts} whereId={whereId} onWhere={pick}
@@ -269,7 +411,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
  * The deck. The top card follows your finger; let go far enough right, left or
  * up and it flies off that way. The buttons below fling it the same way.
  */
-function Deck({ deck, today, loading, pass, flipped, keys, onDone, onLater, onTomorrow, onFlip, onAgain, onList, back }) {
+function Deck({ deck, today, loading, pass, flipped, keys, onDone, onLater, onTomorrow, onFlip, onAgain, onList, back, pullable = [], onPull, onBoard }) {
   const top = deck.cards[0];
   const card = useRef(null);
   const drag = useRef(null);
@@ -354,6 +496,14 @@ function Deck({ deck, today, loading, pass, flipped, keys, onDone, onLater, onTo
             </p>
           )}
           {deck.farOff > 0 && <p>{deck.farOff === 1 ? '1 more task is due after next week. It’s in the list.' : `${deck.farOff} more tasks are due after next week. They’re in the list.`}</p>}
+          {pullable.length > 0 && (
+            <div className="tb-pullbox">
+              <b>Pull something?</b>
+              <small>Household tasks nobody has taken yet</small>
+              {pullable.map((t) => <div key={t.id} className="tb-pullrow"><span>{t.title}</span><button type="button" onClick={() => onPull(t)}><HandGrabbing weight="bold" aria-hidden="true" />Take</button></div>)}
+              <button type="button" className="tsk-chipbtn" onClick={onBoard}>See the whole backlog</button>
+            </div>
+          )}
           <div className="tsk-clear-actions">
             {pass.later > 0 && <button type="button" className="hs-btn" onClick={onAgain}>Go through again</button>}
             {onList && <button type="button" className={`hs-btn${pass.later ? ' quiet' : ''}`} onClick={onList}>Show the list</button>}
@@ -419,11 +569,11 @@ function TaskList({ groups, today, loading, showDone, onShowDone, onTick, onOpen
           {(g.key !== 'done' || showDone) && (
             <ul className="hs-card">
               {g.tasks.map((t) => (
-                <li key={t.id} className={`${t.done ? 'is-done' : ''}${t.mine ? '' : ' is-theirs'}`} style={t.account ? { '--ev': colorOf(t.color) } : undefined}>
-                  <button type="button" className="tsk-tick" onClick={() => onTick(t)} disabled={!t.mine} aria-label={t.done ? `Mark “${t.title}” not done` : `Mark “${t.title}” done`} aria-pressed={t.done}>
+                <li key={t.id} className={`${t.done ? 'is-done' : ''}${t.mine || t.pool ? '' : ' is-theirs'}`} style={t.account ? { '--ev': colorOf(t.color) } : undefined}>
+                  <button type="button" className="tsk-tick" onClick={() => onTick(t)} disabled={!t.mine && !t.pool} aria-label={t.done ? `Mark “${t.title}” not done` : `Mark “${t.title}” done`} aria-pressed={t.done}>
                     {t.done ? <CheckCircle weight="fill" aria-hidden="true" /> : <Circle weight="bold" aria-hidden="true" />}
                   </button>
-                  <button type="button" className="tsk-row" onClick={() => t.mine && onOpen(t)} disabled={!t.mine}>
+                  <button type="button" className="tsk-row" onClick={() => (t.mine || t.pool) && onOpen(t)} disabled={!t.mine && !t.pool}>
                     <span className="tsk-title">{t.title}</span>
                     <span className="tsk-meta">
                       {t.due && <b className={t.due < today && !t.done ? 'is-late' : ''}>{dueLabel(t.due, today)}</b>}

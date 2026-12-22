@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AppleLogo, ArrowClockwise, ArrowsClockwise, CaretDown, CaretRight, Check, EnvelopeSimple, Hourglass, PiggyBank, Plus, ShieldCheck,
+  AppleLogo, ArrowClockwise, ArrowsClockwise, ArrowsDownUp, CaretDown, CaretLeft, CaretRight, Check, EnvelopeSimple, Hourglass, PiggyBank, Plus, Scissors, ShieldCheck,
   Trash, TrendUp, Warning, X,
 } from '@phosphor-icons/react';
 import '@/styles/finances.css';
 import { idToken } from './account';
-import { CADENCE, bubbleItems, byMonthly, groupFindings, monthly, money, packBubbles, runway, sumIdeas } from './financesModel';
-import { AppShell, DetailSheet, Module, Row, ShellButton, useListView } from './shell';
+import { CADENCE, byMonthly, groupFindings, monthly, money, runway, sumIdeas } from './financesModel';
+import { AppShell, DetailSheet, Module, Row, ShellButton } from './shell';
 
 /**
  * Finances: personal, built into Hive. Each person sees only their own
@@ -143,14 +143,12 @@ export function Finances({ onHome, signedIn }) {
 
   const found = useMemo(() => groupFindings(state.scan?.result, state.marks), [state.scan, state.marks]);
 
-  const list = useListView('finances');
   const [open, setOpen] = useState(null); // the charge whose sheet is up
   const openCharge = found.active.concat(found.stopped).find((r) => r.key === open) || null;
   const ready = signedIn && !state.loading && !state.error;
 
   return (
     <AppShell app="finances" onHome={onHome} className="fin"
-      list={tab === 'recurring' && state.scan ? { ...list, objectLabel: 'Bubbles' } : undefined}
       actions={accounts.length > 0 && (
         <ShellButton icon={ArrowsClockwise} label={scanning ? 'Scanning your email' : 'Scan my email now'} onClick={scan}
           disabled={!!busy || scanning} why={scanning ? 'A scan is already running.' : 'Starting a scan…'} />
@@ -186,8 +184,8 @@ export function Finances({ onHome, signedIn }) {
           {signedIn && state.error && <Empty title="Finances couldn’t load">{state.error}</Empty>}
 
           {ready && tab === 'recurring' && (
-            <Recurring found={found} scan={state.scan} hasAccounts={accounts.length > 0} scanning={scanning} asList={list.on}
-              onOpen={setOpen} onList={() => list.set(true)} onSave={() => setTab('save')} onAccounts={() => setTab('accounts')} />
+            <Recurring found={found} scan={state.scan} hasAccounts={accounts.length > 0} scanning={scanning}
+              onOpen={setOpen} onSave={() => setTab('save')} onAccounts={() => setTab('accounts')} />
           )}
           {ready && tab === 'save' && (
             <Savings found={found} scan={state.scan} scanning={scanning} onMark={mark} onAccounts={() => setTab('accounts')} />
@@ -210,54 +208,130 @@ function Empty({ title, children, action }) {
 
 /* ----------------------------------------------------------- Recurring -- */
 
-/** Whole dollars, for the bubbles: $92 a month reads faster than $92.00. */
-const dollars = (n, currency = 'USD') => money(Math.round(n) >= 100 ? n : Math.round(n) || n, currency).replace(/\.00$/, '');
-
 /** Whether a charge needs a look: charged after canceling, or the price went up. */
 const alarming = (r) => !!(r.stillCharging || (r.price_change && r.price_change.to > r.price_change.from));
 const stoppedLabel = (r) => (r.markedAs === 'not_recurring' ? 'Not recurring' : r.markedAs === 'canceled' ? 'You canceled it' : r.status === 'ended' ? 'Ended' : 'Canceled');
+const dayDiff = (iso) => {
+  const t = new Date(); const a = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  const [y, m, d] = iso.split('-').map(Number);
+  return Math.round((new Date(y, m - 1, d) - a) / 86400000);
+};
+const inDays = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 1 ? `in ${n} days` : `${-n} days ago`);
 
-function Recurring({ found, scan, hasAccounts, scanning, asList, onOpen, onList, onSave, onAccounts }) {
+/**
+ * Recurring is a paper receipt on the page: every recurring charge a printed
+ * line with a dotted leader to its price. Swipe a line sideways (or press its
+ * X) to strike it out and see what you would save; that is only a "what if",
+ * nothing is saved or canceled. The line under the total looks ahead through
+ * the next 30 days and lights the lines that charge by then.
+ */
+function Recurring({ found, scan, hasAccounts, scanning, onOpen, onSave, onAccounts }) {
+  const [struck, setStruck] = useState(() => new Set());
+  const [sort, setSort] = useState('cost');
+  const [day, setDay] = useState(0);
+  const { active, stopped, ideas } = found;
+  const strip = useMemo(() => runway(active, new Date()), [active]);
+  // The first day each charge lands in the next 30 days.
+  const firstDay = useMemo(() => {
+    const m = new Map();
+    for (const c of strip.charges) if (!m.has(c.key)) m.set(c.key, c);
+    return m;
+  }, [strip]);
+  const strike = (key) => setStruck((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+
   if (!scan) {
     return hasAccounts
       ? <Empty title={scanning ? 'Your first scan is running' : 'No scan yet'}>{scanning ? 'Your subscriptions and bills appear here when it finishes.' : 'Run a scan from Email accounts.'}</Empty>
       : <Empty title="Find what you pay for, again and again" action={<button type="button" className="fin-btn is-primary" onClick={onAccounts}><EnvelopeSimple weight="bold" aria-hidden="true" />Connect an email account</button>}>
-          Finances reads the receipts, renewals and bills in your email and lists every subscription and recurring charge, with what each costs a month and when it next charges.
+          Finances reads the receipts, renewals and bills in your email and prints every subscription and recurring charge on one receipt, with what each costs and when it next charges.
         </Empty>;
   }
-  const { active, stopped, ideas } = found;
-  const perMonth = active.reduce((n, r) => n + monthly(r), 0);
+  const live = active.filter((r) => !struck.has(r.key));
+  const perMonth = live.reduce((n, r) => n + monthly(r), 0);
+  const base = active.reduce((n, r) => n + monthly(r), 0);
+  const saved = (base - perMonth) * 12;
   const unknown = active.filter((r) => !monthly(r)).length;
-  const strip = runway(active, new Date());
   const saving = sumIdeas(ideas);
+
+  const due = strip.charges.filter((c) => c.day <= day && !struck.has(c.key));
+  const dueTotal = due.reduce((n, c) => n + (c.amount || 0), 0);
+  const dayLabel = day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : new Date(Date.now() + day * 86400000).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+  const lineProps = (r) => {
+    const fd = firstDay.get(r.key)?.day;
+    const isDue = !struck.has(r.key) && fd !== undefined && fd <= day;
+    return { r, out: struck.has(r.key), due: isDue, exact: isDue && day > 0 && fd === day, onOpen, onStrike: strike };
+  };
+  const monthly1 = active.filter((r) => r.cadence === 'monthly' || r.cadence === 'weekly').sort(byMonthly);
+  const longer = active.filter((r) => ['quarterly', 'twice_yearly', 'yearly'].includes(r.cadence)).sort(byMonthly);
+  const other = active.filter((r) => !['monthly', 'weekly', 'quarterly', 'twice_yearly', 'yearly'].includes(r.cadence)).sort(byMonthly);
+  const sub = (rs) => rs.filter((r) => !struck.has(r.key)).reduce((n, r) => n + monthly(r), 0);
+  const dateOf = (r) => r.next_charge || firstDay.get(r.key)?.date || '9999';
+  const byDate = [...active].sort((a, b) => dateOf(a).localeCompare(dateOf(b)) || a.merchant.localeCompare(b.merchant));
+  const lastDue = byDate.reduce((n, r, i) => (firstDay.has(r.key) && firstDay.get(r.key).day <= day ? i : n), -1);
+
   return (
     <>
       <section className="fin-total" aria-label="Summary">
         <p className="fin-big"><b className="fin-num">{money(perMonth)}</b><span>a month</span></p>
         <small>
-          {active.length} recurring charge{active.length === 1 ? '' : 's'}{perMonth > 0 && <>, about <b className="fin-num">{money(perMonth * 12)}</b> a year</>}.
+          {live.length} recurring charge{live.length === 1 ? '' : 's'}{perMonth > 0 && <>, about <b className="fin-num">{money(perMonth * 12)}</b> a year</>}.
           {unknown > 0 && ` ${unknown} didn’t show an amount, so ${unknown === 1 ? 'it isn’t' : 'they aren’t'} in the total.`}
         </small>
+        {struck.size > 0 && (
+          <p className="fin-whatif" role="status">
+            <span>Striking {struck.size === 1 ? 'that line' : `those ${struck.size} lines`} out would save <b className="fin-num">{money(saved)}</b> a year. Nothing is canceled.</span>
+            <button type="button" className="fin-btn is-quiet" onClick={() => setStruck(new Set())}><ArrowClockwise weight="bold" aria-hidden="true" />Reset</button>
+          </p>
+        )}
       </section>
+
+      <Lookahead strip={strip} day={day} setDay={setDay} struck={struck} label={dayLabel} total={dueTotal} count={due.length} />
+
+      <div className="fin-rc-bar">
+        <button type="button" className="fin-btn" onClick={() => setSort(sort === 'cost' ? 'date' : 'cost')}
+          aria-label={sort === 'cost' ? 'Ordered by cost. Order by next charge date instead' : 'Ordered by next charge date. Order by cost instead'}>
+          <ArrowsDownUp weight="bold" aria-hidden="true" /><span>{sort === 'cost' ? 'By cost' : 'By date'}</span>
+        </button>
+        {ideas.length > 0 && (
+          <button type="button" className="fin-btn" onClick={onSave}>
+            <PiggyBank weight="bold" aria-hidden="true" /><span>{saving > 0 ? <>Ways to save <b className="fin-num">{money(saving)}</b> a month</> : `${ideas.length} way${ideas.length === 1 ? '' : 's'} to save`}</span>
+          </button>
+        )}
+      </div>
 
       {active.length === 0
         ? <Empty title="Nothing recurring found">Nothing in your email looks like a subscription or a repeating bill.</Empty>
-        : asList
-          ? <ul className="fin-list" aria-label="Recurring charges">{[...active].sort(byMonthly).map((r) => <ChargeRow key={r.key} r={r} onOpen={onOpen} />)}</ul>
-          : <Bubbles active={active} onOpen={onOpen} onList={onList} />}
-
-      {ideas.length > 0 && (
-        <button type="button" className="fin-savecard" onClick={onSave}>
-          <PiggyBank weight="fill" aria-hidden="true" />
-          <span>
-            <b>{saving > 0 ? <>Save about <span className="fin-num">{money(saving)}</span> a month</> : `${ideas.length} place${ideas.length === 1 ? '' : 's'} you could pay less`}</b>
-            <small>{ideas.length} idea{ideas.length === 1 ? '' : 's'} from your bills</small>
-          </span>
-          <CaretRight weight="bold" aria-hidden="true" />
-        </button>
-      )}
-
-      <Runway strip={strip} onOpen={onOpen} />
+        : (
+          <article className="fin-rc" aria-label="Receipt of recurring charges">
+            <p className="fin-rc-h1">RECURRING CHARGES</p>
+            <p className="fin-rc-h2">{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
+            <p className="fin-rc-tip">Swipe a line sideways, or press its X, to strike it out and see what you would save.</p>
+            {sort === 'cost' ? (
+              <>
+                {monthly1.length > 0 && <><div className="fin-rc-sec"><span>EVERY MONTH</span><span className="fin-num">{money(sub(monthly1))}</span></div>{monthly1.map((r) => <Line key={r.key} {...lineProps(r)} />)}</>}
+                {longer.length > 0 && <><div className="fin-rc-sec"><span>EVERY FEW MONTHS OR YEARLY</span><span className="fin-num">{money(sub(longer))} a mo</span></div>{longer.map((r) => <Line key={r.key} {...lineProps(r)} />)}</>}
+                {other.length > 0 && <><div className="fin-rc-sec"><span>NOW AND THEN</span><span /></div>{other.map((r) => <Line key={r.key} {...lineProps(r)} />)}</>}
+              </>
+            ) : (
+              <>
+                <div className="fin-rc-sec"><span>IN ORDER OF NEXT CHARGE</span><span /></div>
+                {byDate.map((r, i) => (
+                  <Fragment key={r.key}>
+                    <Line {...lineProps(r)} />
+                    {day > 0 && i === lastDue && <div className="fin-rc-tear"><Scissors weight="bold" aria-hidden="true" />Charged by {dayLabel}: <span className="fin-num">{money(dueTotal)}</span></div>}
+                  </Fragment>
+                ))}
+              </>
+            )}
+            <div className="fin-rc-rule" />
+            <div className="fin-rc-tot"><span>A MONTH, ON AVERAGE</span><span className="fin-num">{money(perMonth)}</span></div>
+            <div className="fin-rc-tot"><span>A YEAR</span><span className="fin-num">{money(perMonth * 12)}</span></div>
+            {struck.size > 0 && <div className="fin-rc-tot is-save"><span>YOU WOULD SAVE</span><span className="fin-num">{money(saved)}</span></div>}
+            <div className="fin-rc-rule" />
+            <p className="fin-rc-tip is-c">From {scan.result?.accounts?.length || 0} email account{scan.result?.accounts?.length === 1 ? '' : 's'}, scanned {ago(scan.finished_at || scan.started_at)}.<br />Hive never cancels anything for you.</p>
+          </article>
+        )}
 
       {stopped.length > 0 && (
         <details className="fin-stopped">
@@ -267,88 +341,91 @@ function Recurring({ found, scan, hasAccounts, scanning, asList, onOpen, onList,
           </ul>
         </details>
       )}
-      <p className="fin-foot">From {scan.result?.accounts?.length || 0} email account{scan.result?.accounts?.length === 1 ? '' : 's'}, scanned {ago(scan.finished_at || scan.started_at)}. Finances can miss things and get amounts wrong: check before you cancel anything.</p>
+      <p className="fin-foot">Finances can miss things and get amounts wrong: check before you cancel anything.</p>
     </>
   );
 }
 
-/**
- * The bubbles: one per recurring charge, its area what it costs a month, the
- * biggest in the middle and darkest. A dashed ring is a trial; a red ring
- * means look at it (charged after you canceled, or the price went up). Past
- * 18 the rest fold into one "more" bubble that opens the list.
- */
-function Bubbles({ active, onOpen, onList }) {
-  const field = useRef(null);
-  const [size, setSize] = useState(null);
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return undefined;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
-    measure();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ro?.observe(el);
-    return () => ro?.disconnect();
-  }, []);
-  const items = useMemo(() => bubbleItems(active), [active]);
-  const pile = useMemo(() => (size ? packBubbles(items, size.w / Math.max(size.h, 1)) : null), [items, size]);
-  const scale = pile && size ? Math.min(size.w / pile.width, size.h / pile.height) : 0;
-  const n = items.length;
+/** One printed line. Swiping it sideways more than 80px strikes it out (or brings it back). */
+function Line({ r, out, due, exact, onOpen, onStrike }) {
+  const inner = useRef(null);
+  const drag = useRef(null);
+  const down = (e) => { if (e.target.closest('.fin-rc-x')) return; drag.current = { x: e.clientX, y: e.clientY, on: false, dx: 0 }; };
+  const move = (e) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) { d.on = true; e.currentTarget.setPointerCapture?.(e.pointerId); inner.current.style.transition = 'none'; }
+      else if (Math.abs(dy) > 10) { drag.current = null; return; }
+    }
+    if (d.on) { d.dx = dx; inner.current.style.transform = `translateX(${dx}px)`; }
+  };
+  const up = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.on) return;
+    inner.current.style.transition = '';
+    inner.current.style.transform = '';
+    if (Math.abs(d.dx) > 80) onStrike(r.key);
+  };
+  const n = r.next_charge ? dayDiff(r.next_charge) : null;
+  const longCadence = r.cadence && r.cadence !== 'monthly' && CADENCE[r.cadence];
   return (
-    <div className="fin-field" ref={field} role="list" aria-label="Recurring charges by what they cost a month">
-      {pile && pile.circles.map((c) => {
-        const d = c.r * 2 * scale;
-        const x = (c.x - pile.minX) * scale + (size.w - pile.width * scale) / 2;
-        const y = (c.y - pile.minY) * scale + (size.h - pile.height * scale) / 2;
-        const tone = n > 1 ? c.rank / (n - 1) : 0;
-        const r = c.charge;
-        const per = r ? monthly(r) : c.perMonth;
-        const cls = ['fin-bub', tone > 0.55 ? 'is-soft' : '', r?.status === 'trial' ? 'is-trial' : '', r && alarming(r) ? 'is-alarm' : '', c.more ? 'is-more' : '', d < 64 ? 'is-tiny' : d < 104 ? 'is-small' : ''].filter(Boolean).join(' ');
-        const label = c.more
-          ? `${c.more} more charges${per ? `, ${money(per)} a month together` : ''}. Show the list.`
-          : `${r.merchant}: ${r.amount != null ? `${money(r.amount, r.currency)} ${CADENCE[r.cadence] || ''}` : 'amount unknown'}${r.status === 'trial' ? ', trial' : ''}${r.stillCharging ? ', charged after you canceled' : ''}`;
-        return (
-          <div role="listitem" key={c.key} className={`fin-bub-at ${r && alarming(r) ? 'is-up' : ''}`} style={{ '--d': `${d}px`, left: `${x - d / 2}px`, top: `${y - d / 2}px`, '--tone': `${Math.round(tone * 70)}%`, '--i': c.rank }}>
-            <button type="button" className={cls} aria-label={label} title={label} onClick={() => (c.more ? onList() : onOpen(r.key))}>
-              {c.more
-                ? <><b>+{c.more}</b><span>more</span></>
-                : <>
-                    <b>{r.merchant}</b>
-                    <span className="fin-num">{per ? dollars(per, r.currency) : '?'}</span>
-                  </>}
-              {r && alarming(r) && <Warning weight="fill" className="fin-bub-flag" aria-hidden="true" />}
-            </button>
-          </div>
-        );
-      })}
+    <div className={`fin-rc-ln ${out ? 'is-out' : ''} ${due ? 'is-due' : ''} ${exact ? 'is-exact' : ''}`}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <div className="fin-rc-in" ref={inner}>
+        <button type="button" className="fin-rc-nm" onClick={() => onOpen(r.key)}>
+          <b>{r.merchant}</b>
+          <small>{r.next_charge ? `${when(r.next_charge)}${n !== null && n >= 0 && n < 60 ? `, ${inDays(n)}` : ''}` : (r.last_charged ? `last ${when(r.last_charged)}` : CADENCE[r.cadence] || '')}{longCadence && r.next_charge ? `, ${CADENCE[r.cadence]}` : ''}</small>
+          {alarming(r) && <span className="fin-rc-flags"><Flags r={r} /></span>}
+        </button>
+        <span className="fin-rc-dots" aria-hidden="true" />
+        <span className="fin-rc-pr fin-num">{r.amount != null ? money(r.amount, r.currency) : '—'}</span>
+      </div>
+      <button type="button" className="fin-rc-x" onClick={() => onStrike(r.key)}
+        aria-label={out ? `Bring back ${r.merchant}` : `Strike out ${r.merchant}`} aria-pressed={out}>
+        {out ? <ArrowClockwise weight="bold" aria-hidden="true" /> : <X weight="bold" aria-hidden="true" />}
+      </button>
     </div>
   );
 }
 
-/** The next 30 days: when each charge lands, each mark as tall as what it costs. */
-function Runway({ strip, onOpen }) {
-  if (!strip.charges.length) return null;
-  const top = Math.max(...strip.charges.map((c) => c.amount || 0), 1);
-  // Names only where there's room: the biggest charges first, none within a few days (a week on a phone) of another named one.
-  const gap = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches ? 7 : 4;
-  const namedDays = [];
-  const named = new Array(strip.charges.length).fill(false);
-  strip.charges.map((c, i) => [c, i]).sort(([a], [b]) => (b.amount || 0) - (a.amount || 0)).forEach(([c, i]) => {
-    if (namedDays.every((d) => Math.abs(d - c.day) >= gap)) { namedDays.push(c.day); named[i] = true; }
-  });
+/** The next 30 days: drag the line (or step a day) to light the charges that land by then. */
+function Lookahead({ strip, day, setDay, struck, label, total, count }) {
+  const track = useRef(null);
+  const dragging = useRef(false);
+  const set = (v) => setDay(Math.max(0, Math.min(30, Math.round(v))));
+  const fromEvent = (e) => { const b = track.current.getBoundingClientRect(); return ((e.clientX - b.left - 14) / (b.width - 28)) * 30; };
+  const byDay = useMemo(() => {
+    const m = new Map();
+    for (const c of strip.charges) m.set(c.day, (m.get(c.day) || 0) + (c.amount || 0));
+    return [...m.entries()];
+  }, [strip]);
+  const at = (d) => `calc(14px + (100% - 28px) * ${d / 30})`;
   return (
-    <section className="fin-runway" aria-labelledby="fin-runway-h">
-      <h2 id="fin-runway-h">The next 30 days <span className="fin-num">{money(strip.total)}</span></h2>
-      <div className="fin-track" role="list">
-        {strip.weeks.map((w) => <span key={w.day} className="fin-week" style={{ '--x': `${(w.day / 30) * 100}%` }} aria-hidden="true">{w.label}</span>)}
-        {strip.charges.map((c, i) => (
-          <button type="button" key={`${c.key}-${c.day}`} role="listitem" className={`fin-drop ${c.trial ? 'is-trial' : ''}`} onClick={() => onOpen(c.key)}
-            style={{ '--x': `${(c.day / 30) * 100}%`, '--h': `${18 + 82 * ((c.amount || top * 0.15) / top)}%` }}
-            aria-label={`${c.merchant}: ${c.amount != null ? money(c.amount, c.currency) : 'amount unknown'} on ${when(c.date)}`}>
-            {named[i] && <span className="fin-drop-label" aria-hidden="true">{c.merchant}<b className="fin-num">{c.amount != null ? money(c.amount, c.currency) : '?'}</b></span>}
-          </button>
-        ))}
+    <section className="fin-look" aria-label="Look ahead">
+      <div className="fin-look-row">
+        <button type="button" className="fin-step" onClick={() => set(day - 1)} disabled={day <= 0} aria-label="Look one day earlier"><CaretLeft weight="bold" aria-hidden="true" /></button>
+        <div className="fin-look-track" ref={track} role="slider" tabIndex={0} aria-label="Look ahead through the next 30 days" aria-valuemin={0} aria-valuemax={30} aria-valuenow={day} aria-valuetext={label}
+          onPointerDown={(e) => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); set(fromEvent(e)); }}
+          onPointerMove={(e) => { if (dragging.current) set(fromEvent(e)); }}
+          onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}
+          onKeyDown={(e) => {
+            const m = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 7, PageDown: -7, Home: -99, End: 99 }[e.key];
+            if (m) { e.preventDefault(); set(day + m); }
+          }}>
+          <i className="fin-look-fill" style={{ width: at(day) }} />
+          <span className="fin-look-bars" aria-hidden="true">
+            {byDay.map(([d, amt]) => <i key={d} className={d <= day ? 'is-on' : ''} style={{ left: at(d), height: `${Math.max(5, Math.min(30, Math.sqrt(amt) * 2.2))}px` }} />)}
+          </span>
+          <i className="fin-look-thumb" style={{ left: at(day) }} />
+        </div>
+        <button type="button" className="fin-step" onClick={() => set(day + 1)} disabled={day >= 30} aria-label="Look one day later"><CaretRight weight="bold" aria-hidden="true" /></button>
       </div>
+      <p className="fin-look-read" aria-live="polite">
+        {day === 0 && count === 0 ? 'Today, nothing is due. Drag the line to look ahead.' : <span>{label}: <b className="fin-num">{money(total)}</b> charged across {count} charge{count === 1 ? '' : 's'}{struck.size ? ' (not counting the struck lines)' : ''}</span>}
+      </p>
     </section>
   );
 }

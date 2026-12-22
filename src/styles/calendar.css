@@ -279,3 +279,18 @@
 .cal .cal-which { display: flex; align-items: center; gap: var(--s2); margin: 0; color: var(--muted); font-size: var(--t-sm); }
 .cal .cal-which i { width: 10px; height: 10px; border-radius: 50%; }
 .cal .cal-err { margin: 0; color: var(--late); font-size: var(--t-sm); }
+
+/* The daylight scene: the real sky for the day with the dial on it (src/hive/daylight). */
+.cal .cal-sky { width: 100%; max-width: 460px; display: grid; gap: var(--s3); justify-items: center; }
+.cal .cal-skyhost { width: 100%; border-radius: 20px; overflow: hidden; position: relative; background: #1b2a44; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); touch-action: pan-y; }
+.cal .cal-skyhost canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: default; }
+.cal .cal-skyhost canvas:focus-visible { outline: 2px solid var(--hs-focus, #7fb7d8); outline-offset: -4px; }
+.cal .cal-skytools { display: flex; gap: var(--s2); justify-content: center; }
+.cal .cal-skytools button, .cal .cal-skymore { min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 12px; display: inline-flex; gap: 6px; align-items: center; justify-content: center; font: inherit; font-weight: 500; cursor: pointer; background: var(--hs-surface-2, rgb(127 127 127 / 0.14)); color: inherit; border: 1px solid var(--hs-line, rgb(127 127 127 / 0.28)); }
+.cal .cal-skytools .is-now { background: var(--hs-accent-soft, rgb(127 183 216 / 0.22)); }
+.cal .cal-skymore { align-self: start; justify-self: start; }
+.cal .cal-skymore .cal-caret { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+.cal .cal-skymore[aria-expanded='true'] .cal-caret { transform: rotate(90deg); }
+.cal .cal-skyinfo { list-style: none; margin: 0; padding: 0; justify-self: stretch; display: grid; gap: var(--s2); font-size: 0.92em; }
+.cal .cal-skyinfo li { display: flex; gap: 8px; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .cal .cal-skymore .cal-caret { transition: none; } }

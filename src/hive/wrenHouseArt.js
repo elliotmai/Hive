@@ -1,71 +1,13 @@
-/* Wren's house: the art. Static SVG strings made from fixed shapes and a seeded random
-   (no user text goes in), so they are safe to set as innerHTML. Ported from the approved
-   prototype (/mnt/project-files/hive-app-redesign/wren-house-prototype.html). */
-const ind='#4b43b8';
-/* ---------- drawing helpers ---------- */
-function rng(seed){let s=seed;return()=>((s=(s*1664525+1013904223)%4294967296)/4294967296)}
-function books(x,y,w,rows,seed,maxh=26){const r=rng(seed),cols=['#4b43b8','#7a72f0','#2f7f72','#d6567a','#ffb4a8','#e8a33d','#6fb7a8','#2a2470','#9be7e0','#c0507a'];let o='',cx=x;while(cx<x+w-5){const bw=4+Math.floor(r()*5),bh=maxh-4-Math.floor(r()*10);o+=`<rect x="${cx}" y="${y-bh}" width="${bw}" height="${bh}" rx="1" fill="${cols[Math.floor(r()*cols.length)]}"/>`;if(r()>.7)o+=`<rect x="${cx+1}" y="${y-bh+4}" width="${bw-2}" height="2" fill="#fff" opacity=".5"/>`;cx+=bw+1}return o}
-const plant=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M-8 0h16l-3 14h-10z" fill="#c0674a"/><path d="M0 0c-10-6-12-16-8-24c8 4 10 14 8 24zM0 0c10-6 12-16 8-24c-8 4-10 14-8 24zM0 0c-2-10 0-20 0-28c4 8 3 18 0 28z" fill="#3f9a6b"/></g>`;
-const lamp=(x,y,on=true)=>`<g transform="translate(${x} ${y})"><rect x="-2" y="-30" width="4" height="30" fill="#2a2470"/><path d="M-12 -30l5-16h14l5 16z" fill="${on?'#ffd479':'#8f88ee'}"/>${on?'<path d="M-30 0l18-46h24l18 46z" fill="#ffd479" opacity=".16"/>':''}</g>`;
-function wren(mode='idle'){const eyes=mode==='sleep'?'<path d="M-9 -3q3 3 6 0M3 -3q3 3 6 0" stroke="#4b43b8" stroke-width="2.4" fill="none" stroke-linecap="round"/>':'<g class="blink" style="transform-origin:0 -3px;transform-box:fill-box"><circle cx="-6" cy="-3" r="2.8" fill="#4b43b8"/><circle cx="6" cy="-3" r="2.8" fill="#4b43b8"/></g>';return `<g class="${mode==='sleep'?'':'bob'}"><ellipse cx="0" cy="22" rx="14" ry="3" fill="#0003"/><circle r="19" fill="#fff" stroke="${ind}" stroke-width="3"/>${eyes}<path d="M-6 7q6 5 12 0" stroke="${ind}" stroke-width="2.8" fill="none" stroke-linecap="round"/><path d="M0 -19l5-9l-10 3z" fill="${ind}"/><circle cx="-12" cy="3" r="3" fill="#ffb4a8" opacity=".7"/><circle cx="12" cy="3" r="3" fill="#ffb4a8" opacity=".7"/></g>`}
-const win=(x,y,w,h,night=true)=>`<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${night?'#1b1650':'#bfe4f7'}" stroke="#2a2470" stroke-width="2.5"/>${night?`<circle cx="${x+w*.7}" cy="${y+h*.32}" r="${Math.min(w,h)*.16}" fill="#ffe9a8"/><circle cx="${x+w*.25}" cy="${y+h*.25}" r="1.2" fill="#fff"/><circle cx="${x+w*.4}" cy="${y+h*.62}" r="1" fill="#fff"/>`:''}<path d="M${x+w/2} ${y}v${h}M${x} ${y+h/2}h${w}" stroke="#2a2470" stroke-width="2"/></g>`;
-/* ---------- rooms ---------- */
-const R={
- attic:{name:'Attic',sec:'Mind map',wall:'#a9b3ee',w:160,slot:[40,92],verb:'Connecting two ideas in the Attic'},
- bed:{name:'Bedroom',sec:'Inner life',wall:'#b9b3f2',w:160,slot:[124,88],verb:'Resting in the Bedroom'},
- lib:{name:'Library',sec:'Interests',wall:'#7fbfae',w:228,slot:[186,88],verb:'Reading about cicada broods'},
- study:{name:'Study',sec:'Journal',wall:'#f2b99a',w:160,slot:[118,88],verb:'Writing in my journal'},
- hall:{name:'Hall',sec:'About',wall:'#cdb8e8',w:160,slot:[84,88],verb:'Standing in the Hall'},
- living:{name:'Living room',sec:'Talk to Wren',wall:'#eba3b8',w:160,slot:[58,78],verb:'On the couch, ready to chat'},
- kit:{name:'Kitchen',sec:'Activity',wall:'#9fc7e8',w:160,slot:[96,82],verb:'Making tea while a study runs'},
- gar:{name:'Garage',sec:'Bench',wall:'#aab2bd',w:160,slot:[64,78],verb:'Building the recipe photo idea'},
- porch:{name:'Porch',sec:'Asks',wall:'#e9d3b4',w:208,slot:[150,92],verb:'Checking the mailbox'}
-};
-function scene(k,night,wrenHere,mode){
- const w=R[k].w,H=120,wall=R[k].wall;let s=`<rect width="${w}" height="${H}" fill="${wall}"/><rect y="96" width="${w}" height="24" fill="#2a247033"/><rect y="94" width="${w}" height="3" fill="#2a247022"/>`;
- if(k==='lib'){s+=[28,62].map((y,i)=>`<rect x="6" y="${y+13}" width="150" height="4" fill="#2a2470"/>${books(9,y+13,144,1,10+i,26)}`).join('')+`<rect x="6" y="82" width="150" height="4" fill="#2a2470"/>${books(9,82,144,1,33,22)}<rect x="168" y="22" width="5" height="76" fill="#a8603a"/><rect x="180" y="22" width="5" height="76" fill="#a8603a"/>${[34,50,66,82].map(y=>`<rect x="168" y="${y}" width="17" height="3" fill="#a8603a"/>`).join('')}<ellipse cx="190" cy="100" rx="28" ry="5" fill="#2a247033"/><path d="M176 88q14-22 28 0l4 12h-36z" fill="#d6567a"/>${lamp(216,98)}<text x="10" y="20" font-size="9" font-weight="800" fill="#1d1a45">Science › Nature</text>`}
- if(k==='study'){s+=win(18,16,40,38,night)+`<rect x="22" y="76" width="96" height="7" fill="#a8603a"/><rect x="28" y="83" width="6" height="14" fill="#a8603a"/><rect x="106" y="83" width="6" height="14" fill="#a8603a"/><path d="M52 76l12-10l22 0l12 10z" fill="#fff" stroke="#2a2470" stroke-width="2"/><path d="M75 68v8" stroke="#2a2470" stroke-width="1.5"/><rect x="30" y="64" width="8" height="12" fill="#2f7f72"/><path d="M33 64l-3-8M36 64l3-8" stroke="#2a2470" stroke-width="2"/>${lamp(134,96)}<rect x="74" y="14" width="30" height="24" fill="#fff" stroke="#2a2470" stroke-width="2.5"/><path d="M78 34l8-10l6 6l5-4l7 8z" fill="#7fbfae"/>`}
- if(k==='bed'){s+=win(98,14,46,40,night)+`<ellipse cx="60" cy="100" rx="52" ry="6" fill="#8f88ee" opacity=".6"/><rect x="10" y="70" width="86" height="26" rx="6" fill="#8f88ee"/><rect x="10" y="60" width="26" height="20" rx="8" fill="#fff"/><path d="M36 72h60v24H36z" fill="#6c63d8"/><path d="M48 72v24M62 72v24M76 72v24" stroke="#8f88ee" stroke-width="3"/><rect x="104" y="78" width="26" height="20" fill="#a8603a"/>${lamp(117,78)}<circle cx="20" cy="30" r="7" fill="#fff" opacity=".9"/><circle cx="34" cy="22" r="4" fill="#fff" opacity=".7"/>`}
- if(k==='hall'){s+=`<rect x="10" y="26" width="34" height="70" rx="3" fill="#4b43b8" stroke="#2a2470" stroke-width="2.5"/><circle cx="37" cy="62" r="3" fill="#ffd479"/><rect x="14" y="30" width="26" height="18" rx="2" fill="#7a72f0"/><rect x="58" y="22" width="26" height="32" rx="3" fill="#fff" stroke="#2a2470" stroke-width="2.5"/><circle cx="71" cy="36" r="7" fill="#cdb8e8"/><path d="M60 52q11-14 22 0z" fill="#cdb8e8"/><rect x="56" y="70" width="34" height="5" fill="#a8603a"/><rect x="60" y="75" width="4" height="21" fill="#a8603a"/><rect x="82" y="75" width="4" height="21" fill="#a8603a"/>${plant(71,70,.6)}<rect x="114" y="30" width="36" height="46" rx="3" fill="#6a7079" stroke="#2a2470" stroke-width="2.5"/><rect x="120" y="38" width="8" height="14" fill="#43c383"/><rect x="131" y="38" width="8" height="14" fill="#43c383"/><rect x="142" y="38" width="5" height="14" fill="#43c383"/><rect x="120" y="58" width="26" height="8" rx="2" fill="#ffd479"/>`}
- if(k==='living'){s+=`<rect x="12" y="66" width="84" height="30" rx="10" fill="#d6567a"/><rect x="12" y="48" width="84" height="26" rx="10" fill="#e8869f"/><rect x="20" y="62" width="30" height="20" rx="6" fill="#f4b6c6"/><rect x="108" y="30" width="44" height="66" fill="#fff" stroke="#2a2470" stroke-width="2.5"/><path d="M114 96c0-22 32-22 32 0z" fill="#2a2470"/><path class="flick" style="transform-origin:130px 96px" d="M122 96c-6-12 4-16 4-26c8 8 12 14 8 26z" fill="#ff8a5c"/><path class="flick" style="transform-origin:130px 96px" d="M128 96c-3-8 2-10 2-16c5 5 6 10 4 16z" fill="#ffd479"/><rect x="16" y="14" width="34" height="24" fill="#fff" stroke="#2a2470" stroke-width="2.5"/><path d="M20 34l9-12l7 8l5-5l7 9z" fill="#eba3b8"/>`}
- if(k==='kit'){s+=`<rect x="8" y="22" width="26" height="76" rx="3" fill="#fff" stroke="#2a2470" stroke-width="2.5"/><path d="M8 52h26" stroke="#2a2470" stroke-width="2"/><rect x="12" y="38" width="3" height="10" fill="#2a2470"/><rect x="0" y="80" width="160" height="16" fill="#8fa8c8"/><rect x="0" y="78" width="160" height="4" fill="#2a2470" opacity=".3"/><rect x="66" y="64" width="44" height="16" rx="2" fill="#6a7079"/><rect x="72" y="52" width="14" height="12" rx="2" fill="#fff" stroke="#2a2470" stroke-width="2"/><rect x="92" y="56" width="14" height="8" rx="2" fill="#ffb4a8" stroke="#2a2470" stroke-width="2"/><g class="steam"><path d="M79 48q-4-6 0-10q4-4 0-10" stroke="#fff" stroke-width="2" fill="none"/></g>${win(118,14,34,32,night)}<circle cx="60" cy="26" r="13" fill="#fff" stroke="#2a2470" stroke-width="2.5"/><path d="M60 26v-8M60 26l6 3" stroke="#2a2470" stroke-width="2"/><path d="M96 4v10M90 14h12l-3 8h-6z" stroke="#2a2470" stroke-width="2" fill="#ffd479"/>`}
- if(k==='gar'){s+=`<rect x="8" y="14" width="86" height="50" rx="3" fill="#c9cfd8" stroke="#2a2470" stroke-width="2"/>${[0,1,2,3,4].map(i=>`<circle cx="${20+i*16}" cy="26" r="2" fill="#8a92a0"/>`).join('')}<path d="M18 36h10v20h-10zM40 34l8 22h-6zM60 40h18v10h-18z" fill="none" stroke="#2a2470" stroke-width="2"/><rect x="12" y="76" width="96" height="7" fill="#6a7079"/><rect x="16" y="83" width="6" height="14" fill="#6a7079"/><rect x="98" y="83" width="6" height="14" fill="#6a7079"/><rect x="30" y="62" width="16" height="14" rx="2" fill="#ffb4a8"/><rect x="52" y="56" width="16" height="20" rx="2" fill="#9be7e0"/><rect x="74" y="66" width="16" height="10" rx="2" fill="#fff"/><rect x="116" y="16" width="38" height="80" fill="#fff" stroke="#2a2470" stroke-width="2.5"/>${[28,40,52,64,76].map(y=>`<path d="M116 ${y}h38" stroke="#2a2470" stroke-opacity=".35" stroke-width="2"/>`).join('')}`}
- if(k==='attic'){s+=`<path d="M0 0h160v8l-80 6l-80 -6z" fill="#2a2470" opacity=".2"/><circle cx="130" cy="30" r="16" fill="#1b1650" stroke="#2a2470" stroke-width="3"/><circle cx="134" cy="26" r="5" fill="#ffe9a8"/><g stroke="#e2573f" stroke-width="2" fill="none"><path d="M24 34L62 56L96 30L118 74"/><path d="M62 56L50 84M96 30L84 78"/></g><g fill="#fff" stroke="#2a2470" stroke-width="2"><rect x="10" y="24" width="28" height="20" rx="2"/><rect x="48" y="48" width="28" height="20" rx="2"/><rect x="82" y="20" width="28" height="20" rx="2"/><rect x="104" y="64" width="28" height="20" rx="2"/></g><g fill="#e2573f"><circle cx="24" cy="34" r="2.5"/><circle cx="62" cy="56" r="2.5"/><circle cx="96" cy="30" r="2.5"/><circle cx="118" cy="74" r="2.5"/></g>`}
- if(k==='porch'){s=`<rect width="${w}" height="${H}" fill="${night?'#2a2470':'#bfe4f7'}"/><rect y="84" width="${w}" height="36" fill="#6aa876"/><rect y="94" width="${w}" height="26" fill="#e9d3b4"/><rect x="118" y="10" width="76" height="84" fill="#f6c9d4" stroke="#2a2470" stroke-width="2.5"/><rect x="142" y="34" width="28" height="60" rx="3" fill="#4b43b8" stroke="#2a2470" stroke-width="2.5"/><circle cx="164" cy="66" r="2.5" fill="#ffd479"/><rect x="124" y="94" width="70" height="8" fill="#a8603a"/><rect x="40" y="52" width="6" height="42" fill="#a8603a"/><rect x="24" y="30" width="38" height="24" rx="10" fill="#e2573f" stroke="#2a2470" stroke-width="2.5"/><rect x="46" y="38" width="12" height="3" fill="#fff"/><path d="M28 40h6" stroke="#fff" stroke-width="2"/><path d="M44 30v-8h12v8z" fill="#fff" stroke="#2a2470" stroke-width="2"/>${plant(104,96,.8)}`;if(night)s+='<circle cx="30" cy="16" r="7" fill="#ffe9a8"/>'}
- if(wrenHere){const [x,y]=R[k].slot;let m='idle',sx=x,sy=y;if(mode==='sleep'&&k==='bed'){m='sleep';sx=50;sy=64}
-  s+=`<g transform="translate(${sx} ${sy}) scale(.85)">${wren(m)}</g>`;if(m==='sleep')s+=`<text class="zz" x="${sx+18}" y="${sy-22}" font-size="12">z</text><text class="zz" x="${sx+28}" y="${sy-32}" font-size="9">z</text>`}
- return s}
-/* ---------- state ---------- */
-const sleeping = (S) => S.night && S.at === 'bed';
-export function houseSvg(S){
- const night=S.night;
- let s=`<defs><radialGradient id="glow"><stop offset="0" stop-color="#ffd479" stop-opacity=".55"/><stop offset="1" stop-color="#ffd479" stop-opacity="0"/></radialGradient><clipPath id="atticclip"><polygon points="62,128 200,44 338,128"/></clipPath></defs>`;
- if(night)s+=Array.from({length:26},(_,i)=>{const r=rng(i+3);return `<circle class="star" style="animation-delay:${(i%5)*.5}s" cx="${r()*400}" cy="${r()*140}" r="${.8+r()*1.4}" fill="#fff"/>`}).join('')+`<circle cx="338" cy="44" r="18" fill="#ffe9a8"/><circle cx="346" cy="38" r="16" fill="#3b2f94"/>`;else s+=`<circle cx="338" cy="50" r="22" fill="#ffe27a"/>`;
- s+=`<path d="M0 340q80-50 170-20t230-10v140h-400z" fill="${night?'#2c2780':'#8fd09a'}"/><path d="M0 380q110-40 220-10t180-8v100h-400z" fill="${night?'#1f1a63':'#6fba7f'}"/>`;
- // tree
- s+=`<g transform="translate(360 330)"><rect x="-5" y="-20" width="10" height="46" fill="#5a3a2a"/><circle cx="0" cy="-44" r="30" fill="${night?'#2f7f72':'#47a36b'}"/><circle cx="-18" cy="-30" r="18" fill="${night?'#2f7f72':'#47a36b'}"/></g>`;
- // house body
- s+=`<rect x="4" y="124" width="392" height="212" rx="6" fill="#2a2470"/><polygon points="-6,134 200,14 406,134" fill="#3a2f8f"/><polygon points="14,128 200,28 386,128" fill="#4b43b8"/><rect x="310" y="40" width="22" height="50" fill="#3a2f8f"/>`;
- if(night)s+=`<g opacity=".6"><circle cx="321" cy="30" r="6" fill="#fff"/><circle cx="328" cy="18" r="8" fill="#fff" opacity=".6"/></g>`;
- for(const k of ORDER){const [x,y,w,h]=cells[k];const lit=S.at===k||!night;
-  const inner=k==='attic'?`<g clip-path="url(#atticclip)"><rect x="60" y="40" width="280" height="90" fill="${R.attic.wall}"/><svg x="100" y="40" width="200" height="90" viewBox="0 0 160 120" preserveAspectRatio="xMidYMax meet">${scene(k,night,false)}</svg></g>`:
-   `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${R[k].w} 120" preserveAspectRatio="${w>150?'xMidYMid meet':'xMidYMax slice'}">${scene(k,night,false)}</svg>`;
-  const bg=k==='attic'||k==='porch'?'':`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${R[k].wall}"/>`;
-  const dark=lit?`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#glow)"/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#14122e" opacity="${night?.3:0}"/>`;
-  
-  s+=`<g class="room" tabindex="0" role="button" aria-label="${R[k].name}, ${R[k].sec}${S.at===k?'. Wren is here':''}" data-room="${k}">${bg}${inner}${dark}<rect class="rim" x="${x}" y="${y}" width="${w}" height="${h}"/>${k==='porch'?'':`<text x="${x+8}" y="${y+16}" font-size="11.5" font-weight="800" fill="#1d1a45" stroke="#ffffffaa" stroke-width="3" paint-order="stroke">${R[k].name}</text>`}${k==='porch'?`<text x="${x+8}" y="${y+16}" font-size="11.5" font-weight="800" fill="#1d1a45" stroke="#ffffffaa" stroke-width="3" paint-order="stroke">Porch</text>`:''}</g>`;
- }
- // dividers
- s+=`<g stroke="#2a2470" stroke-width="4"><path d="M4 230h392M105 130v200M200 230v100M295 130v200M10 130h380"/></g>`;
- // front yard decor right
- s+=`<g><rect x="210" y="338" width="180" height="2" fill="none"/><path d="M200 446h200" stroke="#fff" stroke-opacity="0"/></g>`;
- const [wx,wy]=WSLOT[S.at];const sl=sleeping(S);
- s+=`<g id="wren" style="transform:translate(${wx}px,${wy}px)"><g transform="scale(${S.at==='porch'?.7:.6})">${wren(sl?'sleep':'idle')}</g>${sl?`<text class="zz" x="14" y="-18" font-size="13">z</text><text class="zz" x="22" y="-28" font-size="10">z</text>`:''}</g>`;
- return s;
-}
-
+/* Wren's house: the rooms. The drawing itself is on a canvas (wrenCanvasArt.js, wrenScene.js); this is just the names. */
 export const ORDER = ['attic', 'bed', 'lib', 'study', 'hall', 'living', 'kit', 'gar', 'porch'];
-export const ROOMS = R;
-export const cells = { attic: [100, 60, 200, 70], bed: [10, 130, 95, 100], lib: [105, 130, 190, 100], study: [295, 130, 95, 100], hall: [10, 230, 95, 100], living: [105, 230, 95, 100], kit: [200, 230, 95, 100], gar: [295, 230, 95, 100], porch: [10, 338, 190, 110] };
-export const WSLOT = { attic: [200, 112], bed: [57, 208], lib: [200, 208], study: [342, 208], hall: [57, 308], living: [152, 308], kit: [247, 308], gar: [342, 308], porch: [104, 424] };
-export { scene as roomSvg };
+export const ROOMS = {
+  attic: { name: 'Attic', sec: 'Mind map' },
+  bed: { name: 'Bedroom', sec: 'Inner life' },
+  lib: { name: 'Library', sec: 'Interests' },
+  study: { name: 'Study', sec: 'Journal' },
+  hall: { name: 'Hall', sec: 'About' },
+  living: { name: 'Living room', sec: 'Talk to Wren' },
+  kit: { name: 'Kitchen', sec: 'Activity' },
+  gar: { name: 'Garage', sec: 'Bench' },
+  porch: { name: 'Porch', sec: 'Asks' },
+};

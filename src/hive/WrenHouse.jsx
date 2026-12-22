@@ -1,29 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Cube, ShieldCheck, Warning, LockSimple, Graph, Moon, Books, PencilLine, Door, Couch, Pulse, Wrench, Envelope } from '@phosphor-icons/react';
 import { callApi } from '@/data/api';
-import { ORDER, ROOMS, cells, houseSvg, roomSvg } from './wrenHouseArt';
+import { ORDER, ROOMS } from './wrenHouseArt';
 import { loadPictures } from './wrenGallery';
 import '@/styles/wren-house.css';
-
-/** The cutaway house. Rooms are real buttons laid over the drawing, so keyboard and screen readers get them too. */
-export function House({ night, at, asleep, onEnter }) {
-  const svg = houseSvg({ night, at, paused: false, asleep });
-  return (
-    <div className={`wh-house${night ? '' : ' day'}`}>
-      <svg className="wh-svg" viewBox="0 0 400 470" role="img" aria-label="Wren’s house, cut open to show nine rooms" dangerouslySetInnerHTML={{ __html: svg }} />
-      <ul className="wh-hit">
-        {ORDER.map((k) => {
-          const [x, y, w, h] = cells[k];
-          return (
-            <li key={k} style={{ left: `${(x / 400) * 100}%`, top: `${(y / 470) * 100}%`, width: `${(w / 400) * 100}%`, height: `${(h / 470) * 100}%` }}>
-              <button type="button" onClick={() => onEnter(k)} aria-label={`${ROOMS[k].name}, ${ROOMS[k].sec}${at === k ? '. Wren is here' : ''}`} />
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
 
 const ROOM_ICON = { attic: Graph, bed: Moon, lib: Books, study: PencilLine, hall: Door, living: Couch, kit: Pulse, gar: Wrench, porch: Envelope };
 
@@ -49,18 +29,6 @@ export function RoomNav({ room, at, onEnter, className = '' }) {
         })}
       </ul>
     </nav>
-  );
-}
-
-/** The picture at the top of a room. */
-export function RoomHero({ room, night, here, asleep }) {
-  const r = ROOMS[room];
-  const svg = roomSvg(room, night, here, asleep ? 'sleep' : 'idle');
-  return (
-    <div className="wh-hero">
-      <svg viewBox={`0 0 ${r.w} 120`} preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />
-      <div className="wh-hero-t"><h1>{r.name}</h1><p>{r.sec}{here ? ' · Wren is here' : ''}</p></div>
-    </div>
   );
 }
 
@@ -115,6 +83,7 @@ export function WrenChat({ snapshot }) {
   const [busy, setBusy] = useState(false);
   const [off, setOff] = useState(false);
   const end = useRef(null);
+  const visit = useRef(`v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [msgs]);
   const send = async (e) => {
     e.preventDefault();
@@ -123,7 +92,7 @@ export function WrenChat({ snapshot }) {
     setText(''); setBusy(true);
     setMsgs((m) => [...m, { from: 'me', text: t }]);
     const history = msgs.slice(-8).map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text }));
-    const r = await callApi('/api/wren/chat', { method: 'POST', body: { message: t, history, snapshot } });
+    const r = await callApi('/api/wren/chat', { method: 'POST', body: { message: t, history, snapshot, session: visit.current } });
     setBusy(false);
     if (r.ok) setMsgs((m) => [...m, { from: 'wren', text: r.data.reply, redirected: !!r.data.redirected }]);
     else if (r.data?.off) setOff(true);

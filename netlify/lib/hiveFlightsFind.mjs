@@ -8,13 +8,13 @@
  *   4. a phone ping (Hive notify) for the ones that fit.
  * It never books or buys anything. Outside calls take `f`/`claude` for tests.
  */
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { addDays, airlineCodes, fitTrip, flightsLink, isDay, planLine, proposeTimes, weekendWindows } from '../../src/hive/flightsModel.js';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { addDays, airlineCodes, fitTrip, flightsLink, isDay, planLine, proposeTimes, searchStatus, watchSearchable, weekendWindows } from '../../src/hive/flightsModel.js';
 import { denFor, hiveUrl } from './finances.mjs';
 import { load as loadCalendar, MAX_DAYS } from './googleCalendar.mjs';
 import { householdMembers, householdOf } from './household.mjs';
 import { env } from './shared.mjs';
-import { monthKey, monthlyCap, searchKey } from './hiveFlights.mjs';
+import { FlightError, monthKey, monthlyCap, searchKey } from './hiveFlights.mjs';
 
 export const EVENT_MODEL = 'claude-sonnet-5-5';
 const HOME_TZ = 'America/Chicago';
@@ -162,14 +162,23 @@ async function calendarFor(ctx, today, days, { loadCal = loadCalendar, members =
   }
 }
 
-export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Date(), send, calendar = calendarFor, contextOf, perScan = Number(env('FLIGHTS_SCAN_CAP', '12')) || 12 } = {}) {
+/** The per-offer rows kept for each search run: the cheapest ten. */
+const KEEP_OFFERS = 10;
+
+/**
+ * One look. `only` limits it to one watch (Search now); `eventSearch: false` skips the
+ * event search (it needs Claude and is run by the morning look).
+ */
+export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Date(), send, calendar = calendarFor, contextOf, only = null, eventSearch = true, perScan = Number(env('FLIGHTS_SCAN_CAP', '12')) || 12 } = {}) {
   const fail = async (error) => {
     await ctx.as((tx) => tx`update flights.scans set status = 'failed', finished_at = now(), error = ${String(error).slice(0, 500)} where id = ${scanId}`).catch(() => {});
     return { ok: false, error };
   };
   try {
     const today = now.toISOString().slice(0, 10);
-    const watches = await ctx.as((tx) => tx`select * from flights.watches where watch and not archived order by created_at`);
+    const watches = only
+      ? await ctx.as((tx) => tx`select * from flights.watches where id = ${only} and not archived`)
+      : await ctx.as((tx) => tx`select * from flights.watches where watch and not archived order by created_at`);
     if (!watches.length) return fail('Add a watch first so Hive knows what to look for.');
     const month = monthKey(now);
     const [used0] = await ctx.as((tx) => tx`select searches from flights.usage where month = ${month}`);
@@ -186,6 +195,7 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
     };
 
     const found = []; // { row, notify }
+    const runs = []; // { dedupe, offers }: every fare a search found, kept for the chance's offers and history
     const window = Math.max(...watches.map((w) => w.days_ahead));
     const cal = await calendar(ctx, today, window, { contextOf });
     if (!cal.ok) counts.notes.push('Calendars could not be read, so fits are unchecked.');
@@ -200,35 +210,39 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
         if (!live) counts.notes.push('Add a SerpApi key to check live fares.');
         for (const dest of w.to_airports.slice(0, 4)) {
           for (const win of weekendWindows(today, { count: 2, daysAhead: w.days_ahead, minNights: w.min_nights, maxNights: w.max_nights })) {
+            const dedupe = `fare:${home}-${dest}:${win.out}:${win.back}`;
             const offers = await search({ from: home, to: dest, out: win.out, back: win.back, airlines });
+            if (offers?.length) runs.push({ dedupe, offers });
             const best = offers?.find((o) => !w.max_price || o.price <= w.max_price);
             if (!best) continue;
             const times = { depart_at: best.depart_at, return_at: `${win.back}T${'12:00'}` };
             const fitted = fit(w, times);
             found.push({ w, notify: true, row: {
-              kind: 'fare', dedupe: `fare:${home}-${dest}:${win.out}:${win.back}`, title: `${home} to ${dest}`, place: dest, origin: home, dest,
+              kind: 'fare', dedupe, title: `${home} to ${dest}`, place: dest, origin: home, dest,
               ...times, legs: [realLeg(best)], price: best.price, airline: best.airline, link: flightsLink({ origin: home, dest, ...times }), event: null, who: w.who, fit: fitted,
             } });
           }
         }
       }
       // 2. Events worth flying to.
-      if (w.interests && claude) {
+      if (eventSearch && w.interests && claude) {
         let events = [];
         try { events = await findEvents(w, { claude, today }); } catch (e) { counts.notes.push('The event search stopped partway.'); console.warn('[flights] events failed:', e.message); }
         counts.events += events.length;
         for (const ev of events.slice(0, 4)) {
           const times = proposeTimes(ev.start_date, ev.end_date);
+          const dedupe = `event:${slug(ev.name)}:${ev.start_date}`;
           const offers = await search({ from: home, to: ev.airport, out: times.depart_at.slice(0, 10), back: times.return_at.slice(0, 10), airlines });
+          if (offers?.length) runs.push({ dedupe, offers });
           const best = offers?.find((o) => !w.max_price || o.price <= w.max_price) || null;
           const real = best ? { depart_at: best.depart_at, return_at: times.return_at } : times;
           found.push({ w, notify: true, row: {
-            kind: 'event', dedupe: `event:${slug(ev.name)}:${ev.start_date}`, title: ev.name, place: ev.city, origin: home, dest: ev.airport,
+            kind: 'event', dedupe, title: ev.name, place: ev.city, origin: home, dest: ev.airport,
             ...real, legs: best ? [realLeg(best)] : [], price: best?.price ?? null, airline: best?.airline || '', link: flightsLink({ origin: home, dest: ev.airport, ...real }),
             event: { name: ev.name, url: ev.url, starts: ev.start_date, ends: ev.end_date, why: ev.why }, who: w.who, fit: fit(w, real),
           } });
         }
-      } else if (w.interests && !claude) counts.notes.push('Event search needs the Claude key.');
+      } else if (eventSearch && w.interests && !claude) counts.notes.push('Event search needs the Claude key.');
     }
 
     // Save: new ones are inserted; ones already seen only refresh while still open.
@@ -248,6 +262,14 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
       counts.found += 1;
       if (row.fit.status !== 'busy') fresh.push({ id: made.id, ...row });
     }
+
+    // Every fare this look found, as one search run per chance: the offers and the price history.
+    const batch = randomUUID();
+    for (const run of runs) {
+      const rows = run.offers.slice(0, KEEP_OFFERS).map((o) => ({ dedupe: run.dedupe, batch, price: o.price, airline: o.airline, number: o.number, origin: o.from, dest: o.to, depart_at: o.depart_at, arrive_at: o.arrive_at, stops: o.stops }));
+      await ctx.as((tx) => tx`insert into flights.offers ${tx(rows)}`).catch((e) => console.warn('[flights] offers not kept:', e.message));
+    }
+    await ctx.as((tx) => tx`delete from flights.offers where seen_at < now() - interval '120 days'`).catch(() => {});
 
     counts.notes = [...new Set(counts.notes)];
     await ctx.as((tx) => tx`update flights.scans set status = 'done', finished_at = now(), result = ${tx.json(counts)}, error = null where id = ${scanId}`);
@@ -270,11 +292,33 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
   }
 }
 
+/**
+ * Search now, for one watch: fares on its routes, right away, under the same
+ * monthly cap as the morning look. Never books anything. Throws FlightError when
+ * the watch can't be searched (no airports, no key, the cap is used, a look is running).
+ */
+export async function searchWatchNow(ctx, watchId, opts = {}) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(watchId || ''))) throw new FlightError(400, 'Which watch?');
+  const [w] = await ctx.as((tx) => tx`select * from flights.watches where id = ${watchId} and not archived`);
+  if (!w) throw new FlightError(404, 'That watch isn’t there anymore.');
+  const can = watchSearchable(w);
+  if (!can.ok) throw new FlightError(409, can.reason);
+  const [u] = await ctx.as((tx) => tx`select searches from flights.usage where month = ${monthKey(opts.now || new Date())}`);
+  const source = { live: Boolean(searchKey()), used: u?.searches ?? 0, cap: monthlyCap() };
+  const gate = searchStatus(source);
+  if (!gate.ok) throw new FlightError(409, gate.reason);
+  const scanId = await startScan(ctx);
+  if (!scanId) throw new FlightError(409, 'A look is already running. Try again when it finishes.');
+  const out = await runFlights(ctx, scanId, { ...opts, only: watchId, eventSearch: false });
+  if (!out.ok) throw new FlightError(502, out.error);
+  return { found: out.found.found, searches: out.found.searches, notes: out.found.notes, used: source.used + out.found.searches, cap: source.cap };
+}
+
 /* -------------------------------------------- starting a background scan -- */
 
 export const SCAN_PATH = '/api/flights/scan-background';
-export const scanKey = (secret = env('HIVE_SIGNING_KEY')) => (secret ? createHmac('sha256', secret).update('hive-flights-scan').digest('hex') : null);
-export function scanKeyOk(given, secret = env('HIVE_SIGNING_KEY')) {
+export const scanKey = (secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) => (secret ? createHmac('sha256', secret).update('hive-flights-scan').digest('hex') : null);
+export function scanKeyOk(given, secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) {
   const want = scanKey(secret);
   if (!want || typeof given !== 'string' || given.length !== want.length) return false;
   return timingSafeEqual(Buffer.from(given), Buffer.from(want));

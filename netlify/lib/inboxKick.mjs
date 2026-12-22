@@ -9,7 +9,7 @@ import { env } from './shared.mjs';
 
 export const RUN_PATH = '/api/inbox/run-background';
 
-export function runKey(secret = env('HIVE_SIGNING_KEY')) {
+export function runKey(secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) {
   if (!secret) return null;
   return createHmac('sha256', secret).update('hive-inbox-run').digest('hex');
 }

@@ -60,8 +60,8 @@ export function pageText(html) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** New pages from an allowed site as {title, link, text}: newest first, never one in `skip`, at most `max`. */
-export async function crawlSite(url, { f = fetch, days = 3, skip = new Set(), max = 30, wait = 1500, now = new Date() } = {}) {
+/** New pages from an allowed site as {title, link, text}: newest first, never one in `skip`, at most `max`. `states` (two-letter, lowercase) limits it to those states so the newest-first cap isn't spent on places no wish list wants. */
+export async function crawlSite(url, { f = fetch, days = 3, skip = new Set(), max = 30, wait = 1500, now = new Date(), states = null } = {}) {
   const host = crawlerFor(url);
   if (!host) throw new Error('not a site Land reads on its own');
   const site = SITES[host];
@@ -82,6 +82,7 @@ export async function crawlSite(url, { f = fetch, days = 3, skip = new Set(), ma
       const u = new URL(x.loc);
       const t = Date.parse(x.lastmod);
       if (u.hostname !== host || !site.pageOk(u) || skip.has(x.loc) || !(t >= since)) continue;
+      if (states && !states.has((u.pathname.split('/')[2] || '').toLowerCase())) continue;
       if (robotsAllows(robots, u.pathname)) found.set(x.loc, t);
     }
   }

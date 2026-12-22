@@ -1,11 +1,12 @@
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, ArrowSquareOut, ArrowsClockwise, Briefcase, Check, Copy, DownloadSimple, EnvelopeSimple, FileArrowUp, FileText, LockKey, MagnifyingGlass, Plus, Prohibit, ThumbsUp, Trash, Warning, X,
+  ArrowSquareOut, ArrowsClockwise, Briefcase, Check, Copy, DownloadSimple, EnvelopeSimple, FileArrowUp, FileText, LockKey, MagnifyingGlass, Plus, Prohibit, ThumbsUp, Trash, Warning, X,
 } from '@phosphor-icons/react';
 import '@/styles/jobs.css';
 import { idToken } from './account';
-import { LANES, PICKABLE, SOURCE_NAME, STAGE_NAME, STEPS, dropStatus, fitName, funnel, isLive, nextLane, nextUp, perWeek, portalGaps, stats, stepOf, toList } from './jobsModel';
+import { LANES, PICKABLE, SOURCE_NAME, STAGE_NAME, STEPS, fitName, funnel, isLive, nextUp, perWeek, portalGaps, stats, stepOf, toList } from './jobsModel';
 import { AppShell, DetailSheet, Module, Row, useListView } from './shell';
+import { JobTrail } from './JobTrail';
 
 /**
  * Job Search: personal, built into Hive. Each person sees only their own
@@ -263,7 +264,7 @@ function JobsScreen({ onHome, signedIn }) {
   return (
     <SkillsCtx.Provider value={{ skills: profile?.skills || [], save: answerSkills, busy: busy === 'skills' }}>
     <AppShell app="jobs" onHome={onHome} className="jobs-shell"
-      list={ready && tab === 'pipeline' && applications.length ? { ...list, objectLabel: 'Lanes' } : undefined}
+      list={ready && tab === 'pipeline' && applications.length ? { ...list, objectLabel: 'Trail' } : undefined}
       ask={{ placeholder: 'Ask about your job search' }} fab={fab}>
       <div className="job">
         <nav className="job-sections" aria-label="Job Search sections">
@@ -301,7 +302,7 @@ function JobsScreen({ onHome, signedIn }) {
           )}
           {ready && tab === 'matches' && <Matches listings={listings} profile={profile} hidden={state.hidden} onDecide={decide} onScan={scan} scanning={scanning} onTab={setTab} onSkills={answerSkills} skillBusy={busy === 'skills'} />}
           {ready && tab === 'pipeline' && (
-            <Pipeline applications={applications} byListing={byListing} gaps={gaps} asList={list.on} onOpen={setOpen} onMove={move} onAdd={() => setAdding(true)} onTab={setTab} />
+            <Pipeline applications={applications} byListing={byListing} gaps={gaps} asList={list.on} next={nextUp({ applications, listings, profile })[0]?.text} onOpen={setOpen} onMove={move} onAdd={() => setAdding(true)} onTab={setTab} />
           )}
           {ready && tab === 'profile' && <Profile profile={profile} resumes={state.resumes || []} onSkills={answerSkills} skillBusy={busy === 'skills'} busy={busy === 'profile'} onCompany={company} companyBusy={busy === 'company' || scanning} onSave={saveProfile} onUpload={uploadResume} onDelResume={delResume} onDownload={download} />}
           {ready && tab === 'settings' && (
@@ -537,87 +538,12 @@ function Matches({ listings, profile, hidden, onDecide, onScan, scanning, onTab,
 /** The fit Hive gave the role behind an application, when it came from a match. */
 const fitOf = (a, byListing) => byListing.get(a.listing_id)?.score ?? null;
 
-/**
- * Drag a card between lanes. A mouse drags as soon as it moves; a finger
- * presses and holds first (so a swipe still scrolls the lanes). The card's
- * Move button and the dossier's stepper do the same without dragging.
- */
-const laneAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('[data-lane]')?.dataset.lane || null;
-function liftCard(s, x, y, setGhost) {
-  s.active = true;
-  setGhost({ app: s.app, x, y, w: s.rect.width, ox: s.sx - s.rect.left, oy: s.sy - s.rect.top, over: laneAt(x, y) });
-  try { navigator.vibrate?.(8); } catch { /* not on this device */ }
-}
-
-function useLaneDrag(onDrop) {
-  const [ghost, setGhost] = useState(null); // { app, x, y, w, ox, oy, over }
-  const st = useRef(null);
-  const dropRef = useRef(onDrop);
-  dropRef.current = onDrop;
-
-
-  useEffect(() => {
-    const onMove = (e) => {
-      const s = st.current;
-      if (!s || e.pointerId !== s.id) return;
-      const far = Math.hypot(e.clientX - s.sx, e.clientY - s.sy) > 8;
-      if (!s.active) {
-        if (s.touch) { if (far) { clearTimeout(s.timer); st.current = null; } return; } // a swipe: let it scroll
-        if (!far) return;
-        liftCard(s, e.clientX, e.clientY, setGhost);
-      }
-      // Near the side of the lanes, keep them scrolling so a far lane can be reached.
-      const strip = s.strip;
-      if (strip) {
-        const r = strip.getBoundingClientRect();
-        if (e.clientX < r.left + 36) strip.scrollLeft -= 14; else if (e.clientX > r.right - 36) strip.scrollLeft += 14;
-      }
-      setGhost((g) => g && { ...g, x: e.clientX, y: e.clientY, over: laneAt(e.clientX, e.clientY) });
-    };
-    const onUp = (e) => {
-      const s = st.current;
-      if (!s || e.pointerId !== s.id) return;
-      clearTimeout(s.timer);
-      st.current = null;
-      if (!s.active) return;
-      s.card.dataset.dragged = '1'; // the click that follows a drop doesn't open the dossier
-      setTimeout(() => { delete s.card.dataset.dragged; }, 50);
-      const lane = e.type === 'pointerup' ? laneAt(e.clientX, e.clientY) : null;
-      setGhost(null);
-      if (lane) dropRef.current(s.app, lane);
-    };
-    // While a finger drags a card the page must not scroll under it.
-    const noScroll = (e) => { if (st.current?.active) e.preventDefault(); };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    window.addEventListener('touchmove', noScroll, { passive: false });
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      window.removeEventListener('touchmove', noScroll);
-    };
-  }, []);
-
-  const start = (e, app) => {
-    if (e.button !== 0 || e.target.closest('[data-nodrag]')) return;
-    const card = e.currentTarget;
-    const s = { app, id: e.pointerId, sx: e.clientX, sy: e.clientY, rect: card.getBoundingClientRect(), card, strip: card.closest('.job-lanes'), touch: e.pointerType !== 'mouse', active: false, timer: null };
-    st.current = s;
-    if (s.touch) s.timer = setTimeout(() => { if (st.current === s) liftCard(s, s.sx, s.sy, setGhost); }, 380);
-  };
-  return { ghost, start };
-}
-
-function Pipeline({ applications, byListing, gaps, asList, onOpen, onMove, onAdd, onTab }) {
+function Pipeline({ applications, byListing, gaps, asList, next, onOpen, onMove, onAdd, onTab }) {
   const [showDone, setShowDone] = useState(false);
   const live = applications.filter((a) => isLive(a.status)).length;
   const finished = applications.length - live;
   const lanes = LANES.filter((l) => l.id !== 'finished' || showDone);
   const gapSet = useMemo(() => new Set(gaps.map((g) => g.company)), [gaps]);
-  const drop = (a, laneId) => onMove(a, dropStatus(a, laneId), { undo: true });
-  const { ghost, start } = useLaneDrag(drop);
 
   if (!applications.length) {
     return (
@@ -661,61 +587,7 @@ function Pipeline({ applications, byListing, gaps, asList, onOpen, onMove, onAdd
   }
 
   return (
-    <>
-      {head}
-      <div className={`job-lanes${ghost ? ' is-dragging' : ''}`} style={{ '--lanes': lanes.length }}>
-        {lanes.map((l) => {
-          const items = applications.filter((a) => l.stages.includes(a.status));
-          const target = ghost && ghost.over === l.id && dropStatus(ghost.app, l.id);
-          return (
-            <section key={l.id} className={`job-lane is-${l.id}${target ? ' is-over' : ''}`} data-lane={l.id} aria-labelledby={`job-lane-${l.id}`}>
-              <h3 className="job-lane-head" id={`job-lane-${l.id}`}><span>{l.name}</span><em className="job-num">{items.length}</em></h3>
-              <ul className="job-lane-cards">
-                {!items.length && <li className="job-lane-empty">{LANE_EMPTY[l.id]}</li>}
-                {items.map((a) => (
-                  <LaneCard key={a.id} app={a} fit={fitOf(a, byListing)} gap={gapSet.has(a.company)} lifted={ghost?.app.id === a.id}
-                    onOpen={onOpen} onMove={onMove} onPointerDown={start} />
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
-      <p className="job-hint job-lanes-hint">Drag a card to another lane (on a phone, press and hold first), or tap Move. Tap a card for its resume, packet and history.</p>
-      {ghost && (
-        <div className="job-ghost" aria-hidden="true" style={{ width: ghost.w, transform: `translate(${ghost.x - ghost.ox}px, ${ghost.y - ghost.oy}px) rotate(-2deg)` }}>
-          <b>{ghost.app.title}</b><small>{ghost.app.company}</small>
-        </div>
-      )}
-    </>
-  );
-}
-
-const LANE_EMPTY = { interested: 'Say Interested on a match', applied: 'Nothing sent yet', interview: 'No interviews yet', offer: 'Nothing yet', finished: 'Nothing finished' };
-
-function LaneCard({ app: a, fit, gap, lifted, onOpen, onMove, onPointerDown }) {
-  const next = nextLane(a.status);
-  const sub = a.assumed_from ? 'Assumed rejected'
-    : a.status === 'preparing' && !a.packet ? 'Writing packet…'
-    : ['ready', 'received', 'screening', 'accepted', 'withdrawn'].includes(a.status) ? STAGE_NAME[a.status] : '';
-  return (
-    <li className={`job-lc${lifted ? ' is-lifted' : ''}${a.status === 'ready' ? ' is-ready' : ''}`} onPointerDown={(e) => onPointerDown(e, a)}>
-      <button type="button" className="job-lc-open" onClick={(e) => { if (e.currentTarget.closest('[data-dragged]')) return; onOpen(a.id); }}
-        aria-label={`${a.title} at ${a.company}${fit != null ? `, fit ${fit}` : ''}${sub ? `, ${sub}` : ''}. Open`}>
-        <b>{a.title}</b>
-        <span className="job-lc-co">{a.company}</span>
-        <span className="job-lc-meta">
-          {fit != null && <span className={`job-fit${fit >= 85 ? ' is-high' : ''}`}><span className="job-num">{fit}</span> fit</span>}
-          {sub && <span className={`job-lc-sub${a.status === 'ready' ? ' is-ready' : ''}`}>{sub}</span>}
-          {gap && <span className="job-lc-warn" title="Hive can’t watch this company’s portal yet"><Warning weight="fill" aria-hidden="true" />Portal</span>}
-        </span>
-      </button>
-      {next && (
-        <button type="button" className="job-lc-move" data-nodrag="" onClick={() => onMove(a, dropStatus(a, next.id), { undo: true })} aria-label={`Move ${a.title} at ${a.company} to ${next.name}`} title={`Move to ${next.name}`}>
-          <ArrowRight weight="bold" aria-hidden="true" />
-        </button>
-      )}
-    </li>
+    <JobTrail applications={applications} fitOf={(a) => fitOf(a, byListing)} gapSet={gapSet} next={next} onOpen={onOpen} onMove={onMove} />
   );
 }
 

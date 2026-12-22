@@ -58,3 +58,88 @@ test('the deck holds my open tasks due by next week, most urgent first, minus th
   assert.deepEqual([after.at, after.of], [3, 5]);
   assert.equal(nextDay('2026-12-31'), '2027-01-01');
 });
+
+import { backlogGroups, boardTasks, columnsOf, eventText, filterTasks, listTasks, ownerChange, ownerName, pullChange, statusOf, swipeOf, dropChange } from './tasksModel.js';
+
+const T = (o) => ({ id: o.id || Math.random().toString(36), title: 'x', done: false, mine: false, pool: false, ...o });
+
+test('status falls back to done, then to do', () => {
+  assert.equal(statusOf(T({ done: true })), 'done');
+  assert.equal(statusOf(T({})), 'todo');
+  assert.equal(statusOf(T({ status: 'doing' })), 'doing');
+});
+
+test('the board shows yours and the household’s, not another person’s private shared ones', () => {
+  const ts = [T({ id: 'a', mine: true }), T({ id: 'b', pool: true }), T({ id: 'c' })];
+  assert.deepEqual(boardTasks(ts).map((t) => t.id), ['a', 'b']);
+});
+
+test('filtering by project and by who', () => {
+  const ts = [T({ id: 'a', mine: true, project_id: 'p1' }), T({ id: 'b', pool: true, project_id: 'p1' }), T({ id: 'c', pool: true, assignee_id: 'k', project_id: 'p2' }), T({ id: 'd', mine: true })];
+  assert.deepEqual(filterTasks(ts, { project: 'p1' }).map((t) => t.id), ['a', 'b']);
+  assert.deepEqual(filterTasks(ts, { project: 'none' }).map((t) => t.id), ['d']);
+  assert.deepEqual(filterTasks(ts, { who: 'mine' }).map((t) => t.id), ['a', 'd']);
+  assert.deepEqual(filterTasks(ts, { who: 'household' }).map((t) => t.id), ['b']);
+});
+
+test('columns sort by due day, and done by newest', () => {
+  const cols = columnsOf([T({ id: 'b', title: 'B', status: 'doing', due: '2026-12-30' }), T({ id: 'a', title: 'A', status: 'doing', due: '2026-12-24' }),
+    T({ id: 'x', status: 'done', done: true, done_at: '2026-12-01' }), T({ id: 'y', status: 'done', done: true, done_at: '2026-12-02' })]);
+  assert.deepEqual(cols.find((c) => c.key === 'doing').tasks.map((t) => t.id), ['a', 'b']);
+  assert.deepEqual(cols.find((c) => c.key === 'done').tasks.map((t) => t.id), ['y', 'x']);
+});
+
+test('backlog groups follow the projects, with no project last', () => {
+  const projects = [{ id: 'p1', name: 'Home' }, { id: 'p2', name: 'Farm' }];
+  const g = backlogGroups([T({ id: 'a', status: 'backlog', project_id: 'p2' }), T({ id: 'b', status: 'backlog' }), T({ id: 'c', status: 'todo', project_id: 'p1' })], projects);
+  assert.deepEqual(g.map((x) => [x.key, x.tasks.length]), [['p2', 1], ['none', 1]]);
+});
+
+test('pulling takes it to you and to do; owner choices map to the API', () => {
+  assert.deepEqual(pullChange(T({ status: 'backlog' })), { owner: 'me', status: 'todo' });
+  assert.deepEqual(pullChange(T({ status: 'doing' })), { owner: 'me', status: 'doing' });
+  assert.deepEqual(ownerChange(T({}), 'backlog'), { owner: 'household', status: 'backlog' });
+  assert.deepEqual(ownerChange(T({}), 'k1'), { owner: 'k1' });
+});
+
+test('owner names and the list filter', () => {
+  const members = [{ id: 'k', name: 'Katy' }];
+  assert.equal(ownerName(T({ mine: true }), 'e', members), 'You');
+  assert.equal(ownerName(T({ pool: true }), 'e', members), 'Household');
+  assert.equal(ownerName(T({ pool: true, assignee_id: 'k' }), 'e', members), 'Katy');
+  const ts = [T({ id: 'a', pool: true }), T({ id: 'b', pool: true, assignee_id: 'k' }), T({ id: 'c', mine: true })];
+  assert.deepEqual(listTasks(ts, false).map((t) => t.id), ['a', 'c']);
+  assert.deepEqual(listTasks(ts, true).map((t) => t.id), ['a', 'b', 'c']);
+});
+
+test('activity lines read as sentences', () => {
+  const nameOf = (id) => ({ k: 'Katy', e: 'Eli' }[id] || 'Someone');
+  assert.equal(eventText({ who: 'k', kind: 'status', detail: 'doing' }, nameOf), 'Katy moved it to Doing');
+  assert.equal(eventText({ who: 'e', kind: 'owner', detail: 'k' }, nameOf), 'Eli gave it to Katy');
+  assert.equal(eventText({ who: 'e', kind: 'owner', detail: 'household' }, nameOf), 'Eli gave it to the household');
+});
+
+test('swiping right moves a task on: pull, start, finish; nothing past done', () => {
+  const free = { id: 'a', title: 'A', status: 'backlog', pool: true, assignee_id: null };
+  assert.deepEqual(swipeOf(free, 'right').change, { owner: 'me', status: 'todo' });
+  assert.deepEqual(swipeOf({ id: 'b', title: 'B', status: 'todo', mine: true }, 'right').change, { status: 'doing' });
+  assert.deepEqual(swipeOf({ id: 'c', title: 'C', status: 'doing', mine: true }, 'right').change, { status: 'done' });
+  assert.equal(swipeOf({ id: 'd', title: 'D', status: 'done', done: true, mine: true }, 'right'), null);
+});
+
+test('swiping left steps a task back; a to-do goes back to the backlog', () => {
+  assert.deepEqual(swipeOf({ id: 'c', title: 'C', status: 'doing', mine: true }, 'left').change, { status: 'todo' });
+  assert.deepEqual(swipeOf({ id: 'b', title: 'B', status: 'todo', mine: true }, 'left').change, { owner: 'household', status: 'backlog' });
+  assert.equal(swipeOf({ id: 'a', title: 'A', status: 'backlog', pool: true }, 'left'), null);
+});
+
+test('dropping on a status or a person sets the change; a free task also becomes yours', () => {
+  const free = { id: 'a', title: 'A', status: 'backlog', pool: true, assignee_id: null };
+  const mine = { id: 'b', title: 'B', status: 'todo', mine: true };
+  assert.deepEqual(dropChange(free, 's:doing'), { status: 'doing', owner: 'me' });
+  assert.deepEqual(dropChange(mine, 's:doing'), { status: 'doing' });
+  assert.equal(dropChange(mine, 's:todo'), null);
+  assert.deepEqual(dropChange(free, 'o:u2'), { owner: 'u2', status: 'todo' });
+  assert.deepEqual(dropChange(mine, 'o:household'), { owner: 'household' });
+  assert.deepEqual(dropChange(mine, 'o:backlog'), { owner: 'household', status: 'backlog' });
+});

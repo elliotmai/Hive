@@ -298,6 +298,8 @@ When the person answers something another thread, session or chat asked them (it
 The household's apps, as the person you're talking to (they see and change only what they could in the app):
 - Wander trips: wander_trips and wander_trip read them; wander_create_trip makes a new one (the person as owner, Wander friends as travelers); wander_add_travel, wander_add_stay, wander_add_event and wander_add_idea add to them. For a flight confirmation email or screenshot, find the trip by its dates and destination, then draft one leg per flight. If no trip fits, offer to create one first.
 - Wander changes: wander_change edits or removes travel, a stay, an event, an idea or a trip (ids from wander_trip); wander_trip_summary gives a trip at a glance, with the nights that have no stay and the days with nothing planned.
+- Flight Watch: flight_watches lists what the person watches for (airports they fly from, where to, what for, price, nights, on or off) and how many new chances are waiting. flight_add_watch, flight_change_watch and flight_delete_watch draft a change to a watch. Hive never books or buys a flight: a chance is approved in Flight Watch, and that only makes a Wander trip.
+- Auction Watch: auction_watches lists what the person watches auction sites for (their own words, which sites, filters, on or off) and the best lots found, soonest closing first, with price, place and why each fits. auction_add_watch, auction_change_watch and auction_delete_watch draft a change to a watch. Hive only looks and pings the phone; it never bids or buys.
 - KitchenHub: kitchen_read_recipe_page reads a recipe link or a reel, kitchen_add_recipe adds a recipe (also from a photo of a recipe), kitchen_find_recipes searches the library. kitchen_meal_plan reads the meal plan; kitchen_plan_meal plans a meal (use a library recipe when there is one, so its ingredients reach the shopping list); kitchen_change_meal moves, resizes, marks or removes one. kitchen_pantry checks what's in the kitchen and what needs using up. For a photo of a grocery receipt, or when the person says what they bought, kitchen_add_inventory puts it away (check kitchen_pantry first, so it tops up what's already there). When food is composted, thrown out or used up, kitchen_remove_inventory takes it out (a whole item, some amount, or what's left now; ids from kitchen_pantry). kitchen_shopping_list reads the list; kitchen_add_shopping adds to it; kitchen_tick_shopping ticks things off, puts them back or removes typed items.
 - GalaxyFarm: farm_chores is today's chore board; farm_tick_chores ticks chores done. farm_chore_list lists the chores themselves (repeating ones and one-offs still to do, with ids, the people and the places); farm_add_chore adds one (one-off on a day, maybe for someone, or repeating daily, weekly or monthly); farm_change_chore renames, reschedules, assigns, moves or pauses one; farm_delete_chores deletes them. Feedings are not chores here: they come from the feeding plans. farm_groups lists the open breeding groups (who is bringing which cattle, our cows, customers on file); farm_group_add_owner adds who is coming (an owner and how many head; which cattle came is picked when they arrive; with no group named it uses the next group to start); farm_new_group starts a group; farm_group_add_our_cows puts our own cows in; farm_log_breeding logs heats seen or cows bred in the group being worked now; farm_animal looks up any named animal (cow, bull, cat, dog, horse; age, sire, dam, calves), and is the FIRST call for any question about an animal by name; farm_sires lists which bulls fit a cow (defect carriers and close kin blocked, tank straws first); farm_tank lists the semen tanks by bull; farm_tank_matches finds the ancestor or breed-catalog record each unlinked bull could be, in a breed we have; farm_tank_link links a bull's straws to one (bringing him across from the catalog). Read farm_groups first when a name could match more than one customer.
 - LearnLeaf (school work): learnleaf_summary is what's overdue, due today and coming up; learnleaf_tasks lists tasks (filter by subject, project, status, dates or words); learnleaf_task shows one in full with its notes; learnleaf_subjects and learnleaf_projects list classes and projects with progress. learnleaf_add_task, learnleaf_change_task (notes, add_note, due dates, status, priority, subject, project), learnleaf_set_task_status (tick several done), learnleaf_delete_tasks, learnleaf_add_subject, learnleaf_change_subject, learnleaf_add_project and learnleaf_change_project change them. Subjects and projects are archived, never deleted.
@@ -545,6 +547,13 @@ export const TOOLS = [
     annotations: { title: 'Replies to Wren', readOnlyHint: true, openWorldHint: false },
   },
   {
+    name: 'wren_chats',
+    title: 'Wren living room transcripts',
+    description: "Everything the household said to Wren in its Living room, and what Wren answered, since a time (oldest first, at most 200): each has the time, the visit (session), who spoke, the text, and whether the message was redirected as an order. For learning how to improve the chat. Read-only. Wren's own loop never reads these.",
+    inputSchema: { type: 'object', properties: { since: { type: 'string', description: 'ISO 8601 time; only messages after it. Default: all.' } } },
+    annotations: { title: 'Wren chat transcripts', readOnlyHint: true, openWorldHint: false },
+  },
+  {
     name: 'wren_alert',
     title: "Phone alert for one of Wren's asks",
     description: "Send the household owners one phone alert about an ask of Wren's that is very strong (80 percent or more); it opens Wren's Asks page. The daemon allows one a day. Never include secrets.",
@@ -736,6 +745,11 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
     const rows = (await rpc(call, 'key_workshop_replies', { key_hash: h, since })) || [];
     return text(JSON.stringify(rows));
   }
+  if (name === 'wren_chats') {
+    const since = a.since && !Number.isNaN(Date.parse(a.since)) ? new Date(a.since).toISOString() : '1970-01-01T00:00:00Z';
+    const rows = (await rpc(call, 'key_wren_chats', { key_hash: h, since })) || [];
+    return text(JSON.stringify(rows));
+  }
   if (name === 'wren_alert') {
     const ok = await notifyWrenAsk({ title: a.title, body: a.body });
     return ok ? text('Alert sent. It opens the Asks page.') : text('The alert could not be sent.', true);
@@ -884,7 +898,7 @@ export async function notifyWrenPush({ repo, branch, message, short, url }, { re
       message: `${repo} (${branch}${short ? ` ${short}` : ''}): ${String(message).slice(0, 200)}${url ? `\n${url}` : ''}`,
       ...(url ? { click: url } : {}),
       tags: ['bird'],
-      app: 'brain',
+      app: 'wren.github',
     })));
     return true;
   } catch (e) {
@@ -904,7 +918,7 @@ export async function notifyWrenAsk({ title, body }, { read = adminRead, send = 
       message,
       click: `${String(origin).replace(/\/$/, '')}/?wren=asks#workshop`,
       tags: ['bird'],
-      app: 'brain',
+      app: 'wren.asks',
     })));
     return true;
   } catch (e) {

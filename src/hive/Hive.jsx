@@ -85,6 +85,7 @@ const Notes = lazy(() => import('./Notes').then((m) => ({ default: m.Notes })));
 const Folks = lazy(() => import('./Folks').then((m) => ({ default: m.Folks })));
 const Land = lazy(() => import('./Land').then((m) => ({ default: m.Land })));
 const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
+const Auctions = lazy(() => import('./Auctions').then((m) => ({ default: m.Auctions })));
 const Tasks = lazy(() => import('./Tasks').then((m) => ({ default: m.Tasks })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
@@ -113,6 +114,9 @@ export function Hive() {
   const [boardOpened, setBoardOpened] = useState(view === 'board');
   const [editing, setEditing] = useState(false);
   const [folder, setFolder] = useState(null); // { key, rect }
+  const folderRef = useRef(null); // the open folder, readable from callbacks
+  folderRef.current = folder;
+  const fromFolder = useRef(null); // the folder the open app came from: closing the app returns to it
   const [sheet, setSheet] = useState(null); // 'add' | 'settings' | 'account' | 'google' | 'look' | 'search'
   const [iconEdit, setIconEdit] = useState(null);
   const fades = useRef(null); // opening and closing apps (Launch.jsx); its own state, so a fade re-renders nothing here
@@ -274,9 +278,13 @@ export function Hive() {
     const was = shown.current;
     shown.current = view;
     if (!was || view) return;
+    // An app opened from a folder: closing it lands back in that folder, not on the bare home screen.
+    const back = fromFolder.current;
+    fromFolder.current = null;
+    if (back && !sheet && locate(layout, back.key)?.item.k === 'folder') setFolder({ ...back, still: true });
     // Gone without a fade (the back gesture): the cover goes up before this paints and fades off.
     if (!fades.current?.busy()) fades.current?.reveal();
-  }, [view]);
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const navigate = useCallback((id) => {
     if (showView(window, id, isView)) setView(id); // no hashchange follows
@@ -286,6 +294,7 @@ export function Hive() {
   const open = useCallback((id, from, path) => {
     const a = CATALOG[id];
     if (!a) return;
+    fromFolder.current = folderRef.current;
     setFolder(null);
     if (id === 'settings') { setSheet('settings'); return; }
     // In its own tab: apps that can't be framed, and any the person chose (in a
@@ -552,6 +561,13 @@ export function Hive() {
         </div>
       )}
 
+      {(view === 'auctions' || side === 'auctions') && (
+        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); what you watch for is personal.
+        <div className={`hive-view auctions-view${paneOf('auctions') ? ` pane-${paneOf('auctions')}` : ''}`} data-app-view="auctions" data-private="">
+          <Suspense fallback={null}><Auctions onHome={toolHome('auctions')} signedIn={!!user} /></Suspense>
+        </div>
+      )}
+
       {(view === 'hivetasks' || side === 'hivetasks') && (
         // data-private: usage tracking never names what's tapped in here (public/hive-track.js); task titles are personal.
         <div className={`hive-view tasks-view${paneOf('hivetasks') ? ` pane-${paneOf('hivetasks')}` : ''}`} data-app-view="hivetasks" data-private="">
@@ -602,7 +618,7 @@ export function Hive() {
       </div>
 
       {!view && folderItem?.k === 'folder' && (
-        <FolderView key={folderItem.key} folder={folderItem} origin={folder.rect} custom={layout.custom} badges={look.badges ? badges : {}}
+        <FolderView key={folderItem.key} folder={folderItem} origin={folder.rect} still={folder.still} custom={layout.custom} badges={look.badges ? badges : {}}
           editing={editing} onOpen={open} onClose={() => setFolder(null)}
           onRename={(n) => setLayout(rename(layout, folderItem.key, n))}
           spare={appIds.filter((id) => !folderItem.apps.includes(id) && locate(layout, id)?.item.k === 'app')}

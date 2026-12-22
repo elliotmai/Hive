@@ -129,9 +129,13 @@ export const insights = ({ hid, uid = null, app = null, days = 30 }, a) =>
   rpc('usage_insights', { hid, uid, app_: app, days: Math.min(90, Math.max(1, Math.round(Number(days) || 30))) }, a);
 const DEVICE = /^(phone|tablet|desktop|screen)$/;
 /** Where on one app's screens people tap (core.usage_clickmap). `screen` and `device` narrow it. */
-export const clickmap = ({ hid, uid = null, app, screen = null, device = null, days = 30 }, a) =>
-  rpc('usage_clickmap', {
+export const clickmap = async ({ hid, uid = null, app, screen = null, device = null, days = 30 }, a) => {
+  const args = {
     hid, uid, app_: app, screen_: typeof screen === 'string' && screen ? screen.slice(0, 80) : null,
     device_: DEVICE.test(device || '') ? device : null,
     days: Math.min(90, Math.max(1, Math.round(Number(days) || 30))),
-  }, a);
+  };
+  const [map, byDay] = await Promise.all([rpc('usage_clickmap', args, a), rpc('usage_clickdays', args, a).catch(() => [])]);
+  // The day by day taps feed the Insights loupe's ruler; the map stands without them.
+  return { ...map, byDay };
+};

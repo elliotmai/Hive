@@ -15,7 +15,7 @@
  */
 import { contextFor } from '../lib/actions/index.mjs';
 import {
-  FinanceError, KEY_RE, authUrl, denFor, exchangeCode, hiveUrl, kickScan, latest, myAccounts, readState, readStateClaims, removeAccount, saveAccount, setMark, startScan,
+  FinanceError, KEY_RE, authUrl, denFor, exchangeCode, hiveUrl, kickScan, stateDevOrigin, latest, myAccounts, readState, readStateClaims, removeAccount, saveAccount, setMark, startScan,
 } from '../lib/finances.mjs';
 import { ImapAuthError, appPassword, icloudEmail, verifyIcloud } from '../lib/financesImap.mjs';
 import { json } from '../lib/shared.mjs';
@@ -52,6 +52,10 @@ function backToAccounts(url) {
  * consent link someone else started can't file your mail under their name.
  */
 export function callback(url) {
+  // A dev or sandbox sign-in comes back to production's address (the only one Google
+  // knows); hand it on to the deploy that started it, which checks the state itself.
+  const dev = stateDevOrigin(url.searchParams.get('state'));
+  if (dev && dev !== url.origin) return new Response(null, { status: 302, headers: { location: `${dev}${url.pathname}${url.search}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
   // Linked Google accounts (Calendar and Tasks) share this redirect address, so
   // Google's console needs no new entry; their state says which flow it is.
   let purpose = null;

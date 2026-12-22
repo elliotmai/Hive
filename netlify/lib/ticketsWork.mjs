@@ -23,7 +23,11 @@ export const APP_REPOS = {
   'LearnLeaf Organizer': 'elliotmai/LearnLeaf-Organizer', "Let's Eat": 'elliotmai/lets-eat',
   MyKitchenHub: 'elliotmai/mykitchenhub', 'Our Den': 'elliotmai/ourden', 'Side Quest': 'elliotmai/SideQuest',
   'ZNT Manager': 'elliotmai/znt-manager', 'Landlord App': 'elliotmai/property-maintenance', Landlord: 'elliotmai/property-maintenance',
-  wander: 'elliotmai/tripplan', 'Weather Monitor': 'elliotmai/pool-heater-monitor', 'Ticket Booth': 'elliotmai/ticket-booth',
+  wander: 'elliotmai/tripplan', 'Weather Monitor': 'elliotmai/house-sensors', 'Ticket Booth': 'elliotmai/ticket-booth',
+  // Hive's own apps live in the Hive repo; FlightWall has its own.
+  Brain: 'elliotmai/Hive', Insights: 'elliotmai/Hive', Finances: 'elliotmai/Hive', Calendar: 'elliotmai/Hive', Tasks: 'elliotmai/Hive',
+  Notes: 'elliotmai/Hive', 'Job Search': 'elliotmai/Hive', Folks: 'elliotmai/Hive', Land: 'elliotmai/Hive', 'Flight Watch': 'elliotmai/Hive',
+  Workshop: 'elliotmai/Hive', FlightWall: 'elliotmai/flightwall',
 };
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 

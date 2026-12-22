@@ -2,8 +2,8 @@
    docs/redesign-shell.md). The shell gives .fin its --app (bottle teal from
    the catalog) and --app-tint; Finances names them --fin and --fin-zone.
    Ways to save are green (--ok), warnings red (--late). No gold.
-   The one loud thing is the pile of bubbles: every recurring charge, its
-   area what it costs a month, the biggest in the middle and darkest. */
+   The one loud thing is the receipt: every recurring charge a printed line
+   on a long strip of paper, with a strike-out what-if and a 30-day look ahead. */
 .finances-view { position: fixed; inset: 0; z-index: 30; background: var(--bg); color: var(--ink); overflow: hidden; }
 .fin { --fin: var(--app); --fin-zone: var(--app-tint); --fin-ink: #ffffff; --fin-deep: #0b3f3a; }
 :root.dark .fin { --fin: #6fd3c3; --fin-zone: #11231f; --fin-ink: #08201c; --fin-deep: #e3f6f2; }
@@ -32,37 +32,6 @@
 .fin .fin-big span { font-family: var(--font-display); font-size: var(--t-lg); font-weight: 700; color: var(--muted); }
 .fin .fin-total small { font-size: var(--t-sm); max-width: 60ch; }
 .fin .fin-total small b { color: var(--ink); }
-
-/* The bubbles. */
-.fin .fin-field { position: relative; height: clamp(300px, 52vh, 420px); margin: 0 0 var(--s5); }
-@media (min-width: 900px) { .fin .fin-field { height: clamp(340px, 50vh, 480px); } }
-.fin .fin-bub-at { position: absolute; width: var(--d); height: var(--d); }
-.fin .fin-bub-at.is-up { z-index: 1; }
-.fin .fin-bub {
-  position: relative; width: 100%; height: 100%; border-radius: 50%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 8%;
-  background: color-mix(in oklch, var(--fin) calc(100% - var(--tone)), var(--fin-zone));
-  color: var(--fin-ink); text-align: center; line-height: 1.1;
-  box-shadow: 0 1px 1px rgb(0 0 0 / .08), 0 6px 14px -6px rgb(0 0 0 / .28);
-  transition: transform var(--d-press, 120ms) var(--ease-out);
-  animation: fin-pop 360ms var(--ease-out) both; animation-delay: calc(var(--i) * 28ms);
-}
-.fin .fin-bub.is-soft { color: var(--fin-deep); }
-.fin .fin-bub b { font-family: var(--font-display); font-weight: 700; font-size: clamp(11px, calc(var(--d) * .13), 22px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fin .fin-bub span { font-family: var(--font-display); font-weight: 800; font-size: clamp(11px, calc(var(--d) * .16), 28px); }
-.fin .fin-bub.is-small b { font-size: 12px; }
-.fin .fin-bub.is-small span { font-size: 12px; }
-.fin .fin-bub.is-tiny b { display: none; }
-.fin .fin-bub.is-tiny span { font-size: 11px; }
-.fin .fin-bub.is-trial { background: var(--fin-zone); color: var(--fin); box-shadow: none; outline: 2px dashed var(--fin); outline-offset: -2px; }
-.fin .fin-bub.is-alarm { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--late); }
-.fin .fin-bub.is-more { background: transparent; color: var(--fin); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fin) 45%, transparent); }
-.fin .fin-bub.is-more b { display: block; font-size: 16px; }
-.fin .fin-bub-flag { position: absolute; top: 2%; right: 6%; width: 22px; height: 22px; padding: 3px; border-radius: 50%; background: var(--late); color: #fff; }
-.fin .fin-bub:hover { filter: brightness(1.06); }
-.fin .fin-bub:active { transform: scale(.94); }
-@keyframes fin-pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .fin .fin-bub { animation: none; } }
 
 /* "Save about $42 a month": opens Save money. */
 .fin .fin-savecard {
@@ -110,28 +79,71 @@
 .fin .fin-lede.is-save b.fin-num { color: var(--ok); }
 @media (max-width: 640px) { .fin .fin-lede p { font-size: var(--t-xl); } }
 
-/* The runway. */
-.fin .fin-runway { margin: 0 0 var(--s7); }
-.fin .fin-runway h2 { display: flex; align-items: baseline; gap: var(--s3); font-size: var(--t-md); margin: 0 0 44px; }
-.fin .fin-runway h2 .fin-num { color: var(--fin); font-size: var(--t-lg); }
-.fin .fin-track { position: relative; height: 180px; border-top: 6px solid var(--fin); margin: 0 72px 0 0; }
-.fin .fin-week { position: absolute; left: var(--x); top: -32px; font-size: var(--t-xs); color: var(--muted); white-space: nowrap; }
-.fin .fin-week::after { content: ""; position: absolute; left: 0; top: 26px; width: 1px; height: 174px; background: var(--line); }
-.fin .fin-drop { position: absolute; left: var(--x); top: 0; width: 10px; padding: 0; min-width: 0; height: calc(var(--h) * .58); margin-left: -5px; background: var(--fin); border-radius: 0 0 6px 6px; }
-.fin .fin-drop::before { content: ""; position: absolute; inset: 0 -12px -12px; }
-.fin .fin-drop:hover { filter: brightness(1.15); }
-.fin .fin-drop.is-trial { background: repeating-linear-gradient(180deg, var(--fin) 0 6px, transparent 6px 10px); }
-.fin .fin-drop-label {
-  position: absolute; top: calc(100% + 6px); left: 0; transform: translateX(-4px);
-  font-size: var(--t-xs); line-height: 1.2; white-space: nowrap; max-width: 9rem; overflow: hidden; text-overflow: ellipsis;
-  z-index: 1; background: var(--bg); padding: 1px 4px 2px 0;
+/* The receipt: Recurring is one long strip of paper. The paper stays light in
+   both themes (it is paper); the ink is dark slate, the strike is a muted red. */
+.fin { --rc-paper: #f1f3ef; --rc-paper2: #e3e7e2; --rc-ink: #1d272c; --rc-mute: #4d5d63; --rc-strike: #8a3f3a; --rc-lit: rgb(86 140 168 / .22); }
+.fin .fin-whatif { margin: var(--s3) 0 0; padding: var(--s3) var(--s4); border-radius: 12px; background: color-mix(in srgb, var(--late) 10%, transparent); color: var(--ink); font-size: var(--t-sm); line-height: 1.45; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); max-width: 46rem; }
+.fin .fin-whatif > span { flex: 1 1 14rem; }
+.fin .fin-whatif .fin-btn { margin-left: auto; }
+
+/* Look ahead: drag the line through the next 30 days. */
+.fin .fin-look { margin: 0 0 var(--s3); max-width: 46rem; }
+.fin .fin-look-row { display: flex; align-items: center; gap: var(--s2); }
+.fin .fin-step { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--ink); display: grid; place-items: center; font-size: 18px; }
+.fin .fin-step:disabled { opacity: .4; }
+.fin .fin-step:active { transform: scale(.94); }
+.fin .fin-look-track { position: relative; flex: 1; height: 44px; border-radius: 22px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 5%, var(--bg)); touch-action: none; cursor: pointer; overflow: hidden; }
+.fin .fin-look-track:focus-visible { outline: 3px solid var(--fin); outline-offset: 2px; }
+.fin .fin-look-fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--fin) 16%, transparent); pointer-events: none; }
+.fin .fin-look-bars { position: absolute; inset: 0; pointer-events: none; }
+.fin .fin-look-bars i { position: absolute; bottom: 5px; width: 4px; margin-left: -2px; border-radius: 2px; background: color-mix(in srgb, var(--fin) 38%, transparent); }
+.fin .fin-look-bars i.is-on { background: var(--fin); }
+.fin .fin-look-thumb { position: absolute; top: 5px; bottom: 5px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--ink); pointer-events: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 14%, transparent); }
+.fin .fin-look-read { margin: var(--s2) 0 0; font-size: var(--t-sm); color: var(--muted); text-align: center; min-height: 20px; }
+.fin .fin-look-read b { color: var(--ink); }
+.fin .fin-rc-bar .fin-btn { gap: var(--s2); }
+.fin .fin-rc-bar { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s3); }
+
+.fin .fin-rc {
+  position: relative; max-width: 420px; margin: var(--s3) auto var(--s6); padding: var(--s4) var(--s3) 38px; color: var(--rc-ink);
+  font-family: ui-monospace, "SF Mono", "DM Mono", Menlo, Consolas, monospace; font-size: 13.5px;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .09), transparent 7%, transparent 93%, rgb(0 0 0 / .1)),
+    linear-gradient(170deg, var(--rc-paper), var(--rc-paper2));
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
 }
-.fin .fin-drop-label b { display: block; font-weight: 700; }
-@media (max-width: 640px) {
-  .fin .fin-track { height: 150px; margin-right: 56px; }
-  .fin .fin-week::after { height: 144px; }
-  .fin .fin-drop-label { max-width: 5.5rem; }
-}
+.fin .fin-rc small { color: var(--rc-mute); }
+.fin .fin-rc .fin-num { font-family: inherit; }
+.fin .fin-rc-h1 { margin: 0; text-align: center; letter-spacing: .2em; font-weight: 700; font-size: 14px; }
+.fin .fin-rc-h2 { margin: 2px 0 var(--s2); text-align: center; color: var(--rc-mute); font-size: 12px; }
+.fin .fin-rc-tip { margin: var(--s2) 0; font-size: 11.5px; color: var(--rc-mute); line-height: 1.45; border-top: 1.5px dashed rgb(29 39 44 / .45); padding-top: var(--s2); }
+.fin .fin-rc-tip.is-c { text-align: center; border-top: 0; padding-top: 0; }
+.fin .fin-rc-sec { display: flex; justify-content: space-between; gap: var(--s2); font-size: 11.5px; letter-spacing: .1em; color: var(--rc-mute); margin: var(--s3) 0 2px; padding-bottom: 3px; border-bottom: 1px solid rgb(29 39 44 / .25); }
+.fin .fin-rc-ln { position: relative; display: flex; align-items: center; min-height: 52px; touch-action: pan-y; overflow: hidden; }
+.fin .fin-rc-in { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 0 2px; transition: transform .3s var(--ease-out); }
+.fin .fin-rc-nm { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; justify-content: center; min-height: 44px; max-width: 62%; }
+.fin .fin-rc-nm:focus-visible { outline: 3px solid #2f5f6b; outline-offset: 2px; }
+.fin .fin-rc-nm b { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin .fin-rc-nm small { font-size: 11px; }
+.fin .fin-rc-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.fin .fin-rc-dots { flex: 1; min-width: 10px; border-bottom: 1.5px dotted rgb(29 39 44 / .4); transform: translateY(6px); }
+.fin .fin-rc-pr { font-weight: 700; font-size: 14px; }
+.fin .fin-rc-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--rc-mute); font-size: 18px; background: none; border: 0; cursor: pointer; }
+.fin .fin-rc-x:hover { background: rgb(29 39 44 / .08); }
+.fin .fin-rc-x:focus-visible { outline: 3px solid #2f5f6b; }
+.fin .fin-rc-ln::after { content: ""; position: absolute; left: 0; top: calc(50% - 1px); height: 2.5px; width: 0; background: var(--rc-strike); border-radius: 2px; transform: rotate(-.7deg); transition: width .35s var(--ease-out); pointer-events: none; opacity: .85; }
+.fin .fin-rc-ln.is-out::after { width: calc(100% - 44px); }
+.fin .fin-rc-ln.is-out .fin-rc-nm, .fin .fin-rc-ln.is-out .fin-rc-pr { opacity: .5; }
+.fin .fin-rc-ln.is-due { background: linear-gradient(90deg, var(--rc-lit), rgb(86 140 168 / .08)); }
+.fin .fin-rc-ln.is-exact { background: rgb(86 140 168 / .36); }
+.fin .fin-rc .fin-flag { font-size: 11px; }
+.fin .fin-rc-tear { display: flex; align-items: center; gap: var(--s2); min-height: 32px; margin: 2px 0; border-top: 1.5px dashed var(--rc-mute); color: var(--rc-mute); font-size: 12px; padding-top: 6px; }
+.fin .fin-rc-rule { border-top: 1.5px dashed rgb(29 39 44 / .45); margin: var(--s3) 0; }
+.fin .fin-rc-tot { display: flex; justify-content: space-between; gap: var(--s2); font-weight: 700; margin: 6px 0; }
+.fin .fin-rc-tot.is-save { color: var(--rc-strike); }
+@media (min-width: 900px) { .fin .fin-rc { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .fin .fin-rc-in, .fin .fin-rc-ln::after { transition: none; } }
 
 /* The list of charges: name on the left, money on the right. */
 .fin .fin-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }

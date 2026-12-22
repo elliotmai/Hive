@@ -71,3 +71,26 @@ test('the board keeps placed notes and fills free cells around them, pinned firs
   const t = tidyMoves([{ id: 'a', board_x: 5, board_y: 6, mine: true }, { id: 'x', mine: false }]);
   assert.deepEqual(t, { moves: [{ id: 'a', x: null, y: null }], undo: [{ id: 'a', x: 5, y: 6 }] });
 });
+
+test('the drawer shows the open drawer, pinned first, and lists drawers by use', async () => {
+  const { drawerCards, drawersOf, cardOf, PAPER_NAMES } = await import('./notesModel.js');
+  const notes = [
+    { id: 'a', title: 'Hay', body: '- [ ] order\n- [x] call', labels: ['farm'], pinned: false, updated_at: '2026-12-02', mine: true, owner: 'Eli' },
+    { id: 'b', title: 'Gate', body: 'code 4417', labels: ['farm', 'house'], pinned: true, updated_at: '2026-12-01', mine: true, owner: 'Eli' },
+    { id: 'c', title: 'Old', body: '', labels: ['house'], archived: true, updated_at: '2026-11-01', mine: true, owner: 'Eli' },
+    { id: 'd', title: 'Tacos', body: 'friday', labels: [], pinned: false, updated_at: '2026-12-03', mine: false, owner: 'Dana' },
+  ];
+  assert.deepEqual(drawerCards(notes).map((n) => n.id), ['b', 'd', 'a']);
+  assert.deepEqual(drawerCards(notes, { label: 'farm' }).map((n) => n.id), ['b', 'a']);
+  assert.deepEqual(drawersOf(notes).map((d) => [d.key, d.count]), [['', 3], ['farm', 2], ['house', 1]]);
+  const list = cardOf(notes[0]);
+  assert.equal(list.list, true);
+  assert.deepEqual(list.lines, [{ t: 'order', box: true, done: false }, { t: 'call', box: true, done: true }]);
+  assert.equal(list.color, 'yellow');
+  const theirs = cardOf(notes[3]);
+  assert.equal(theirs.who.i, 'D');
+  assert.equal(theirs.list, false);
+  assert.equal(theirs.body, 'friday');
+  assert.equal(cardOf({ id: 'z', body: 'just words\nmore', labels: [] }).title, 'just words');
+  assert.equal(PAPER_NAMES.yellow, 'Ivory');
+});

@@ -6,6 +6,72 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.7',
+    date: 'December 2026',
+    items: [
+      'Auction Watch is new. Tell it in your own words what you are hunting for (like “a small touchscreen for an ESP32 project”) and Hive checks Nellis every 15 minutes, judges each lot by what it is rather than matching words, and pings your phone about good fits. Lots ride a belt toward the gavel as cardboard boxes with the name, price and place; tap one and its shipping label peels off with the condition, specs and the link to the listing. Each site has its own filters. Big Iron is watched too, with bids, asking prices and hours. Ritchie Bros blocks automated reading, so Hive can’t watch it. Hive only looks: it never bids or buys.',
+      'New apps show up on your home screen by themselves now, at the end. An app you removed stays removed.',
+      'Edit icon has 20 more symbols to pick from, and works on Hive’s own apps too.',
+    ],
+  },
+  {
+    version: '2026.12.22.6',
+    date: 'December 2026',
+    items: [
+      'Flight Watch fits a phone screen now and the best price is marked. Each chance says in words whether the price is the lowest Hive has seen or high for those dates.',
+      'Flight Watch has a map now. Every open chance is a route from your airport on a quiet world map that shows where it is day and night right now. Solid routes are under your top price, dashed ones are over it. Tap a price to open the chance: the flights its last search found (airline, flight, times, stops, price), how its price compares with earlier checks once there are three, and a Book on Google Flights link. Nothing is booked for you.',
+      'Search now checks one watch’s fares right away, under the same monthly search limit as the morning look, and the page says how many of the month’s searches are used. Airports in the watch form suggest as you type, so you can type a city as well as a code.',
+    ],
+  },
+  {
+    version: '2026.12.22.5',
+    date: 'December 2026',
+    items: [
+      'Tasks opens on a live board now. Tap the circle to finish a task (with a burst of light), tap a face to give it to someone, swipe a task right to move it on or left to step back, or hold it to drag onto a dock of statuses and people. A ring shows how much is finished, the top line says how much is up for grabs, and what your household does shows up within 30 seconds.',
+    ],
+  },
+  {
+    version: '2026.12.22.4',
+    date: 'December 2026',
+    items: [
+      'Brain is a honeycomb now. Each project is a cluster of glass cells with a cell for every session. A cell that needs you glows coral, and a working cell shows exactly what its session is doing right now: what kind of step it is, the step in plain words and how long ago. It goes quiet when a session has said nothing for five minutes. Drag, pinch or use the buttons to move around, tap a cell to open it, and Next ask flies you to what needs you.',
+      'Finances is a paper receipt now. Every recurring charge is a printed line with a dotted leader to its price. Swipe a line sideways, or press its X, to strike it out and see what you would save (nothing is canceled). Drag the line under the total to look ahead through the next 30 days and light the charges that land by then, switch between by cost and by date, and tap a line for its details.',
+    ],
+  },
+  {
+    version: '2026.12.22.3',
+    date: 'December 2026',
+    items: [
+      'Job Search Applications is a mountain trail now. Interested is at the bottom and Offer is at the summit, and every application is a token you drag to the next stop. The arrow in a stop\'s list and the stepper in an application do the same without dragging. Tap a token to open it.',
+      'Notes is a card drawer now. A steel drawer of index cards stands in front of the real sky: the front card is readable, older ones peek behind it. Drag up or down to flip, swipe sideways to change drawer (a drawer is a label), tap the front card to open it. Spread lays them out as tiles, and every gesture has a button. Type in the bar to add a card.',
+    ],
+  },
+  {
+    version: '2026.12.22.2',
+    date: 'December 2026',
+    items: [
+      'Settings has a patch bay at the top. Each linked Google account is a jack on a metal panel, and Calendar, Tasks and Household are jacks below it. Tap an account, then a tool, to plug it in or unplug it, and a sentence tells you who can see what. Unlinking, the account details and a list of every connection are one tap away.',
+      'Flight Watch is in the chatbot now. Ask what you are watching (with where you fly from, where to, what for, the top price and the nights), add a watch, change one (rename it, change its price or nights, turn it off or archive it) or delete one. Claude shows you the change first and saves it only when you say yes. It never books or buys a flight: approving a chance in Flight Watch is still what makes a trip.',
+    ],
+  },
+  {
+    version: '2026.12.22.1',
+    date: 'December 2026',
+    items: [
+      'Wren\'s Workshop is now a house at dusk or noon, whatever the real time is. Windows glow where Wren is; tap one to open that room. Slide the sky to see other hours. You can pick which Wren alerts you get in the Hall, and turn them all off in Settings, Notifications.',
+    ],
+  },
+  {
+    version: '2026.12.22',
+    date: 'December 2026',
+    items: [
+      'The Calendar day is now a sky. The dial sits on the real sky for that day: the sun and moon where they really are (with the true moon phase), stars at night, and clouds, rain or snow from the saved weather. Drag the needle to scrub the day, tap an arc to open an event, tap the ring to add one. Buttons do the same: −1h, Now, +1h. Sunrise, sunset, moon and weather are folded behind “Sun, moon and weather”.',
+      'Land is a calm aerial map now. Pick a wish list at the top and it says how many places fit. Each place is a pin with a ring for how well it matches, and the selected one shows its price and acres. Swipe the cards along the bottom (or tap the arrows) and the map moves to that place; tap a card to open it. Your rules are tucked under Change the rules until you want them, and places that miss a must stay hidden until you tap Show them. Paste a listing into the bar at the bottom to add it.',
+      'Insights has a loupe. On the Click map, drag the glass loupe over a screen to read where people tap, where taps land on nothing and where they repeat. Drag along the day bars to see one day at a time, or use the arrows and Day buttons.',
+      'Tasks are for the whole household now. A task can belong to you or to the household, and it has a project (Home, Farm, Kitchen…) and a status: Backlog, To do, Doing, Done. New Board and Backlog tabs sit next to your Deck. On a laptop, drag a card to another column; on a phone, tap a status tab or open the task. Anyone can pull from the Backlog (“Pull” puts it on you, “Take it” claims a household task nobody owns). Open a task to give it to someone, move it to another project or change its status. Press and hold to pick several and change them together. Everything has Undo, and deleted tasks wait in Projects, Recently deleted, for 30 days.',
+    ],
+  },
+  {
     version: '2026.12.20',
     date: 'December 2026',
     items: [

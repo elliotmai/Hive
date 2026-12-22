@@ -109,7 +109,7 @@ export const PAPERS = ['yellow', 'mint', 'coral', 'sky', 'lilac'];
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
 /** A note's paper: the one picked, else one chosen from its id (so it never changes between visits). */
-export const paperOf = (n) => (PAPERS.includes(n?.color) ? n.color : PAPERS[hash(n?.id) % PAPERS.length]);
+export const paperOf = (n) => (PAPERS.includes(n?.color) ? n.color : PAPERS[0]);
 
 /** A small fixed tilt in degrees (-3 to 3), from the id, so the board looks hand-pinned but never jumps. */
 export const tiltOf = (id) => ((hash(`t${id}`) % 61) - 30) / 10;
@@ -167,5 +167,45 @@ export function tidyMoves(notes) {
   return {
     moves: mine.map((n) => ({ id: n.id, x: null, y: null })),
     undo: mine.map((n) => ({ id: n.id, x: n.board_x ?? null, y: n.board_y ?? null })),
+  };
+}
+
+/* ---------- The card drawer (notesDrawer/scene.js) ---------- */
+
+/** Names for the five papers (the server keeps yellow, mint, coral, sky, lilac; they are drawn as these muted colors). */
+export const PAPER_NAMES = { yellow: 'Ivory', mint: 'Sage', coral: 'Clay', sky: 'Mist', lilac: 'Lilac' };
+
+/** The notes a drawer shows: not archived, in the open drawer (a label, or '' for all), pinned first then newest. */
+export function drawerCards(notes, { label = '' } = {}) {
+  return sortNotes(filterNotes(notes, { label, archived: false }));
+}
+
+/** Drawers are the labels in use, most used first, after "All notes". */
+export function drawersOf(notes) {
+  const live = notes.filter((n) => !n.archived);
+  const count = new Map();
+  for (const n of live) for (const l of n.labels || []) count.set(l, (count.get(l) || 0) + 1);
+  const named = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([key, n]) => ({ key, name: key, count: n }));
+  return [{ key: '', name: 'All notes', count: live.length }, ...named];
+}
+
+const WHO = ['#9fc7c2', '#c9b79a', '#b3a9d6', '#d4a9a3', '#a9c4a0', '#9db9d6'];
+const hue = (s) => WHO[hash(String(s)) % WHO.length];
+
+/** One note as the drawer draws it: a checklist (its boxes, plus any plain lines) or plain text. */
+export function cardOf(n) {
+  const lines = bodyLines(n.body || '').filter((l) => l.box || l.text.trim());
+  const list = lines.some((l) => l.box);
+  const owner = n.mine ? 'Me' : (n.owner || '?');
+  return {
+    id: n.id,
+    title: n.title || (list ? '' : lines[0]?.text) || '',
+    list,
+    lines: lines.map((l) => ({ t: l.text, box: l.box, done: l.done })),
+    body: n.title ? lines.map((l) => l.text).join('\n') : lines.slice(1).map((l) => l.text).join('\n'),
+    color: paperOf(n),
+    labels: n.labels || [],
+    pinned: Boolean(n.pinned),
+    who: { i: String(owner).slice(0, 1).toUpperCase(), c: n.mine ? '#a9d6d2' : hue(owner) },
   };
 }

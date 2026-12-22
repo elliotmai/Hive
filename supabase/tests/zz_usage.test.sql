@@ -27,6 +27,10 @@ do $$ begin
   perform core.usage_clickmap(null, null, 'hive', null, null, 30);
   raise exception 'people can call usage_clickmap';
 exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform core.usage_clickdays(null, null, 'hive', null, null, 30);
+  raise exception 'people can call usage_clickdays';
+exception when insufficient_privilege then null; end $$;
 reset role;
 
 set role service_role;
@@ -65,6 +69,14 @@ do $$ declare j jsonb := core.usage_clickmap((select id from uh), null, 'kitchen
 end $$;
 do $$ declare j jsonb := core.usage_clickmap('00000000-0000-0000-0000-00000000dead', null, 'kitchenhub', null, null, 30); begin
   if (j->>'taps')::int <> 0 then raise exception 'click map: another household sees taps'; end if;
+end $$;
+do $$ declare j jsonb := core.usage_clickdays((select id from uh), null, 'kitchenhub', 'Recipes', 'phone', 30); begin
+  if jsonb_array_length(j) <> 1 then raise exception 'click days: expected one day, got %', j; end if;
+  if (j->0->>'taps')::int <> 2 or (j->0->>'dead')::int <> 2 or jsonb_array_length(j->0->'bins') <> 1 then
+    raise exception 'click days: expected 2 dead taps in one bin: %', j; end if;
+end $$;
+do $$ declare j jsonb := core.usage_clickdays('00000000-0000-0000-0000-00000000dead', null, 'kitchenhub', null, null, 30); begin
+  if jsonb_array_length(j) <> 0 then raise exception 'click days: another household sees taps'; end if;
 end $$;
 delete from usage.events where session in ('s1', 's2') and kind in ('dead_tap') ;
 delete from usage.events where screen = 'Plan';

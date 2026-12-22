@@ -867,18 +867,18 @@ export async function keepListings(ctx, listings) {
 /* ---------------------------------------------------- phone buttons (ntfy) -- */
 
 const ACT_TTL = 14 * 24 * 3600 * 1000;
-const actMac = (body) => createHmac('sha256', env('HIVE_SIGNING_KEY') || '').update(`jobs-act.${body}`).digest('base64url');
+const actMac = (body) => createHmac('sha256', (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY')) || '').update(`jobs-act.${body}`).digest('base64url');
 
 /** A link that lets one phone button say Interested or Skip for one listing, for 14 days, with no sign-in. */
 export function actToken(uid, listing, decision, now = Date.now()) {
-  if (!env('HIVE_SIGNING_KEY')) throw new FinanceError(503, 'Hive needs HIVE_SIGNING_KEY.');
+  if (!(env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) throw new FinanceError(503, 'Hive needs HIVE_SIGNING_KEY.');
   const body = Buffer.from(JSON.stringify({ u: uid, l: listing, d: decision, x: now + ACT_TTL })).toString('base64url');
   return `${body}.${actMac(body)}`;
 }
 
 export function readActToken(token, now = Date.now()) {
   const [body, mac] = String(token || '').split('.');
-  if (!body || !mac || !env('HIVE_SIGNING_KEY')) throw new FinanceError(400, 'That link is broken.');
+  if (!body || !mac || !(env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) throw new FinanceError(400, 'That link is broken.');
   const want = Buffer.from(actMac(body)), got = Buffer.from(mac);
   if (want.length !== got.length || !timingSafeEqual(want, got)) throw new FinanceError(400, 'That link is broken.');
   let c;
@@ -973,6 +973,7 @@ export async function runScan(ctx, scanId, { claude, f = fetch, now = new Date()
     try {
       const found = await searchSources(profile, { f, env: searchEnv(ctx), clean: cleanListing, keep: (l) => plausible(profile, l) });
       counts.search = found.used.length;
+      counts.sources = found.report;
       candidates.push(...found.listings);
     } catch (e) { console.warn('[jobs] search sites failed:', e.message); }
     candidates = candidates.filter((l) => !profile.companies_avoid.some((c) => sameCompany(c, l.company)) && !blocked(profile, l));
@@ -1126,11 +1127,11 @@ export async function rescoreListings(ctx, stamp, { claude, wait = 45000, sleep 
 
 export const SCAN_PATH = '/api/jobs/scan-background';
 
-export function scanKey(secret = env('HIVE_SIGNING_KEY')) {
+export function scanKey(secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) {
   return secret ? createHmac('sha256', secret).update('hive-jobs-scan').digest('hex') : null;
 }
 
-export function scanKeyOk(given, secret = env('HIVE_SIGNING_KEY')) {
+export function scanKeyOk(given, secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) {
   const want = scanKey(secret);
   if (!want || typeof given !== 'string' || given.length !== want.length) return false;
   return timingSafeEqual(Buffer.from(given), Buffer.from(want));

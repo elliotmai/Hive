@@ -20,14 +20,14 @@ function useDialog(onClose) {
   return ref;
 }
 
-export function FolderView({ folder, origin, custom, badges = {}, editing, spare = [], onOpen, onRename, onTakeOut, onAddApp, onDelete, onClose }) {
+export function FolderView({ folder, origin, still, custom, badges = {}, editing, spare = [], onOpen, onRename, onTakeOut, onAddApp, onDelete, onClose }) {
   const ref = useDialog(onClose);
   const [name, setName] = useState(folder.name);
   const [adding, setAdding] = useState(false);
   // Bloom out of the folder's icon: start at its spot and size, then grow.
   const from = origin ? { '--fx': `${origin.left + origin.width / 2 - window.innerWidth / 2}px`, '--fy': `${origin.top + origin.height / 2 - window.innerHeight / 2}px` } : {};
   return (
-    <div className="scrim hive-layer folder-scrim" onClick={onClose}>
+    <div className={`scrim hive-layer folder-scrim${still ? ' still' : ''}`} onClick={onClose}>
       <div className="folder-open" style={from} role="dialog" aria-modal="true" aria-label={`${folder.name} folder`} ref={ref} onClick={(e) => e.stopPropagation()}>
         {editing
           ? <input className="folder-name" value={name} aria-label="Folder name" onChange={(e) => setName(e.target.value)} onBlur={() => onRename(name)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />

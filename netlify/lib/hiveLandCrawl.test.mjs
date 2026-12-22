@@ -55,6 +55,8 @@ test('crawlSite reads only new, allowed pages, newest first, one at a time', asy
   assert.deepEqual(got.map((g) => g.link), [page(2), page(1)]);
   assert.ok(!asked.some((u) => u.includes('/cri/') || u.includes('/about/')));
   await assert.rejects(() => crawlSite('https://www.zillow.com/', { f, now, wait: 0 }));
+  assert.deepEqual((await crawlSite(`${base}/sitemap.xml`, { f, now, wait: 0, states: new Set(['tx', 'ok']) })), []);
+  assert.deepEqual((await crawlSite(`${base}/sitemap.xml`, { f, now, wait: 0, states: new Set(['mt']) })).map((g) => g.link), [page(4), page(2), page(1)]);
 });
 
 test('a site that says no in robots.txt is not read', async () => {
