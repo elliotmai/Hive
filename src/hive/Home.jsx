@@ -29,8 +29,8 @@ export function AppIcon({ id, custom, size, badge }) {
   const look = appLook(id, custom);
   const Glyph = GLYPHS[look.glyph] ?? Fallback;
   return (
-    <span className="icon" style={{ '--c': look.color, ...(size ? { '--icon': `${size}px` } : {}) }}>
-      <Glyph />
+    <span className={look.image ? 'icon has-image' : 'icon'} style={{ '--c': look.color, ...(size ? { '--icon': `${size}px` } : {}) }}>
+      {look.image ? <img src={look.image} alt="" draggable="false" /> : <Glyph />}
       {badge > 0 && <span className="badge" aria-label={`${badge} waiting`}>{badge > 99 ? '99+' : badge}</span>}
     </span>
   );
