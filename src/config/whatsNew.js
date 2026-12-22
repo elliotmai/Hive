@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.3',
+    date: 'December 2026',
+    items: [
+      'Job Search Applications is a mountain trail now. Interested is at the bottom and Offer is at the summit, and every application is a token you drag to the next stop. The arrow in a stop\'s list and the stepper in an application do the same without dragging. Tap a token to open it.',
+    ],
+  },
+  {
     version: '2026.12.22.2',
     date: 'December 2026',
     items: [
