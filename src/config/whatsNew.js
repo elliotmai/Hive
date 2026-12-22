@@ -16,6 +16,7 @@ export const WHATS_NEW = [
     version: '2026.12.22.2',
     date: 'December 2026',
     items: [
+      'Settings has a patch bay at the top. Each linked Google account is a jack on a metal panel, and Calendar, Tasks and Household are jacks below it. Tap an account, then a tool, to plug it in or unplug it, and a sentence tells you who can see what. Unlinking, the account details and a list of every connection are one tap away.',
       'Flight Watch is in the chatbot now. Ask what you are watching (with where you fly from, where to, what for, the top price and the nights), add a watch, change one (rename it, change its price or nights, turn it off or archive it) or delete one. Claude shows you the change first and saves it only when you say yes. It never books or buys a flight: approving a chance in Flight Watch is still what makes a trip.',
     ],
   },
