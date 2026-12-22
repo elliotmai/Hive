@@ -7,7 +7,7 @@
  *   POST /api/notify/test  → { sent, failed }             a test to your own phone
  *   POST /api/notify/message { id } → { sent }            tell the person a Hive Brain
  *        message you just sent them is waiting (Brain's page calls this after sending)
- *   GET  /api/notify/prefs  → { prefs, apps }              your own settings
+ *   GET  /api/notify/prefs  → { prefs, apps, kinds }        your own settings (kinds: what Wren may notify about)
  *   POST /api/notify/prefs  { apps_off, quiet_start, quiet_end, time_zone } → { prefs }
  *   GET  /api/notify/app-key?app=ticketbooth → { app, key }  household owners only:
  *        the key Hive made for an app in MADE_KEYS, to paste into that app
@@ -38,7 +38,7 @@
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { NotifyError, notify, subscription, topicSecret } from '../lib/notify.mjs';
-import { APPS, cleanPrefs, isApp, prefsFor, savePrefs } from '../lib/notifyCenter.mjs';
+import { APPS, WREN_KINDS, cleanPrefs, isApp, prefsFor, savePrefs } from '../lib/notifyCenter.mjs';
 import { admin, adminRead, householdMembers, householdOf } from '../lib/household.mjs';
 import { brainCaller, notifyMessage } from '../lib/brain.mjs';
 import { hiveSession } from '../lib/hiveUser.mjs';
@@ -160,11 +160,12 @@ export async function handle(req, {
     }
     if (path === '/api/notify/prefs') {
       const apps = APPS.map(([id, name]) => ({ id, name }));
-      if (req.method === 'GET') return json(200, { prefs: (await readPrefs([user.uid]))[user.uid], apps });
+      const kinds = WREN_KINDS.map(([id, name]) => ({ id, name }));
+      if (req.method === 'GET') return json(200, { prefs: (await readPrefs([user.uid]))[user.uid], apps, kinds });
       if (req.method !== 'POST') return json(405, { error: 'GET or POST this' });
       let clean;
       try { clean = cleanPrefs(await req.json().catch(() => null)); } catch (e) { return json(e.status || 400, { error: e.message }); }
-      try { return json(200, { prefs: await writePrefs(user.uid, clean), apps }); } catch (e) {
+      try { return json(200, { prefs: await writePrefs(user.uid, clean), apps, kinds }); } catch (e) {
         console.error('[notify] saving settings failed:', e.message);
         return json(503, { error: 'Hive couldn’t save your notification settings just now. Try again in a moment.' });
       }

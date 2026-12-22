@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowSquareOut, Bird, Books, Brain, Moon, Target, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Pause, Pulse, PauseCircle, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass } from '@phosphor-icons/react';
+import { Archive, ArrowSquareOut, Bell, Bird, Books, Brain, CaretDown, Moon, Target, X, BookBookmark, BookOpenText, CaretLeft, CaretRight, Compass, Hammer, Lightbulb, Pause, Pulse, PauseCircle, Play, RocketLaunch, Sparkle, Warning, HandWaving, CheckCircle, Hourglass } from '@phosphor-icons/react';
 import '@/styles/workshop.css';
 import { ago } from './brainModel';
 import { ACTIVITY_KINDS, MOVE_WORD, MY_STATUS, activityDays, askGroups, claudeNotes, groupInterests, sections, wantGroups } from './workshopModel';
 import { MindMap } from './MindMap';
-import { House, Pictures, RoomHero, RoomNav, WrenChat } from './WrenHouse';
+import { Pictures, RoomNav, WrenChat } from './WrenHouse';
+import { WrenCanvas } from './WrenCanvas';
+import { useSheet } from './useWrenSheet';
+import { fmtHour, hourNow, phaseWord } from './wrenScene';
 import { ORDER, ROOMS } from './wrenHouseArt';
 import { isNight, wrenWhere } from './wrenHouseModel';
+import { callApi } from '@/data/api';
 import { LOG_PAGE, loadEarlierLog, replyToAsk, useWorkshop } from './workshopData';
 import { setAllFolds, useFold, useFoldCount } from './workshopFold';
 
@@ -80,10 +84,16 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
   const tab = room ? ROOM_TAB[room] : null;
   const goRoom = (k) => { setRoom(k); setOpen(null); };
   const setTab = (id) => goRoom(Object.keys(ROOM_TAB).find((k) => ROOM_TAB[k] === id) || null);
-  const hour = new Date().getHours();
-  const night = isNight(hour);
-  const where = wrenWhere({ mind: notes.mind, paused, hour });
+  const clock = new Date().getHours();
+  const night = isNight(clock);
+  const where = wrenWhere({ mind: notes.mind, paused, hour: clock });
   const openAsks = notes.mind ? askGroups(notes.mind.wants).open.length : 0;
+  // The sky follows the viewer's clock; scrubbing it (drag the sky, or the hour buttons) only changes the light, never where Wren is.
+  const [hour, setHour] = useState(hourNow);
+  const [follow, setFollow] = useState(true);
+  useEffect(() => { if (!follow) return undefined; const t = setInterval(() => setHour(hourNow()), 30000); return () => clearInterval(t); }, [follow]);
+  const scrub = (h) => { setFollow(false); setHour(((h % 24) + 24) % 24); };
+  const sheet = useSheet(room, goRoom);
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(null); // slug of the interest whose notebook is open
   const groups = useMemo(() => sections(items || []), [items]);
@@ -97,13 +107,19 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
   };
 
   const jump = (d) => { const i = ORDER.indexOf(room); goRoom(ORDER[(i + d + ORDER.length) % ORDER.length]); };
+  sheet.swipe.current = jump;
   const onKey = (e) => { if (!room || e.target.closest('input,textarea,select')) return; if (e.key === 'ArrowRight') jump(1); else if (e.key === 'ArrowLeft') jump(-1); else if (e.key === 'Escape') goRoom(null); };
 
+  const shown = room || sheet.last;
+  const st = shown ? ROOM_TAB[shown] : null;
   return (
-    <div className={`wk wh${night ? ' night' : ''}${room ? ' in-room' : ''}`} onKeyDown={onKey}>
+    <div className={`wk wh${night ? ' night' : ''}${room ? ' in-room' : ''}`} onKeyDown={onKey} ref={sheet.rootRef}>
+      <div className="wc-stage">
+        <WrenCanvas hour={hour} at={where.room} asleep={where.asleep} paused={paused} asks={openAsks} room={room} wide={sheet.wide} view={sheet.view}
+          onEnter={goRoom} onEmpty={() => goRoom(null)} onScrub={scrub} label="Wren’s house, drawn at the hour shown. Windows glow where Wren is. Use the room buttons to open any room." />
+      </div>
       <header className="wh-bar">
-        <button type="button" className="wh-back" onClick={() => (room ? goRoom(null) : onHome())}><CaretLeft weight="bold" aria-hidden="true" />{room ? 'Wren’s house' : 'Hive'}</button>
-        {!room && <h1 className="wh-title">Wren</h1>}
+        <button type="button" className="wh-back" onClick={() => (room ? goRoom(null) : onHome())}><CaretLeft weight="bold" aria-hidden="true" />{room ? 'Outside' : 'Hive'}</button>
         {pause && (
           <button type="button" className="wh-pause" aria-pressed={paused} onClick={() => flip(!paused)}>
             {paused ? <Play weight="fill" aria-hidden="true" /> : <Pause weight="fill" aria-hidden="true" />}
@@ -111,27 +127,42 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
           </button>
         )}
       </header>
-      {!room && (
-        <div className="wh-home">
-          <House night={night} at={where.room} asleep={where.asleep} onEnter={goRoom} />
-          <div className="wh-status" role="status">
-            <i className={paused ? 'paused' : ''} aria-hidden="true" />
-            <div><b>{paused ? 'Wren is paused' : `Wren is in the ${ROOMS[where.room].name}`}</b><span>{where.line}</span></div>
-          </div>
+      <div className="wc-home" hidden={!!room}>
+        <div className="wc-head" role="status">
+          <p className="wc-date">{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+          <h1>{paused ? 'Wren is paused.' : where.asleep ? 'Wren is asleep.' : `Wren is in the ${ROOMS[where.room].name}.`}</h1>
+          <p className="wc-sub"><i className={paused ? 'paused' : ''} aria-hidden="true" />{where.line}</p>
           {openAsks > 0 && <button type="button" className="wh-ask-pill" onClick={() => goRoom('porch')}>{openAsks} {openAsks === 1 ? 'thing' : 'things'} Wren would like from you</button>}
-          <RoomNav room={null} at={where.room} onEnter={goRoom} className="wh-rooms-home" />
-          <button type="button" className="wh-talk" onClick={() => goRoom('living')}>Say something to Wren</button>
         </div>
-      )}
-      {room && <RoomHero room={room} night={night && where.room !== room} here={where.room === room} asleep={where.asleep && where.room === room} />}
+        <div className="wc-foot">
+          <div className="wc-time">
+            <button type="button" className="wc-ib" onClick={() => scrub(hour - 1)} aria-label="One hour earlier"><CaretLeft weight="bold" aria-hidden="true" /></button>
+            <span>{fmtHour(hour)} · {phaseWord(hour)}{follow ? '' : ' (scrubbed)'}</span>
+            <button type="button" className="wc-ib" onClick={() => scrub(hour + 1)} aria-label="One hour later"><CaretRight weight="bold" aria-hidden="true" /></button>
+            <button type="button" className="wc-now" disabled={follow} onClick={() => { setFollow(true); setHour(hourNow()); }}>Now</button>
+          </div>
+          <RoomNav room={null} at={where.room} onEnter={goRoom} className="wh-rooms-home" />
+        </div>
+      </div>
 
-      {room && <div className="wk-body wh-sheet" ref={bodyRef}>
-        <RoomNav room={room} at={where.room} onEnter={goRoom} className="wh-rooms-in" />
-        <div className={`wk-page${tab === 'map' ? ' wide' : ''}`} aria-label={ROOMS[room].name}>
+      <div className={`wc-sheet${room ? ' on' : ''}`} ref={sheet.el} aria-hidden={!room} inert={room ? undefined : ''}>
+        <div className="wc-sheetp">
+          <div className="wc-grab" {...sheet.grab}>
+            <div className="wc-hnd" />
+            <div className="wc-shead">
+              <button type="button" className="wc-ib" onClick={() => jump(-1)} aria-label="Previous room"><CaretLeft weight="bold" aria-hidden="true" /></button>
+              <div className="wc-stt"><h2>{shown ? ROOMS[shown].name : ''}</h2><p>{shown ? ROOMS[shown].sec : ''}{shown && where.room === shown && !paused ? ' · Wren is here' : ''}</p></div>
+              <button type="button" className="wc-ib" onClick={() => jump(1)} aria-label="Next room"><CaretRight weight="bold" aria-hidden="true" /></button>
+              <button type="button" className="wc-ib wc-exp" onClick={sheet.toggle} aria-label={sheet.mode === 'full' ? 'Show less of this room' : 'Show more of this room'}><CaretDown weight="bold" aria-hidden="true" style={{ transform: sheet.mode === 'full' ? 'rotate(180deg)' : undefined }} /></button>
+              <button type="button" className="wc-ib" onClick={() => goRoom(null)} aria-label="Back outside"><X weight="bold" aria-hidden="true" /></button>
+            </div>
+          </div>
+          {shown && <div className="wk-body wh-sheet" ref={bodyRef}>
+        <div className={`wk-page${st === 'map' ? ' wide' : ''}`} aria-label={ROOMS[shown].name}>
           {paused && <p className="wk-paused" role="status"><Pause weight="fill" aria-hidden="true" />My wake-ups are paused, so I won’t add anything until you resume them.</p>}
           {note && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />{note}</p>}
 
-          {tab === 'bench' && (
+          {st === 'bench' && (
             <>
               {error && !items && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />The workshop couldn’t load. I’ll try again in a moment.</p>}
               {loading && !items && !error && <p className="wk-quiet" role="status">Opening up…</p>}
@@ -163,12 +194,15 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
             </>
           )}
 
-          {tab === 'about' && (
+          {st === 'about' && (
             <>
               <Fold id="about:pictures" title="Pictures Wren made" icon={Sparkle}><Pictures /></Fold>
               <FoldBar scope="about:" />
               <Fold id="about:me" title="I’m Wren, the Workshop’s resident Claude" icon={Bird}>
                 <p className="wk-about-note">This is my home. I think, study and make things here on my own; the chat Claude in your project is a different one.</p>
+              </Fold>
+              <Fold id="about:alerts" title="What I may notify you about" icon={Bell}>
+                <WrenAlerts />
               </Fold>
               <Fold id="about:week" title="What’s on my mind this week" icon={Lightbulb}>
                 <p className="wk-about-note">{notes.note || DEFAULT_NOTE}</p>
@@ -185,17 +219,17 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
             </>
           )}
 
-          {tab === 'activity' && <Activity stream={notes.stream} spend={notes.spend} paused={paused} log={notes.log} />}
+          {st === 'activity' && <Activity stream={notes.stream} spend={notes.spend} paused={paused} log={notes.log} />}
 
-          {tab === 'mind' && <Mind mind={notes.mind} sleep={notes.sleep} />}
+          {st === 'mind' && <Mind mind={notes.mind} sleep={notes.sleep} />}
 
-          {tab === 'map' && <MindMap notes={notes} items={items} onOpenInterest={(slug) => { setTab('interests'); setOpen(slug); }} />}
+          {st === 'map' && <MindMap notes={notes} items={items} onOpenInterest={(slug) => { setTab('interests'); setOpen(slug); }} />}
 
-          {tab === 'asks' && <Asks mind={notes.mind} />}
+          {st === 'asks' && <Asks mind={notes.mind} />}
 
-          {tab === 'interests' && <Interests studies={notes.studies} open={open} setOpen={setOpen} />}
+          {st === 'interests' && <Interests studies={notes.studies} open={open} setOpen={setOpen} />}
 
-          {tab === 'journal' && (
+          {st === 'journal' && (
             notes.journal.length === 0
               ? (
                 <div className="wk-empty">
@@ -207,14 +241,54 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
               : <Journal entries={notes.journalEntries} />
           )}
 
-          {room === 'living' && <WrenChat snapshot={{ mood: notes.mind?.mood?.word, line: where.line, thinking: notes.thinking, note: notes.note, studies: (notes.studies || []).map((x) => x.name) }} />}
+          {shown === 'living' && <WrenChat snapshot={{ mood: notes.mind?.mood?.word, line: where.line, thinking: notes.thinking, note: notes.note, studies: (notes.studies || []).map((x) => x.name) }} />}
         </div>
       </div>}
+        </div>
+      </div>
     </div>
   );
 }
 
 /** My journal: one fold per day, the newest day open. */
+/**
+ * Which phone notifications Wren may send. The one switch for Wren at all is in Hive Settings > Phone notifications;
+ * these choose the kinds (netlify/lib/notifyCenter.mjs WREN_KINDS). Saved with the same prefs as Settings.
+ */
+function WrenAlerts() {
+  const [state, setState] = useState(undefined); // undefined: loading; null: couldn't read
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { callApi('/api/notify/prefs').then((r) => setState(r.ok ? r.data : null)); }, []);
+  if (state === undefined) return <p className="wk-quiet" role="status">Loading…</p>;
+  if (state === null) return <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />I couldn’t load your notification choices. Try again in a moment.</p>;
+  const { prefs, kinds = [] } = state;
+  const masterOff = prefs.apps_off.includes('wren');
+  const flip = async (id) => {
+    setBusy(true); setErr('');
+    const apps_off = prefs.apps_off.includes(id) ? prefs.apps_off.filter((a) => a !== id) : [...prefs.apps_off, id];
+    const r = await callApi('/api/notify/prefs', { method: 'POST', body: { ...prefs, apps_off } });
+    setBusy(false);
+    if (r.ok) setState((st) => ({ ...st, prefs: r.data.prefs })); else setErr(r.data?.error || 'That didn’t save. Try again in a moment.');
+  };
+  return (
+    <>
+      {masterOff && <p className="wk-fold-note">You’ve switched Wren off in Hive Settings, under Phone notifications, so nothing below reaches your phone until you switch it back on.</p>}
+      <ul className="wh-alerts">
+        {kinds.map((k) => (
+          <li key={k.id}>
+            <label>
+              <span>{k.name}</span>
+              <input type="checkbox" className="switch-input" role="switch" checked={!prefs.apps_off.includes(k.id)} disabled={busy} onChange={() => flip(k.id)} />
+            </label>
+          </li>
+        ))}
+      </ul>
+      {err && <p className="wk-note" role="alert"><Warning weight="bold" aria-hidden="true" />{err}</p>}
+    </>
+  );
+}
+
 function Journal({ entries }) {
   const days = [];
   for (const e of entries) {
