@@ -119,7 +119,7 @@ const READERS = {
   async usajobs({ f, titles, places, env }) {
     const out = [];
     const headers = { Host: 'data.usajobs.gov', 'User-Agent': env.USAJOBS_CONTACT, 'Authorization-Key': env.USAJOBS_KEY };
-    for (const t of titles.slice(0, 3)) for (const p of places.slice(0, 2)) {
+    for (const t of titles.slice(0, 5)) for (const p of places.slice(0, 2)) {
       const j = await get(f, `https://data.usajobs.gov/api/search?${q({ Keyword: t, LocationName: p || undefined, ResultsPerPage: 25 })}`, headers);
       for (const it of j?.SearchResult?.SearchResultItems || []) {
         const d = it.MatchedObjectDescriptor || {};
@@ -147,12 +147,13 @@ export async function searchSources(profile, { f = fetch, env = process.env, cle
   const titles = (profile.titles || []).length ? profile.titles : (profile.fields || []);
   if (!titles.length) return { listings: [], used: [] };
   const places = (profile.locations || []).length ? profile.locations : [''];
-  const used = [], listings = [], seen = new Set();
+  const used = [], listings = [], seen = new Set(), report = [];
   for (const s of SOURCES) {
     if (!has(s, env)) continue;
     if (s.remote && profile.remote === 'onsite') continue;
     let raw = [];
-    try { raw = await READERS[s.id]({ f, titles, places, env }); } catch { raw = []; }
+    let error = '';
+    try { raw = await READERS[s.id]({ f, titles, places, env }); } catch (e) { raw = []; error = String(e?.message || e).slice(0, 80); }
     let n = 0;
     for (const r of raw) {
       const l = clean(r, s.id);
@@ -162,7 +163,8 @@ export async function searchSources(profile, { f = fetch, env = process.env, cle
       if (++n >= perSource) break;
     }
     if (raw.length) used.push(s.id);
+    report.push({ id: s.id, raw: raw.length, kept: n, ...(error ? { error } : {}) });
     if (listings.length >= total) break;
   }
-  return { listings: listings.slice(0, total), used };
+  return { listings: listings.slice(0, total), used, report };
 }
