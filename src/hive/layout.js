@@ -48,6 +48,7 @@ export function defaultLayout() {
     ],
     dock: [app('board'), app('kitchenhub'), app('wander'), app('learnleaf')],
     custom: {},
+    known: [], // nothing placed on purpose yet: any app missing here is added by normalize
   };
 }
 
@@ -423,9 +424,14 @@ export function normalize(stored, appIds, widgetIds) {
   const grid = clean(stored.grid, false);
   // Upgrading from version 1: the Settings app is new, so put it on the home screen.
   if (stored.v === 1 && appIds.includes('settings') && !seen.has('settings')) grid.push(app('settings'));
+  // Apps added to Hive since this layout was last saved go on the end of the home screen by themselves.
+  // `known` is every app the layout has had the chance to place, so one you removed stays removed. A layout
+  // saved before this existed has no list: treat every app as known then, rather than refill what you cleared.
+  const known = Array.isArray(stored.known) ? stored.known : appIds;
+  for (const id of appIds) if (!known.includes(id) && !seen.has(id)) { seen.add(id); grid.push(app(id)); }
   const custom = {};
   for (const [id, c] of Object.entries(stored.custom && typeof stored.custom === 'object' ? stored.custom : {})) {
     if (appIds.includes(id) && c && typeof c === 'object') custom[id] = c;
   }
-  return tidy({ v: 3, grid, dock, custom });
+  return tidy({ v: 3, grid, dock, custom, known: [...appIds] });
 }

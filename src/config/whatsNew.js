@@ -6,6 +6,14 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.7',
+    date: 'December 2026',
+    items: [
+      'New apps show up on your home screen by themselves now, at the end. An app you removed stays removed.',
+      'Edit icon has 20 more symbols to pick from, and works on Hive’s own apps too.',
+    ],
+  },
+  {
     version: '2026.12.22.6',
     date: 'December 2026',
     items: [
