@@ -3,45 +3,61 @@
  *
  *   GET    /api/tasks[?household=1][&sync=1]   → { tasks, accounts, problems }
  *            sync=1 first trades changes with every linked account that has Tasks on
- *   POST   /api/tasks   { title, notes?, due?, accountId?, shared? } → { id }
- *   PATCH  /api/tasks   { id, ...fields that change, done? } → { ok }
- *   DELETE /api/tasks   { id } → { ok }
+ *   GET    /api/tasks?board=1                  → the above plus household tasks, projects, members, me
+ *   GET    /api/tasks?task=<id>                → { events } what happened to one task
+ *   GET    /api/tasks?trash=1                  → { trash } deleted tasks that can come back
+ *   POST   /api/tasks   { title, notes?, due?, accountId?, shared?, status?, project_id?, owner? } → { id }
+ *   PATCH  /api/tasks   { id | ids, ...fields that change, done?, status?, project_id?, owner? } → { ok }
+ *   PATCH  /api/tasks   { id, restore: true } → brings a deleted task back
+ *   DELETE /api/tasks   { id | ids } → { ok }
+ *   POST   /api/tasks/projects   { name, color?, icon?, shared? } → { id };  PATCH { id, name?, color?, icon?, archived? }
  *
- * Signed in with your Hive session. Only your own tasks can be changed;
- * another person's shared ones are for looking.
+ * Signed in with your Hive session. You change your own tasks and any household
+ * task; another person's private shared ones are for looking.
  */
 import { contextFor } from '../lib/actions/index.mjs';
 import { denFor } from '../lib/finances.mjs';
-import { TaskError, changeTask, createTask, deleteTask, load, syncAll } from '../lib/hiveTasks.mjs';
+import { TaskError, changeMany, changeProject, changeTask, createProject, createTask, deleteMany, listTrash, load, loadBoard, readEvents, restoreTask, syncAll } from '../lib/hiveTasks.mjs';
 import { householdMembers, householdOf } from '../lib/household.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
-export const config = { path: ['/api/tasks'] };
+export const config = { path: ['/api/tasks', '/api/tasks/projects'] };
 
 const membersOf = async (uid) => {
   const hid = await householdOf(uid);
   return hid ? householdMembers(hid) : [];
 };
 
-export async function handle(req, { verify = verifySupabaseToken, context = contextFor, members = membersOf, ...deps } = {}) {
+export async function handle(req, { verify = verifySupabaseToken, context = contextFor, members = membersOf, hid = householdOf, ...deps } = {}) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
   try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
   if (person.screen) return json(403, { error: 'Sign in as a person to see your tasks.' });
   const q = new URL(req.url).searchParams;
   const ctx = context(person);
-  const call = { den: denFor(ctx), ...deps };
+  const call = { den: denFor(ctx), members, hid, ...deps };
+  const projects = new URL(req.url).pathname.endsWith('/projects');
   try {
     if (req.method === 'GET') {
+      if (q.get('task')) return json(200, { events: await readEvents(ctx, q.get('task')) });
+      if (q.get('trash') === '1') return json(200, { trash: await listTrash(ctx) });
       const problems = q.get('sync') === '1' ? await syncAll(ctx, call) : [];
-      const out = await load(ctx, { household: q.get('household') === '1' }, { members, contextOf: context });
+      const opts = { household: q.get('household') === '1' };
+      const out = q.get('board') === '1' ? await loadBoard(ctx, opts, { members, contextOf: context, hid }) : await load(ctx, opts, { members, contextOf: context });
       return json(200, { ...out, problems });
     }
-    const fn = { POST: createTask, PATCH: changeTask, DELETE: deleteTask }[req.method];
+    const body0 = await req.json().catch(() => ({}));
+    const body = body0 && typeof body0 === 'object' ? body0 : {};
+    if (projects) {
+      const pf = { POST: createProject, PATCH: changeProject }[req.method];
+      if (!pf) return json(405, { error: 'Not allowed' });
+      return json(200, await pf(ctx, body, call));
+    }
+    if (req.method === 'PATCH' && body.restore) return json(200, await restoreTask(ctx, body));
+    const fn = { POST: createTask, PATCH: Array.isArray(body.ids) ? changeMany : changeTask, DELETE: deleteMany }[req.method];
     if (!fn) return json(405, { error: 'Not allowed' });
-    const body = await req.json().catch(() => ({}));
-    return json(200, await fn(ctx, body && typeof body === 'object' ? body : {}, call));
+    return json(200, await fn(ctx, body, call));
   } catch (e) {
     if (e instanceof TaskError) return json(e.status, { error: e.message });
     if (e.constructor?.name === 'Unconfigured') return json(503, { error: e.message });

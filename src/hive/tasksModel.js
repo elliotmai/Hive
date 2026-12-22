@@ -114,7 +114,7 @@ export const dueText = (due) => (due ? parseDate(due).toLocaleDateString(undefin
  * only (`farOff` counts them). `at` and `of` are the "3 of 7" counter.
  */
 export function deckOf(tasks, today, handled = new Set()) {
-  const mine = tasks.filter((t) => t.mine && !t.done);
+  const mine = tasks.filter((t) => t.mine && !t.done && t.status !== 'backlog');
   const groups = groupTasks(mine, today);
   const pick = (k) => groups.find((g) => g.key === k)?.tasks || [];
   const all = [...pick('late'), ...pick('today'), ...pick('soon'), ...pick('none')];
@@ -124,3 +124,87 @@ export function deckOf(tasks, today, handled = new Set()) {
 
 /** The day after `today` (YYYY-MM-DD). */
 export const nextDay = (today) => iso(addDays(parseDate(today), 1));
+
+/* ------------------------------------------------------------------------
+ * The board: projects, statuses and who does what (TaskBoard.jsx).
+ * A task has a status (backlog, to do, doing, done), maybe a project, and an
+ * owner: a person (`assignee_id`), or the household when it is a pool task
+ * (`pool`) that nobody has taken yet.
+ * ------------------------------------------------------------------------ */
+
+export const STATUSES = [['backlog', 'Backlog'], ['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done']];
+export const statusLabel = (k) => STATUSES.find(([key]) => key === k)?.[1] || 'To do';
+
+/** A task's status, also for old ones that only have `done`. */
+export const statusOf = (t) => (t.done ? 'done' : t.status && t.status !== 'done' ? t.status : 'todo');
+
+/** The tasks the board shows: yours, and the household's. Another person's private shared ones stay in the list. */
+export const boardTasks = (tasks) => tasks.filter((t) => t.pool || t.mine);
+
+/**
+ * Narrow tasks by project (`null` = all, `'none'` = no project) and by who
+ * (`mine`, `household` = nobody's yet, `everyone`).
+ */
+export function filterTasks(tasks, { project = null, who = 'everyone' } = {}) {
+  return tasks.filter((t) => {
+    if (project === 'none' ? t.project_id : project && t.project_id !== project) return false;
+    if (who === 'mine') return t.mine;
+    if (who === 'household') return t.pool && !t.assignee_id;
+    return true;
+  });
+}
+
+const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.title.localeCompare(b.title);
+
+/** Board tasks in four columns. Done keeps the last two weeks, newest first. */
+export function columnsOf(tasks) {
+  const by = { backlog: [], todo: [], doing: [], done: [] };
+  for (const t of tasks) by[statusOf(t)].push(t);
+  for (const k of ['backlog', 'todo', 'doing']) by[k].sort(byDue);
+  by.done.sort((a, b) => String(b.done_at || '').localeCompare(String(a.done_at || '')));
+  return STATUSES.map(([key, label]) => ({ key, label, tasks: by[key] }));
+}
+
+/** Backlog tasks grouped by project (no project last); projects in their own order. */
+export function backlogGroups(tasks, projects) {
+  const open = tasks.filter((t) => statusOf(t) === 'backlog');
+  const groups = projects.filter((p) => !p.archived).map((p) => ({ key: p.id, project: p, tasks: open.filter((t) => t.project_id === p.id).sort(byDue) }));
+  const known = new Set(projects.map((p) => p.id));
+  groups.push({ key: 'none', project: null, tasks: open.filter((t) => !t.project_id || !known.has(t.project_id)).sort(byDue) });
+  return groups.filter((g) => g.tasks.length);
+}
+
+/** What to send to take a task: it becomes yours and moves to "to do" unless it is already moving. */
+export const pullChange = (t) => ({ owner: 'me', status: statusOf(t) === 'backlog' ? 'todo' : statusOf(t) });
+
+/** What an owner choice means for the API: a person's id, 'me', or 'household'. A backlog task given to nobody stays in the backlog. */
+export function ownerChange(t, owner) {
+  if (owner === 'backlog') return { owner: 'household', status: 'backlog' };
+  return { owner };
+}
+
+/** Who a task is with, in words: "You", "Katy", "Household". */
+export function ownerName(t, me, members = []) {
+  if (!t.pool) return t.mine ? 'You' : t.owner || 'Someone';
+  if (!t.assignee_id) return 'Household';
+  if (t.assignee_id === me) return 'You';
+  return members.find((m) => m.id === t.assignee_id)?.name || t.owner || 'Someone';
+}
+
+/** One or two letters for a face. */
+export const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+
+/** The list view's tasks: yours, unowned household ones, and others' only while "household" is on. */
+export const listTasks = (tasks, household) => tasks.filter((t) => (t.mine ? true : t.pool ? (!t.assignee_id || household) : household));
+
+/** Status counts for the phone tabs. */
+export const countBy = (tasks) => Object.fromEntries(STATUSES.map(([k]) => [k, tasks.filter((t) => statusOf(t) === k).length]));
+
+/** The sentence under a task's activity line: "Katy moved it to Doing". */
+export function eventText(e, nameOf) {
+  const who = nameOf(e.who);
+  if (e.kind === 'status') return `${who} moved it to ${statusLabel(e.detail)}`;
+  if (e.kind === 'owner') return e.detail === 'household' ? `${who} gave it to the household` : `${who} gave it to ${nameOf(e.detail)}`;
+  if (e.kind === 'created') return `${who} created it. ${e.detail}`.trim();
+  return `${who} changed it`;
+}
