@@ -6,10 +6,19 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.1',
+    date: 'December 2026',
+    items: [
+      'Wren\'s Workshop is now a house at dusk or noon, whatever the real time is. Windows glow where Wren is; tap one to open that room. Slide the sky to see other hours. You can pick which Wren alerts you get in the Hall, and turn them all off in Settings, Notifications.',
+    ],
+  },
+  {
     version: '2026.12.22',
     date: 'December 2026',
     items: [
       'The Calendar day is now a sky. The dial sits on the real sky for that day: the sun and moon where they really are (with the true moon phase), stars at night, and clouds, rain or snow from the saved weather. Drag the needle to scrub the day, tap an arc to open an event, tap the ring to add one. Buttons do the same: −1h, Now, +1h. Sunrise, sunset, moon and weather are folded behind “Sun, moon and weather”.',
+      'Land is a calm aerial map now. Pick a wish list at the top and it says how many places fit. Each place is a pin with a ring for how well it matches, and the selected one shows its price and acres. Swipe the cards along the bottom (or tap the arrows) and the map moves to that place; tap a card to open it. Your rules are tucked under Change the rules until you want them, and places that miss a must stay hidden until you tap Show them. Paste a listing into the bar at the bottom to add it.',
+      'Insights has a loupe. On the Click map, drag the glass loupe over a screen to read where people tap, where taps land on nothing and where they repeat. Drag along the day bars to see one day at a time, or use the arrows and Day buttons.',
       'Tasks are for the whole household now. A task can belong to you or to the household, and it has a project (Home, Farm, Kitchen…) and a status: Backlog, To do, Doing, Done. New Board and Backlog tabs sit next to your Deck. On a laptop, drag a card to another column; on a phone, tap a status tab or open the task. Anyone can pull from the Backlog (“Pull” puts it on you, “Take it” claims a household task nobody owns). Open a task to give it to someone, move it to another project or change its status. Press and hold to pick several and change them together. Everything has Undo, and deleted tasks wait in Projects, Recently deleted, for 30 days.',
     ],
   },

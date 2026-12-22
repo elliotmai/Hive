@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, ArrowsClockwise, ArrowUDownLeft, Bug, CheckCircle, Desktop, DeviceMobile, DeviceTablet, Devices,
+  ArrowRight, ArrowsClockwise, CaretLeft, CaretRight, ArrowUDownLeft, Bug, CheckCircle, Desktop, DeviceMobile, DeviceTablet, Devices,
   EyeSlash, HandTap, Hourglass, MinusCircle, Question, SignOut, Sparkle, Ticket, Warning, WarningCircle,
 } from '@phosphor-icons/react';
 import '@/styles/insights.css';
@@ -8,7 +8,7 @@ import { PERSONAL_APPS, TRACKED, appLabel, coverage } from '@/config/tracking';
 import { AppShell, DetailSheet, Module, ShellButton } from './shell';
 import { useHiveUser } from './account';
 import { fileTicket, loadClickmap, loadInsights, loadRead } from './usage';
-import { ghostSrc, heatColor, ignoreKey, isGhost } from './insightsModel';
+import { ghostSrc, heatColor, heatFor, ignoreKey, isGhost, rulerOf, spotsOf, underLoupe } from './insightsModel';
 
 /**
  * Insights: how the household uses Hive and its apps, from public/hive-track.js.
@@ -183,9 +183,12 @@ function ClickMap({ app, days, person, people, nonce }) {
   const [layers, setLayers] = useState({ heat: true, dots: true });
   const [res, setRes] = useState({ loading: true });
   const [open, setOpen] = useState(null);
+  const [sel, setSel] = useState(null); // one day of the period (index into the ruler), or null for all of it
+  const [lens, setLens] = useState({ x: 50, y: 60 });
 
   // A new app starts on its busiest screen.
   useEffect(() => { setScreen(null); }, [app]);
+  useEffect(() => { setSel(null); }, [app, screen, device, days, person]);
 
   useEffect(() => {
     if (!app) return undefined;
@@ -198,11 +201,11 @@ function ClickMap({ app, days, person, people, nonce }) {
       // No screen picked yet: take the busiest and load again for just that one.
       if (!screen && data?.screens?.length) { setScreen(data.screens[0].screen ?? ''); return; }
       setRes({ loading: false, data });
+      if (!screen || screen === (data?.screens?.[0]?.screen ?? '')) { const first = spotsOf(data?.targets, data?.spots)[0]; if (first) setLens({ x: first.x, y: first.y }); }
     });
     return () => { live = false; };
   }, [app, days, person, device, screen, nonce]);
 
-  if (!app) return <Empty title="Nothing tapped yet">Taps show up here once people use an app.</Empty>;
   const data = res.data;
   const byDevice = new Map((data?.devices || []).map((x) => [x.device, x.taps]));
   const dev = DEVICES.find((x) => x.key === device);
@@ -212,6 +215,18 @@ function ClickMap({ app, days, person, people, nonce }) {
   const opened = app === 'hive' && typeof screen === 'string' && screen.startsWith('app/') ? screen.slice(4) : null;
   const personal = PERSONAL_APPS.has(app) || (!!opened && PERSONAL_APPS.has(opened));
   const named = (uid) => people.find((p) => p.id === uid)?.name;
+  const ruler = useMemo(() => rulerOf(data?.byDay, days), [data, days]);
+  const heat = useMemo(() => heatFor(data, ruler, sel), [data, ruler, sel]);
+  const list = useMemo(() => spotsOf(data?.targets, data?.spots), [data]);
+  const under = underLoupe(lens, list);
+  const step = (d) => {
+    if (!list.length) return;
+    const i = under ? list.indexOf(under) : -1;
+    const n = list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length];
+    setLens({ x: n.x, y: n.y });
+  };
+  const dayTaps = sel == null ? null : ruler[sel];
+  if (!app) return <Empty title="Nothing tapped yet">Taps show up here once people use an app.</Empty>;
 
   return (
     <div className="ins-map">
@@ -240,9 +255,31 @@ function ClickMap({ app, days, person, people, nonce }) {
         </div>
       </div>
 
+      <div className="ins-lens-head">
+        <div className="ins-lens-read" aria-live="polite">
+          <small>{screenName(app, screen)}</small>
+          <h2>{under ? (under.name || 'A spot with no name') : 'Nothing under the loupe'}</h2>
+          <p>
+            {under
+              ? <><b className="num">{under.n}</b> {under.k === 'tap' ? (under.n === 1 ? 'tap' : 'taps') : under.k === 'dead_tap' ? 'taps that did nothing' : 'rapid repeat taps'}
+                {under.people ? `, ${plural(under.people, 'person', 'people')}` : ''} in {days} days</>
+              : 'Drag the loupe over a button or a ring.'}
+            {dayTaps && <> · {dayTaps.date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}: <b className="num">{dayTaps.taps}</b> taps</>}
+          </p>
+        </div>
+        <div className="ins-lens-nav">
+          <button type="button" className="ins-ib" onClick={() => step(-1)} disabled={!list.length} aria-label="Previous spot"><CaretLeft size={22} weight="bold" aria-hidden="true" /></button>
+          <button type="button" className="ins-ib" onClick={() => step(1)} disabled={!list.length} aria-label="Next spot"><CaretRight size={22} weight="bold" aria-hidden="true" /></button>
+        </div>
+      </div>
+
       <div className="ins-map-main">
-        <Stage app={app} screen={screen} dev={dev} personal={personal} heat={layers.heat ? data?.heat || [] : []}
-          spots={layers.dots ? spots : []} onSpot={setOpen} busy={res.loading} />
+        <div className="ins-stage-col">
+          <Stage app={app} screen={screen} dev={dev} personal={personal} heat={layers.heat ? heat : []}
+            spots={layers.dots ? spots : []} onSpot={setOpen} busy={res.loading} lens={lens} setLens={setLens}
+            onDay={(d) => setSel((v) => (v == null ? (d > 0 ? 0 : ruler.length - 1) : Math.min(ruler.length - 1, Math.max(0, v + d))))} />
+          <Ruler ruler={ruler} sel={sel} setSel={setSel} />
+        </div>
 
         <aside className="ins-map-side">
           {res.error && <Empty title="Click map couldn’t load">{res.error}</Empty>}
@@ -303,9 +340,12 @@ function ClickMap({ app, days, person, people, nonce }) {
 }
 
 /** The screen as people saw it, with a heat map and dead-tap dots on top. */
-function Stage({ app, screen, dev, personal, heat, spots, onSpot, busy }) {
+function Stage({ app, screen, dev, personal, heat, spots, onSpot, busy, lens, setLens, onDay }) {
   const box = useRef(null);
   const canvas = useRef(null);
+  const lensCanvas = useRef(null);
+  const drag = useRef(null);
+  const [dragging, setDragging] = useState(false);
   const frame = useRef(null);
   const [w, setW] = useState(0);
   // Never a backdrop inside a backdrop: Hive drawn here would otherwise open its own Insights in a loop.
@@ -368,12 +408,48 @@ function Stage({ app, screen, dev, personal, heat, spots, onSpot, busy }) {
       px[i - 3] = cr; px[i - 2] = cg; px[i - 1] = cb; px[i] = ca;
     }
     g.putImageData(img, 0, 0);
+    const lc = lensCanvas.current;
+    if (lc) { lc.width = c.width; lc.height = c.height; lc.getContext('2d').drawImage(c, 0, 0); }
   }, [heat, w, h]);
+
+  // The loupe follows the hand: press anywhere on the screen and drag. Arrow keys move it, Page up and down change the day.
+  const K = 2.2;
+  const R = Math.max(46, Math.min(84, w * 0.26));
+  const cx = (lens.x / 100) * w, cy = (lens.y / 100) * h;
+  const at = (e) => {
+    const r = box.current.querySelector('.ins-stage').getBoundingClientRect();
+    return { x: Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)), y: Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100)) };
+  };
+  const down = (e) => {
+    if (e.target.closest('.ins-spot') || !w) return;
+    const p = at(e);
+    const inside = Math.hypot((p.x - lens.x) / 100 * w, (p.y - lens.y) / 100 * h) < R * 1.2;
+    drag.current = inside ? { dx: lens.x - p.x, dy: lens.y - p.y } : { dx: 0, dy: 0 };
+    if (!inside) setLens(p);
+    setDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move = (e) => {
+    if (!drag.current) return;
+    const p = at(e);
+    setLens({ x: Math.min(100, Math.max(0, p.x + drag.current.dx)), y: Math.min(100, Math.max(0, p.y + drag.current.dy)) });
+  };
+  const up = () => { drag.current = null; setDragging(false); };
+  const key = (e) => {
+    const st = e.shiftKey ? 12 : 3;
+    const m = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
+    if (m) { e.preventDefault(); setLens((l) => ({ x: Math.min(100, Math.max(0, l.x + m[0])), y: Math.min(100, Math.max(0, l.y + m[1])) })); }
+    else if (e.key === 'PageUp') { e.preventDefault(); onDay(-1); }
+    else if (e.key === 'PageDown') { e.preventDefault(); onDay(1); }
+  };
 
   const top = Math.max(1, ...spots.map((s) => s.n));
   return (
     <div className={`ins-stage-wrap is-${dev.key}`} ref={box}>
-      <div className={`ins-stage ${busy ? 'is-busy' : ''}`} style={{ height: h || undefined }}>
+      <div className={`ins-stage ${busy ? 'is-busy' : ''}`} style={{ height: h || undefined }}
+        tabIndex={0} role="application" aria-label="Screen with a loupe. Drag to move the loupe, or use the arrow keys. Page up and page down change the day."
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}>
+        <div className="ins-clip">
         {src && w > 0 ? (
           <div className="ins-ghost" style={{ width: dev.w, height: dev.h, transform: `scale(${scale})` }}>
             <iframe ref={frame} key={`${src}|${dev.key}`} src={src} title={`${appName(app)} as people see it`} tabIndex={-1} aria-hidden="true"
@@ -383,6 +459,24 @@ function Stage({ app, screen, dev, personal, heat, spots, onSpot, busy }) {
         ) : <div className="ins-ghost-none" aria-hidden="true" />}
         {src && !loaded && <div className="ins-ghost-wait" aria-hidden="true">Loading the screen…</div>}
         <canvas ref={canvas} className="ins-heat" style={{ width: w, height: h }} aria-hidden="true" />
+        </div>
+        {w > 0 && (
+          <div className={`ins-lens ${dragging ? 'is-drag' : ''}`} style={{ left: cx - R, top: cy - R, width: R * 2, height: R * 2 }} aria-hidden="true">
+            <i className="ins-lens-handle" style={{ width: R, height: Math.max(10, R * 0.2), left: R * 1.78, top: R * 1.78 - Math.max(10, R * 0.2) / 2 }} />
+            <div className="ins-lens-glass">
+              <div className="ins-lens-in" style={{ width: w, height: h, transform: `translate(${R - cx * K}px, ${R - cy * K}px) scale(${K})` }}>
+                {!src && <div className="ins-ghost-none" />}
+                {src && <div className="ins-ghost" style={{ width: dev.w, height: dev.h, transform: `scale(${scale})` }}>
+                  <iframe key={`lens|${src}|${dev.key}`} src={src} title="" tabIndex={-1} className={personal ? 'is-blurred' : ''} loading="lazy" referrerPolicy="no-referrer"
+                    sandbox="allow-scripts allow-same-origin allow-forms" />
+                </div>}
+                <canvas ref={lensCanvas} className="ins-heat" style={{ width: w, height: h }} />
+                {spots.map((s, i) => <i key={i} className={`ins-lens-dot k-${s.kind}`} style={{ left: `${s.x}%`, top: `${s.y}%` }} />)}
+              </div>
+              <span className="ins-lens-gloss" />
+            </div>
+          </div>
+        )}
         {spots.map((s, i) => (
           <button key={i} type="button" className={`ins-spot k-${s.kind}`}
             style={{ left: `${s.x}%`, top: `${s.y}%`, '--sz': `${14 + Math.round(12 * Math.sqrt(s.n / top))}px` }}
@@ -390,6 +484,38 @@ function Stage({ app, screen, dev, personal, heat, spots, onSpot, busy }) {
             <i aria-hidden="true" />
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** A bar for each day of the period. Drag across it to scrub the heat map, or use the buttons. */
+function Ruler({ ruler, sel, setSel }) {
+  const n = ruler.length;
+  const top = Math.max(1, ...ruler.map((d) => d.taps));
+  const at = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n)));
+  };
+  const label = sel == null ? `All ${n} days` : ruler[sel].date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return (
+    <div className="ins-ruler">
+      <div className="ins-ruler-bars" role="slider" tabIndex={0} aria-label="Day" aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={sel ?? 0}
+        aria-valuetext={label}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setSel(at(e)); }}
+        onPointerMove={(e) => { if (e.buttons) setSel(at(e)); }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft') { e.preventDefault(); setSel((v) => Math.max(0, (v ?? n) - 1)); }
+          else if (e.key === 'ArrowRight') { e.preventDefault(); setSel((v) => Math.min(n - 1, (v ?? -1) + 1)); }
+          else if (e.key === 'Escape') setSel(null);
+        }}>
+        {ruler.map((d, i) => <span key={d.day} className={sel === i ? 'is-sel' : sel == null ? 'is-all' : ''} style={{ height: `${Math.max(6, (d.taps / top) * 100)}%` }} />)}
+        {sel != null && <i className="ins-needle" style={{ left: `${((sel + 0.5) / n) * 100}%` }} />}
+      </div>
+      <div className="ins-ruler-btns">
+        <button type="button" className="ins-pill" onClick={() => setSel((v) => Math.max(0, (v ?? n) - 1))} disabled={sel === 0} aria-label="Previous day"><CaretLeft size={18} weight="bold" aria-hidden="true" />Day</button>
+        <button type="button" className="ins-pill is-main" onClick={() => setSel(null)} aria-label={sel == null ? `All ${n} days` : `${label}. Show all ${n} days`}>{label}</button>
+        <button type="button" className="ins-pill" onClick={() => setSel((v) => Math.min(n - 1, (v ?? -1) + 1))} disabled={sel === n - 1} aria-label="Next day">Day<CaretRight size={18} weight="bold" aria-hidden="true" /></button>
       </div>
     </div>
   );

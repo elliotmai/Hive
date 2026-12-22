@@ -19,6 +19,7 @@ import { admin } from './household.mjs';
 /** The apps a person can switch on or off, in the order Hive lists them. */
 export const APPS = [
   ['brain', 'Brain messages'],
+  ['wren', 'Wren, the Workshop'],
   ['briefing', 'Morning briefing'],
   ['reminders', 'Event reminders'],
   ['tasks', 'Tasks'],
@@ -38,8 +39,18 @@ export const APPS = [
   ['ticketbooth', 'Ticket Booth'],
   ['cattlegraph', 'Cattle crawl'],
 ];
-const APP_IDS = new Set(APPS.map(([id]) => id));
+/**
+ * What Wren may notify about, chosen in the Workshop. Each is its own switch, under the one Wren switch in Settings:
+ * turning Wren off there silences all of them, whatever is chosen here.
+ */
+export const WREN_KINDS = [
+  ['wren.asks', 'Things Wren would like from you'],
+  ['wren.github', 'Wren pushing to GitHub'],
+];
+const APP_IDS = new Set([...APPS.map(([id]) => id), ...WREN_KINDS.map(([id]) => id)]);
 export const isApp = (id) => typeof id === 'string' && APP_IDS.has(id);
+/** 'wren.asks' belongs to 'wren'; a plain app has no parent. */
+export const parentApp = (id) => (typeof id === 'string' && id.includes('.') ? id.split('.')[0] : null);
 
 /** When nobody has said otherwise: everything on, quiet 10 PM to 7 AM, farm time. */
 export const DEFAULT_PREFS = Object.freeze({ apps_off: [], quiet_start: 22, quiet_end: 7, time_zone: 'America/Chicago' });
@@ -133,7 +144,7 @@ export const URGENT = 4;
  * east of the farm.
  */
 export function decide(p, { app, digest, priority }, now = new Date()) {
-  if (app && p.apps_off.includes(app)) return { skip: true };
+  if (app && (p.apps_off.includes(app) || p.apps_off.includes(parentApp(app)))) return { skip: true };
   const urgent = Number.isInteger(priority) && priority >= URGENT;
   if (digest && !urgent) {
     const w = wall(now, p.time_zone);

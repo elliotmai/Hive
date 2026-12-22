@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ghostSrc, isGhost, heatColor, ignoreKey, ticketApp, ticketFor } from './insightsModel.js';
+import { ghostSrc, isGhost, heatColor, ignoreKey, ticketApp, ticketFor, heatFor, rulerOf, spotsOf, underLoupe } from './insightsModel.js';
 
 test('ghostSrc opens Hive, its built-in apps in Hive, and others at a plain path', () => {
   assert.equal(ghostSrc('hive', 'home'), '/?ghost=1');
@@ -45,4 +45,27 @@ test('ignoreKey is stable and case-blind', () => {
 test('isGhost spots Hive shown inside Insights', () => {
   assert.equal(isGhost('?ghost=1'), true);
   assert.equal(isGhost(''), false);
+});
+
+test('rulerOf fills every day of the period and heatFor picks one day', () => {
+  const today = new Date(2026, 11, 22);
+  const byDay = [{ day: '2026-12-21', taps: 5, dead: 1, rage: 0, bins: [{ x: 4, y: 8, n: 5 }] }];
+  const r = rulerOf(byDay, 7, today);
+  assert.equal(r.length, 7);
+  assert.equal(r[0].day, '2026-12-16');
+  assert.equal(r[6].day, '2026-12-22');
+  assert.equal(r[5].taps, 5);
+  assert.equal(r[6].taps, 0);
+  const data = { heat: [{ x: 1, y: 2, n: 9 }], byDay };
+  assert.deepEqual(heatFor(data, r, null), data.heat);
+  assert.deepEqual(heatFor(data, r, 5), byDay[0].bins);
+  assert.deepEqual(heatFor(data, r, 6), []);
+});
+
+test('underLoupe prefers a dead spot over a target and ignores far away', () => {
+  const list = spotsOf([{ target: 'Done', x: 50, y: 60, n: 120 }], [{ kind: 'dead_tap', target: 'Due', x: 53, y: 62, n: 30, people: 2 }, { kind: 'dead_tap', target: null, x: 5, y: 5, n: 3 }]);
+  assert.equal(list[0].name, 'Done');
+  assert.equal(underLoupe({ x: 52, y: 61 }, list).name, 'Due');
+  assert.equal(underLoupe({ x: 44, y: 60 }, list).name, 'Done');
+  assert.equal(underLoupe({ x: 90, y: 90 }, list), null);
 });
