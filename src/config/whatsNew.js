@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.22',
     date: 'December 2026',
     items: [
+      'The Calendar day is now a sky. The dial sits on the real sky for that day: the sun and moon where they really are (with the true moon phase), stars at night, and clouds, rain or snow from the saved weather. Drag the needle to scrub the day, tap an arc to open an event, tap the ring to add one. Buttons do the same: −1h, Now, +1h. Sunrise, sunset, moon and weather are folded behind “Sun, moon and weather”.',
       'Tasks are for the whole household now. A task can belong to you or to the household, and it has a project (Home, Farm, Kitchen…) and a status: Backlog, To do, Doing, Done. New Board and Backlog tabs sit next to your Deck. On a laptop, drag a card to another column; on a phone, tap a status tab or open the task. Anyone can pull from the Backlog (“Pull” puts it on you, “Take it” claims a household task nobody owns). Open a task to give it to someone, move it to another project or change its status. Press and hold to pick several and change them together. Everything has Undo, and deleted tasks wait in Projects, Recently deleted, for 30 days.',
     ],
   },
