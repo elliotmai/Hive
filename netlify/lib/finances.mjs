@@ -54,8 +54,25 @@ export class FinanceError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-export const hiveUrl = () => env('URL', 'https://hive.flyingdoublemranch.com').replace(/\/$/, '');
-export const redirectUri = () => `${hiveUrl()}${CALLBACK_PATH}`;
+const prodUrl = () => env('URL', 'https://hive.flyingdoublemranch.com').replace(/\/$/, '');
+/** The dev and sandbox Hive deploys, the only other origins Google's callback may hand a sign-in back to. */
+export const DEV_ORIGIN_RE = /^https:\/\/(dev|sandbox)--fridge-board-7u23\.netlify\.app$/;
+/** This deploy's own address when it is a dev or sandbox branch deploy, else null. */
+export const devOrigin = () => {
+  const o = env('DEPLOY_PRIME_URL', '').replace(/\/$/, '');
+  return env('HIVE_CHANNEL') === 'dev' && DEV_ORIGIN_RE.test(o) ? o : null;
+};
+/** Where people land: the dev deploy itself on dev, otherwise Hive. */
+export const hiveUrl = () => devOrigin() || prodUrl();
+/** Google only knows production's callback; a dev sign-in comes back there and is handed on (see callback). */
+export const redirectUri = () => `${prodUrl()}${CALLBACK_PATH}`;
+/** The dev origin a signed-looking state names, unchecked: only used to pass a callback on to our own dev deploy, which verifies it. */
+export function stateDevOrigin(state) {
+  try {
+    const o = JSON.parse(Buffer.from(String(state || '').split('.')[0], 'base64url').toString('utf8')).o;
+    return typeof o === 'string' && DEV_ORIGIN_RE.test(o) ? o : null;
+  } catch { return null; }
+}
 const clientId = () => env('GOOGLE_CLIENT_ID', GOOGLE_CLIENT_ID);
 /** Hive's own copy of the client secret, if it has one; otherwise Our Den does the steps that need it. */
 const localSecret = () => env('GOOGLE_CLIENT_SECRET');
@@ -113,7 +130,8 @@ const stateMac = (body, secret) => createHmac('sha256', tokenKey(secret)).update
 
 /** A state that names the person, good for 15 minutes, signed by Hive. `purpose` keeps one flow's state from finishing another's. */
 export function makeState(uid, { secret, now = Date.now(), purpose } = {}) {
-  const body = Buffer.from(JSON.stringify({ u: uid, x: now + STATE_TTL, n: randomBytes(9).toString('base64url'), ...(purpose ? { p: purpose } : {}) })).toString('base64url');
+  const o = devOrigin();
+  const body = Buffer.from(JSON.stringify({ u: uid, x: now + STATE_TTL, n: randomBytes(9).toString('base64url'), ...(purpose ? { p: purpose } : {}), ...(o ? { o } : {}) })).toString('base64url');
   return `${body}.${stateMac(body, secret)}`;
 }
 

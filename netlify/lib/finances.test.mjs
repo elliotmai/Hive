@@ -265,3 +265,17 @@ test('end to end: every finding a scan makes, and every one an older scan saved,
   for (const key of keys) assert.equal((await handle(req({ key, mark: 'hidden' }), {}, me)).status, 200, key);
   assert.equal(saved.length, 6);
 });
+
+test('a dev deploy’s state names its origin, and only dev origins are handed on', async () => {
+  const { stateDevOrigin } = await import('./finances.mjs');
+  const save = { ...process.env };
+  Object.assign(process.env, { HIVE_CHANNEL: 'dev', DEPLOY_PRIME_URL: 'https://dev--fridge-board-7u23.netlify.app', HIVE_DEV_SIGNING_KEY: 'k' });
+  delete process.env.HIVE_SIGNING_KEY;
+  try {
+    assert.equal(stateDevOrigin(makeState(UID)), 'https://dev--fridge-board-7u23.netlify.app');
+    const evil = `${Buffer.from(JSON.stringify({ u: UID, o: 'https://evil.example' })).toString('base64url')}.x`;
+    assert.equal(stateDevOrigin(evil), null);
+    assert.equal(stateDevOrigin('garbage'), null);
+  } finally { process.env = save; }
+  assert.equal(stateDevOrigin(makeState(UID, { secret: 'k' })), null);
+});
