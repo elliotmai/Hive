@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.2',
+    date: 'December 2026',
+    items: [
+      'Your apps show their own icons on the home screen now: GalaxyFarm, KitchenHub, AeroLogger, Our Den and the rest, instead of a stand-in picture. If you picked your own color or symbol for an app, that still wins.',
+    ],
+  },
+  {
     version: '2026.12.22.1',
     date: 'December 2026',
     items: [
