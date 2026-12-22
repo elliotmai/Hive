@@ -280,7 +280,7 @@ export function Hive() {
     // An app opened from a folder: closing it lands back in that folder, not on the bare home screen.
     const back = fromFolder.current;
     fromFolder.current = null;
-    if (back && !sheet && locate(layout, back.key)?.item.k === 'folder') setFolder(back);
+    if (back && !sheet && locate(layout, back.key)?.item.k === 'folder') setFolder({ ...back, still: true });
     // Gone without a fade (the back gesture): the cover goes up before this paints and fades off.
     if (!fades.current?.busy()) fades.current?.reveal();
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -610,7 +610,7 @@ export function Hive() {
       </div>
 
       {!view && folderItem?.k === 'folder' && (
-        <FolderView key={folderItem.key} folder={folderItem} origin={folder.rect} custom={layout.custom} badges={look.badges ? badges : {}}
+        <FolderView key={folderItem.key} folder={folderItem} origin={folder.rect} still={folder.still} custom={layout.custom} badges={look.badges ? badges : {}}
           editing={editing} onOpen={open} onClose={() => setFolder(null)}
           onRename={(n) => setLayout(rename(layout, folderItem.key, n))}
           spare={appIds.filter((id) => !folderItem.apps.includes(id) && locate(layout, id)?.item.k === 'app')}

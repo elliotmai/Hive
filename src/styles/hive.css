@@ -494,6 +494,8 @@ p.w-note { text-decoration: none; }
 /* ---------- folder bloom ---------- */
 .folder-scrim { place-items: center; background: color-mix(in srgb, var(--scrim) 80%, transparent); }
 .folder-open { animation: bloom var(--d-move) var(--ease-out); }
+/* Back from an app: the folder is simply already open, no bloom. */
+.folder-scrim.still, .folder-scrim.still .folder-open { animation: none; }
 @keyframes bloom { from { transform: translate(var(--fx, 0), var(--fy, 0)) scale(.2); opacity: 0; } }
 
 /* ---------- app frame ---------- */
