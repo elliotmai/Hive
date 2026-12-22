@@ -270,3 +270,13 @@ test('createFolder groups apps in the first one\'s spot; addToFolder and deleteF
   l = deleteFolder(l, key);
   assert.deepEqual(keys(l.grid), ['w:chores', 'c', 'a', 'b', 'd']);
 });
+
+test('normalize adds apps new since the layout was saved, but not ones you removed', () => {
+  const saved = { v: 3, grid: [{ k: 'app', key: 'a' }], dock: [], custom: {}, known: ['a', 'b'] };
+  const l = normalize(saved, ['a', 'b', 'c'], []);
+  assert.deepEqual(l.grid.map((i) => i.key), ['a', 'c']); // b was known and absent: removed on purpose
+  assert.deepEqual(l.known, ['a', 'b', 'c']);
+  assert.deepEqual(normalize(l, ['a', 'b', 'c'], []).grid.map((i) => i.key), ['a', 'c']);
+  const old = { v: 3, grid: [{ k: 'app', key: 'a' }], dock: [], custom: {} }; // saved before `known` existed
+  assert.deepEqual(normalize(old, ['a', 'b'], []).grid.map((i) => i.key), ['a']);
+});

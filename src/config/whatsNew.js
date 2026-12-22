@@ -10,6 +10,8 @@ export const WHATS_NEW = [
     date: 'December 2026',
     items: [
       'Auction Watch is new. Tell it in your own words what you are hunting for (like “a small touchscreen for an ESP32 project”) and Hive checks Nellis every 15 minutes, judges each lot by what it is rather than matching words, and pings your phone about good fits. Lots ride a belt toward the gavel as cardboard boxes with the name, price and place; tap one and its shipping label peels off with the condition, specs and the link to the listing. Each site has its own filters. Big Iron and Ritchie Bros are next. Hive only looks: it never bids or buys.',
+      'New apps show up on your home screen by themselves now, at the end. An app you removed stays removed.',
+      'Edit icon has 20 more symbols to pick from, and works on Hive’s own apps too.',
     ],
   },
   {

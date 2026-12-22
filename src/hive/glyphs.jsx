@@ -6,6 +6,7 @@ import {
   DiceFive, Flask, Folder, ForkKnife, Gear, Graph, Heart, House, Kanban, Leaf, Lightning, MagnifyingGlass, MinusCircle,
   MoonStars, MusicNotes, Palette, PencilSimple, Planet, Plus, PlusSquare, Pulse, SquaresFour, Layout, Star, Thermometer, Ticket,
   Briefcase, MapTrifold, Wallet, Waves, Wine, Wrench,
+  Bell, Camera, Car, ChatCircle, Compass, Drop, Envelope, Fire, Gift, GameController, Globe, Lightbulb, Package, PawPrint, Plant, ShoppingCart, Sun, Tree, Users, Bird,
 } from '@phosphor-icons/react';
 
 const G = (Icon) => function Glyph(props) { return <Icon weight="bold" aria-hidden="true" {...props} />; };
@@ -47,6 +48,26 @@ export const GLYPHS = {
   home: G(House),
   bolt: G(Lightning),
   music: G(MusicNotes),
+  bell: G(Bell),
+  camera: G(Camera),
+  car: G(Car),
+  chat: G(ChatCircle),
+  compass: G(Compass),
+  drop: G(Drop),
+  mail: G(Envelope),
+  fire: G(Fire),
+  gift: G(Gift),
+  game: G(GameController),
+  globe: G(Globe),
+  idea: G(Lightbulb),
+  box: G(Package),
+  paw: G(PawPrint),
+  plant: G(Plant),
+  cart: G(ShoppingCart),
+  sun: G(Sun),
+  tree: G(Tree),
+  group: G(Users),
+  bird: G(Bird),
 };
 
 export const UI = {
