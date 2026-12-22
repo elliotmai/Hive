@@ -83,7 +83,7 @@ export async function tokenCall(params, { f, den }) {
 
 /* ------------------------------------------------------ token encryption -- */
 
-function tokenKey(secret = env('HIVE_SIGNING_KEY')) {
+function tokenKey(secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) {
   if (!secret) throw new FinanceError(503, 'Hive needs HIVE_SIGNING_KEY.');
   return Buffer.from(hkdfSync('sha256', secret, 'hive-finances', 'refresh-token-v1', 32));
 }
@@ -662,12 +662,12 @@ export async function duePeople(sql) {
 export const SCAN_PATH = '/api/finances/scan-background';
 
 /** The key a scan request carries, made from HIVE_SIGNING_KEY, so nobody outside can spend Claude calls. */
-export function scanKey(secret = env('HIVE_SIGNING_KEY')) {
+export function scanKey(secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) {
   if (!secret) return null;
   return createHmac('sha256', secret).update('hive-finances-scan').digest('hex');
 }
 
-export function scanKeyOk(given, secret = env('HIVE_SIGNING_KEY')) {
+export function scanKeyOk(given, secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) {
   const want = scanKey(secret);
   if (!want || typeof given !== 'string' || given.length !== want.length) return false;
   return timingSafeEqual(Buffer.from(given), Buffer.from(want));

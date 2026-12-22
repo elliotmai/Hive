@@ -273,8 +273,8 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
 /* -------------------------------------------- starting a background scan -- */
 
 export const SCAN_PATH = '/api/flights/scan-background';
-export const scanKey = (secret = env('HIVE_SIGNING_KEY')) => (secret ? createHmac('sha256', secret).update('hive-flights-scan').digest('hex') : null);
-export function scanKeyOk(given, secret = env('HIVE_SIGNING_KEY')) {
+export const scanKey = (secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) => (secret ? createHmac('sha256', secret).update('hive-flights-scan').digest('hex') : null);
+export function scanKeyOk(given, secret = (env('HIVE_SIGNING_KEY') || env('HIVE_DEV_SIGNING_KEY'))) {
   const want = scanKey(secret);
   if (!want || typeof given !== 'string' || given.length !== want.length) return false;
   return timingSafeEqual(Buffer.from(given), Buffer.from(want));

@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.22.3',
     date: 'December 2026',
     items: [
+      'Job Search Applications is a mountain trail now. Interested is at the bottom and Offer is at the summit, and every application is a token you drag to the next stop. The arrow in a stop\'s list and the stepper in an application do the same without dragging. Tap a token to open it.',
       'Notes is a card drawer now. A steel drawer of index cards stands in front of the real sky: the front card is readable, older ones peek behind it. Drag up or down to flip, swipe sideways to change drawer (a drawer is a label), tap the front card to open it. Spread lays them out as tiles, and every gesture has a button. Type in the bar to add a card.',
     ],
   },
@@ -16,8 +17,8 @@ export const WHATS_NEW = [
     version: '2026.12.22.2',
     date: 'December 2026',
     items: [
+      'Settings has a patch bay at the top. Each linked Google account is a jack on a metal panel, and Calendar, Tasks and Household are jacks below it. Tap an account, then a tool, to plug it in or unplug it, and a sentence tells you who can see what. Unlinking, the account details and a list of every connection are one tap away.',
       'Flight Watch is in the chatbot now. Ask what you are watching (with where you fly from, where to, what for, the top price and the nights), add a watch, change one (rename it, change its price or nights, turn it off or archive it) or delete one. Claude shows you the change first and saves it only when you say yes. It never books or buys a flight: approving a chance in Flight Watch is still what makes a trip.',
-      'Your apps show their own icons on the home screen now: GalaxyFarm, KitchenHub, AeroLogger, Our Den and the rest, instead of a stand-in picture. If you picked your own color or symbol for an app, that still wins.',
     ],
   },
   {

@@ -21,7 +21,7 @@ export const PAGES = {
   household: { title: 'Household', words: 'people family members invite code join leave event partners share' },
   screen: { title: 'Household screen', words: 'fridge tablet shared device screen code kitchen' },
   google: { title: 'Google Calendar & Tasks', words: 'google calendar tasks connect events' },
-  gaccounts: { title: 'Linked Google accounts', words: 'google accounts link calendar tasks notes gmail' },
+  gaccounts: { title: 'Linked Google accounts', words: 'google accounts link calendar tasks notes gmail patch plug cables household share ranch unlink' },
   email: { title: 'Email to drafts', words: 'gmail email orders bookings receipts groceries flights hotels drafts inbox' },
   notify: { title: 'Phone notifications', words: 'ntfy phone notifications push alerts quiet hours app keys reminders' },
   brain: { title: 'Brain keys', words: 'brain keys claude agent report computer' },
