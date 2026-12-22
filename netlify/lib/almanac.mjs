@@ -124,12 +124,21 @@ function headers() {
   return { apikey: key, ...(key.startsWith('sb_') ? {} : { authorization: `Bearer ${key}` }), 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' };
 }
 
+async function hasDays(placeKey, f) {
+  const res = await f(`${restBase()}?place=eq.${encodeURIComponent(placeKey)}&select=day&limit=1`, { headers: { ...headers(), prefer: 'count=none' } });
+  return res.ok && (await res.json()).length > 0;
+}
+const restBase = () => `${env('SUPABASE_URL', SUPABASE_URL).replace(/\/$/, '')}/rest/v1/almanac_days`;
+
 /**
  * Refresh one place: the last `back` days (observations fill in and lock), today,
  * and the forecast days ahead. Sun and moon are written for every day in range.
  */
-export async function refreshPlace(placeKey, { f = fetch, now = new Date(), back = 3 } = {}) {
-  const place = PLACES[placeKey], today = todayIn(place.tz, now), from = addDays(today, -back);
+export async function refreshPlace(placeKey, { f = fetch, now = new Date(), back } = {}) {
+  const place = PLACES[placeKey], today = todayIn(place.tz, now);
+  // A place with no saved days yet starts from January 1 of this year; after that, a few days back is enough.
+  if (back == null) back = (await hasDays(placeKey, f)) ? 3 : Math.round((Date.parse(today) - Date.parse(`${today.slice(0, 4)}-01-01`)) / 864e5);
+  const from = addDays(today, -back);
   const asosUrl = `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=${place.station}&data=tmpf&data=skyc1&data=skyc2&data=skyc3&data=wxcodes&sts=${from}T00:00Z&ets=${addDays(today, 2)}T00:00Z&tz=${encodeURIComponent(place.tz)}&format=onlycomma&latlon=no&missing=M&trace=T&report_type=3&report_type=4`;
   const [asosRes, nwsRes] = await Promise.all([
     f(asosUrl, { signal: AbortSignal.timeout(20000) }),
@@ -140,7 +149,7 @@ export async function refreshPlace(placeKey, { f = fetch, now = new Date(), back
   const days = [...new Set([...Object.keys(obs), ...Object.keys(fc)])].filter((d) => d >= from).sort();
   const rows = days.map((d) => buildRow(placeKey, d, { ...(fc[d] || {}), ...(obs[d] || {}) }, { today }));
   if (!rows.length) return 0;
-  const url = `${env('SUPABASE_URL', SUPABASE_URL).replace(/\/$/, '')}/rest/v1/almanac_days?on_conflict=place,day`;
+  const url = `${restBase()}?on_conflict=place,day`;
   const res = await f(url, { method: 'POST', headers: headers(), body: JSON.stringify(rows) });
   if (!res.ok) throw new Error(`Supabase answered ${res.status}`);
   return rows.length;
