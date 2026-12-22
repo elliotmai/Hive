@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.22.4',
     date: 'December 2026',
     items: [
+      'Brain is a honeycomb now. Each project is a cluster of glass cells with a cell for every session. A cell that needs you glows coral, and a working cell shows exactly what its session is doing right now: what kind of step it is, the step in plain words and how long ago. It goes quiet when a session has said nothing for five minutes. Drag, pinch or use the buttons to move around, tap a cell to open it, and Next ask flies you to what needs you.',
       'Finances is a paper receipt now. Every recurring charge is a printed line with a dotted leader to its price. Swipe a line sideways, or press its X, to strike it out and see what you would save (nothing is canceled). Drag the line under the total to look ahead through the next 30 days and light the charges that land by then, switch between by cost and by date, and tap a line for its details.',
     ],
   },
