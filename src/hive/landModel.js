@@ -369,3 +369,6 @@ export function driveRings(anchor, criteria = [], mpm = 45 / 60 / 1.3) {
 export function mustChips(criteria = [], anchors = []) {
   return (criteria || []).filter((c) => c.weight === 'must').map((c) => sayCriterion(c, anchors));
 }
+
+/** Ring color for a match score: sage, slate, mauve (calm, never loud). */
+export const scoreColor = (n) => (n >= 80 ? '#9fc79a' : n >= 60 ? '#8fb7d8' : '#b394c4');
