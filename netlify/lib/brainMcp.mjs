@@ -545,6 +545,13 @@ export const TOOLS = [
     annotations: { title: 'Replies to Wren', readOnlyHint: true, openWorldHint: false },
   },
   {
+    name: 'wren_chats',
+    title: 'Wren living room transcripts',
+    description: "Everything the household said to Wren in its Living room, and what Wren answered, since a time (oldest first, at most 200): each has the time, the visit (session), who spoke, the text, and whether the message was redirected as an order. For learning how to improve the chat. Read-only. Wren's own loop never reads these.",
+    inputSchema: { type: 'object', properties: { since: { type: 'string', description: 'ISO 8601 time; only messages after it. Default: all.' } } },
+    annotations: { title: 'Wren chat transcripts', readOnlyHint: true, openWorldHint: false },
+  },
+  {
     name: 'wren_alert',
     title: "Phone alert for one of Wren's asks",
     description: "Send the household owners one phone alert about an ask of Wren's that is very strong (80 percent or more); it opens Wren's Asks page. The daemon allows one a day. Never include secrets.",
@@ -734,6 +741,11 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
   if (name === 'wren_replies') {
     const since = a.since && !Number.isNaN(Date.parse(a.since)) ? new Date(a.since).toISOString() : '1970-01-01T00:00:00Z';
     const rows = (await rpc(call, 'key_workshop_replies', { key_hash: h, since })) || [];
+    return text(JSON.stringify(rows));
+  }
+  if (name === 'wren_chats') {
+    const since = a.since && !Number.isNaN(Date.parse(a.since)) ? new Date(a.since).toISOString() : '1970-01-01T00:00:00Z';
+    const rows = (await rpc(call, 'key_wren_chats', { key_hash: h, since })) || [];
     return text(JSON.stringify(rows));
   }
   if (name === 'wren_alert') {

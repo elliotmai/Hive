@@ -115,6 +115,7 @@ export function WrenChat({ snapshot }) {
   const [busy, setBusy] = useState(false);
   const [off, setOff] = useState(false);
   const end = useRef(null);
+  const visit = useRef(`v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [msgs]);
   const send = async (e) => {
     e.preventDefault();
@@ -123,7 +124,7 @@ export function WrenChat({ snapshot }) {
     setText(''); setBusy(true);
     setMsgs((m) => [...m, { from: 'me', text: t }]);
     const history = msgs.slice(-8).map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text }));
-    const r = await callApi('/api/wren/chat', { method: 'POST', body: { message: t, history, snapshot } });
+    const r = await callApi('/api/wren/chat', { method: 'POST', body: { message: t, history, snapshot, session: visit.current } });
     setBusy(false);
     if (r.ok) setMsgs((m) => [...m, { from: 'wren', text: r.data.reply, redirected: !!r.data.redirected }]);
     else if (r.data?.off) setOff(true);
