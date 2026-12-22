@@ -6,35 +6,36 @@ import { needsYou, heldAsks, workKey, linkFor, usage, knowledgeBy, label, ago, c
 import { liveSessions } from './liveModel';
 import { orbitWorld } from './orbitModel';
 import { Live, Log } from './Live';
-import { Orbit } from './Orbit';
+import { Honeycomb } from './Honeycomb';
 import { SessionCard } from './SessionCard';
 import { AppShell, DetailSheet, Module, Row, useListView } from './shell';
 import { CaretDown, CaretRight } from '@phosphor-icons/react';
 
 /**
  * Hive Brain: every Claude session, agent and fact your household's work
- * reports. Opens on the orbit (Orbit.jsx: projects round the brain, sessions
- * as moons, what needs you glowing), with Live (your own sessions, step by
+ * reports. Opens on the honeycomb (Honeycomb.jsx: a cluster of glass cells per
+ * project, a cell per session showing what it is doing right now, what needs
+ * you glowing), with Live (your own sessions, step by
  * step), Needs you (with On hold and Messages), Usage and Knows one tap away.
  * Reads as the signed-in person, so each person sees their own work and their
  * household's, never anyone's private work. Hive TV draws the same data its
  * own way (TV.jsx) and is not changed by this view.
  */
 const VIEWS = [
-  { id: 'orbit', name: 'Orbit' },
+  { id: 'comb', name: 'Honeycomb' },
   { id: 'live', name: 'Live' },
   { id: 'needs', name: 'Needs you' },
   { id: 'usage', name: 'Usage' },
   { id: 'brain', name: 'Knows' },
 ];
 const FILTERS = [{ id: 'all', name: 'Everything' }, { id: 'live', name: 'Working now' }, { id: 'need', name: 'Needs you' }];
-const OLD_VIEW = { solar: 'orbit' }; // a remembered view from before the orbit
+const OLD_VIEW = { solar: 'comb', orbit: 'comb' }; // a remembered view from before the honeycomb
 
 export function Brain({ onHome, signedIn, me }) {
-  const [view, setView] = useState(() => { try { const v = localStorage.getItem('hive.brain.view') || 'orbit'; return OLD_VIEW[v] ?? (VIEWS.some((x) => x.id === v) ? v : 'orbit'); } catch { return 'orbit'; } });
+  const [view, setView] = useState(() => { try { const v = localStorage.getItem('hive.brain.view') || 'comb'; return OLD_VIEW[v] ?? (VIEWS.some((x) => x.id === v) ? v : 'comb'); } catch { return 'comb'; } });
   const list = useListView('brain');
   const brain = useBrain(signedIn);
-  const { error, loading, reload, fresh, live } = brain;
+  const { error, loading, reload, live } = brain;
   // Titles a person can read, even for work reported before the reporter learned to name it.
   const data = useMemo(() => (brain.data ? { ...brain.data, nodes: readableTitles(brain.data.nodes, brain.data.events) } : null), [brain.data]);
   const [now, setNow] = useState(Date.now());
@@ -45,17 +46,17 @@ export function Brain({ onHome, signedIn, me }) {
   const msgs = useMessages(signedIn);
   const letters = useMemo(() => messageList(msgs.messages, me, msgs.mates), [msgs.messages, me, msgs.mates]);
   const unread = letters.filter((m) => m.unread).length;
-  // The person's own sessions stream their steps (owner only): the orbit's lanes and moons read them.
+  // The person's own sessions stream their steps (owner only): the honeycomb's cells read them.
   const lives = useMemo(() => (data && me ? liveSessions(data.nodes, data.events, me, now) : []), [data, me, now]);
-  const stream = useStream(useMemo(() => lives.flatMap((s) => s.ids), [lives]), me, view === 'orbit' && lives.length > 0, 600);
+  const stream = useStream(useMemo(() => lives.flatMap((s) => s.ids), [lives]), me, view === 'comb' && lives.length > 0, 600);
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const onAsk = (text) => { setQuery(text); pick('brain'); };
-  const onOrbit = view === 'orbit' && !list.on;
+  const onComb = view === 'comb' && !list.on;
 
   return (
-    <AppShell app="brain" onHome={onHome} tone="ink" className={`brain${onOrbit ? ' ob-dark' : ''}`}
-      list={view === 'orbit' ? { ...list, objectLabel: 'Orbit' } : undefined}
+    <AppShell app="brain" onHome={onHome} tone="ink" className={`brain${onComb ? ' ob-dark' : ''}`}
+      list={view === 'comb' ? { ...list, objectLabel: 'Honeycomb' } : undefined}
       ask={{ placeholder: 'Ask what the brain knows', onAsk }}>
       <div className="ob-views">
         <nav className="ob-tabs-row" role="tablist" aria-label="Brain sections">
@@ -65,19 +66,19 @@ export function Brain({ onHome, signedIn, me }) {
             </button>
           ))}
         </nav>
-        {onOrbit && data && (
-          <div className="ob-filter" role="group" aria-label="Show on the orbit">
+        {onComb && data && (
+          <div className="ob-filter" role="group" aria-label="Show on the honeycomb">
             {FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.name}</button>)}
           </div>
         )}
         {signedIn && data && <span className={`brain-live ${live ? 'is-on' : ''}`} title={live ? 'Updating live' : 'Reconnecting; catching up every 30 seconds'}>{live ? 'Live' : 'Catching up'}</span>}
       </div>
-      <div className={`brain-body${onOrbit ? ' is-orbit' : ''}`}>
+      <div className={`brain-body${onComb ? ' is-orbit' : ''}`}>
         {!signedIn && <Empty title="Sign in to see the brain">It shows your household&apos;s work, so it needs your Hive account.</Empty>}
         {signedIn && loading && <Empty title="Loading the brain…" />}
         {signedIn && error && <Empty title="The brain could not load">{String(error.message || error)} <button type="button" className="hs-btn" onClick={reload}>Try again</button></Empty>}
-        {data && view === 'orbit' && !list.on && <Orbit data={data} me={me} now={now} fresh={fresh} waiting={waiting} onDone={brain.markDone} onHold={brain.markHeld} lives={lives} stream={stream} filter={filter} />}
-        {data && view === 'orbit' && list.on && <ProjectList data={data} me={me} now={now} waiting={waiting} lives={lives} />}
+        {data && view === 'comb' && !list.on && <Honeycomb data={data} me={me} now={now} waiting={waiting} held={held} onDone={brain.markDone} onHold={brain.markHeld} lives={lives} stream={stream} filter={filter} />}
+        {data && view === 'comb' && list.on && <ProjectList data={data} me={me} now={now} waiting={waiting} lives={lives} />}
         {data && view === 'live' && <Live data={data} me={me} now={now} />}
         {data && view === 'needs' && <NeedsYou items={waiting} held={held} now={now} msgs={msgs} letters={letters} nodes={data.nodes} onDone={brain.markDone} onHold={brain.markHeld} />}
         {data && view === 'usage' && <Usage data={data} now={now} />}
@@ -91,7 +92,7 @@ function Empty({ title, children }) {
   return <div className="brain-empty"><h2>{title}</h2>{children ? <p>{children}</p> : null}</div>;
 }
 
-/* The orbit as a plain list: every project with its sessions; a session opens in the detail sheet. */
+/* The honeycomb as a plain list: every project with its sessions; a session opens in the detail sheet. */
 function ProjectList({ data, me, now, waiting, lives }) {
   const world = useMemo(() => orbitWorld(data.nodes, data.events, { now, needs: waiting, edges: data.edges }), [data, now, waiting]);
   const stream = useStream(useMemo(() => lives.flatMap((s) => s.ids), [lives]), me, lives.length > 0, 600);

@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.22.4',
+    date: 'December 2026',
+    items: [
+      'Brain is a honeycomb now. Each project is a cluster of glass cells with a cell for every session. A cell that needs you glows coral, and a working cell shows exactly what its session is doing right now: what kind of step it is, the step in plain words and how long ago. It goes quiet when a session has said nothing for five minutes. Drag, pinch or use the buttons to move around, tap a cell to open it, and Next ask flies you to what needs you.',
+    ],
+  },
+  {
     version: '2026.12.22.3',
     date: 'December 2026',
     items: [
