@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowSquareOut, ArrowsClockwise, Binoculars, Car, CaretDown, Check, MapPin, PencilSimple, Plus, Question, Sliders, Trash, WarningCircle, X,
+  ArrowSquareOut, ArrowsClockwise, Binoculars, Car, CaretLeft, CaretRight, Check, MapPin, PencilSimple, Plus, Question, Sliders, Trash, WarningCircle, X,
 } from '@phosphor-icons/react';
 import '@/styles/land.css';
-import { AppShell, DetailSheet, Module, useListView } from './shell';
+import { AppShell, DetailSheet, Module, useListView, ASK_EVENT } from './shell';
 import { LandMap } from './LandMap';
 import { callApi } from '@/data/api';
 import {
-  CONDITIONS, FIELDS, PRESETS, STATUSES, WEIGHTS, driveField, evaluate, hasSpot, headline, splitPlaces, isDriveField, minutesLabel, money, questions, rank, sayCriterion,
+  CONDITIONS, FIELDS, PRESETS, STATUSES, WEIGHTS, driveField, evaluate, hasSpot, headline, scoreColor, splitPlaces, isDriveField, minutesLabel, money, questions, rank, sayCriterion,
 } from './landModel';
 
 /**
@@ -147,6 +147,44 @@ export function Land({ onHome, signedIn }) {
 
   const listing = openId ? listings.find((l) => l.id === openId) : null;
 
+  // The map's selection: the card in the middle of the row. Swiping the row, the arrows and the pins all move it.
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const stripRef = useRef(null);
+  const lockUntil = useRef(0);
+  const scrollTimer = useRef(0);
+  const selId = ranked.some((r) => r.listing.id === lastId) ? lastId : ranked[0]?.listing.id || null;
+  const selIndex = ranked.findIndex((r) => r.listing.id === selId);
+  const fitCount = ranked.filter((r) => r.fit).length;
+  const scrollToCard = useCallback((id, smooth = true) => {
+    const box = stripRef.current;
+    const el = box?.querySelector(`[data-id="${id}"]`);
+    if (!el) return;
+    lockUntil.current = Date.now() + 700;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.clientWidth) / 2, behavior: smooth && !calm ? 'smooth' : 'auto' });
+  }, []);
+  const choose = (id) => { setLastId(id); scrollToCard(id); };
+  const step = (d) => { if (ranked.length) choose(ranked[(selIndex + d + ranked.length) % ranked.length].listing.id); };
+  const onPin = (id) => { if (id === selId) open(id); else choose(id); };
+  const onStripScroll = () => {
+    if (Date.now() < lockUntil.current) return;
+    clearTimeout(scrollTimer.current);
+    scrollTimer.current = setTimeout(() => {
+      const box = stripRef.current;
+      if (!box) return;
+      const mid = box.scrollLeft + box.clientWidth / 2;
+      let best = null; let bd = Infinity;
+      box.querySelectorAll('li').forEach((li) => { const d = Math.abs(li.offsetLeft + li.clientWidth / 2 - mid); if (d < bd) { bd = d; best = li; } });
+      if (best && best.dataset.id !== selId) setLastId(best.dataset.id);
+    }, 120);
+  };
+  const firstCard = ranked[0]?.listing.id;
+  useEffect(() => { if (tab === 'matches' && !list.on && firstCard) scrollToCard(selId || firstCard, false); }, [tab, list.on, firstCard]); // eslint-disable-line react-hooks/exhaustive-deps
+  const askLand = (text) => {
+    if (/\$|\bacres?\b|\bac\b/i.test(text)) setSheet({ type: 'listing', paste: text });
+    else window.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: { app: 'land', text } }));
+  };
+
   const pickPreset = async (preset) => {
     const id = await send('POST', { what: 'search', name: preset.name, criteria: preset.criteria }, `Started “${preset.name}”. Change any rule under Wish list.`);
     if (id && id !== true) { setPick(id); store.set(PICK_KEY, id); }
@@ -161,6 +199,7 @@ export function Land({ onHome, signedIn }) {
   const ready = signedIn && searches.length > 0;
   const showMap = ready && tab === 'matches' && !list.on;
   const counted = [['active', 'Active', counts.active], ['saved', 'Saved', counts.saved], ['toured', 'Toured', counts.toured], ['offer', 'Offer', counts.offer], ['passed', 'Passed', counts.passed]];
+  const mustLine = (criteria || []).filter((c) => c.weight === 'must').map((c) => sayCriterion(c, anchors)).join(' · ');
   const offMap = ranked.filter((r) => !hasSpot(r.listing));
   const findable = offMap.filter((r) => r.listing.address).length;
 
@@ -181,30 +220,46 @@ export function Land({ onHome, signedIn }) {
     <div className="ld">
       <AppShell app="land" onHome={onHome} className={`ld-shell${showMap ? ' is-map' : ''}`}
         list={ready && tab === 'matches' ? { ...list, objectLabel: 'Map' } : undefined}
-        ask={{ placeholder: 'Ask about land' }}
+        ask={{ placeholder: 'Paste a listing, or ask about land', onAsk: askLand }}
         fab={ready ? { icon: Plus, label: 'Add a place', onClick: () => setSheet({ type: 'listing' }) } : undefined}>
         {showMap ? (
           <div className="ld-mapview">
-            <LandMap rows={ranked} anchors={anchors} criteria={criteria} listings={listings} selectedId={lastId} onOpen={open} padBottom={ranked.length ? 132 : 0} />
+            <LandMap rows={ranked} anchors={anchors} criteria={criteria} listings={listings} selectedId={selId} onOpen={onPin} padBottom={ranked.length ? 176 : 0} padTop={200} />
             <div className="ld-map-top">
               {sections}
-              <div className="ld-filters" role="group" aria-label="Show">
-                <label className="ld-filter-pick">
-                  <span className="ld-sr">Show</span>
-                  <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-                    {counted.map(([v, l, n]) => <option key={v} value={v}>{l} ({n})</option>)}
-                  </select>
-                  <CaretDown size={14} weight="bold" aria-hidden="true" />
-                </label>
-                {(criteria || []).map((c, i) => ({ c, i })).filter(({ c }) => c.weight === 'must').map(({ c, i }) => (
-                  <button key={`${c.field}-${i}`} type="button" className="ld-must" onClick={() => setSheet({ type: 'rule', search, index: i })} aria-label={`Must: ${sayCriterion(c, anchors)}. Edit it`}>
-                    {sayCriterion(c, anchors)}
+              <div className="ld-head">
+                {searches.length > 1 && (
+                  <div className="ld-wls" role="radiogroup" aria-label="Wish list">
+                    {searches.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x.id === search?.id} className="ld-wl" onClick={() => pickList(x.id)}>{x.name}</button>)}
+                  </div>
+                )}
+                <h2 className="ld-hl">{fitCount ? `${fitCount} ${fitCount === 1 ? 'place fits' : 'places fit'}` : ranked.length ? 'Nothing fits yet' : 'No places yet'}</h2>
+                <p className="ld-sub">{mustLine || (search?.name ? `Wish list: ${search.name}` : '')}</p>
+                <div className="ld-hrow">
+                  <button type="button" className="ld-must" aria-expanded={rulesOpen} onClick={() => setRulesOpen((v) => !v)}>
+                    <Sliders weight="bold" aria-hidden="true" />Change the rules<CaretRight weight="bold" className="ld-car" aria-hidden="true" />
                   </button>
-                ))}
-                {hiddenIds.size > 0 && filter === 'active' && (
-                  <button type="button" className="ld-must is-quiet" aria-pressed={showHidden} onClick={() => setShowHidden((v) => !v)}>
-                    {showHidden ? `Hide ${hiddenIds.size} that miss` : `${hiddenIds.size} hidden, show`}
-                  </button>
+                  {hiddenIds.size > 0 && filter === 'active' && (
+                    <button type="button" className="ld-must is-quiet" aria-pressed={showHidden} onClick={() => setShowHidden((v) => !v)}>
+                      {showHidden ? `Hide the ${hiddenIds.size} that miss` : `${hiddenIds.size} hidden by your rules. Show them`}
+                    </button>
+                  )}
+                </div>
+                {rulesOpen && (
+                  <div className="ld-rules" role="group" aria-label="Rules and filters">
+                    <p className="ld-rh">Musts. Tap one to change it.</p>
+                    <div className="ld-rchips">
+                      {(criteria || []).map((c, i) => ({ c, i })).filter(({ c }) => c.weight === 'must').map(({ c, i }) => (
+                        <button key={`${c.field}-${i}`} type="button" className="ld-must" onClick={() => setSheet({ type: 'rule', search, index: i })} aria-label={`Must: ${sayCriterion(c, anchors)}. Edit it`}>{sayCriterion(c, anchors)}</button>
+                      ))}
+                      {!(criteria || []).some((c) => c.weight === 'must') && <span className="ld-quiet">No musts yet.</span>}
+                    </div>
+                    <p className="ld-rh">Show</p>
+                    <div className="ld-rchips">
+                      {counted.map(([v, l, n]) => <button key={v} type="button" className="ld-must" aria-pressed={filter === v} onClick={() => setFilter(v)}>{l} ({n})</button>)}
+                    </div>
+                    <button type="button" className="ld-link" onClick={() => setTab('wish')}>Edit the whole wish list</button>
+                  </div>
                 )}
               </div>
               {noteBar}
@@ -227,8 +282,13 @@ export function Land({ onHome, signedIn }) {
                     {findable > 0 && <button type="button" className="ld-link" onClick={refreshAll}>Find {findable === 1 ? 'it' : 'them'}</button>}
                   </p>
                 )}
-                <ul className="ld-strip" aria-label="Places, best match first">
-                  {ranked.map((r) => <li key={r.listing.id} data-id={r.listing.id}><Peek r={r} anchors={anchors} on={lastId === r.listing.id} onOpen={() => open(r.listing.id)} /></li>)}
+                <div className="ld-nav">
+                  <button type="button" className="ld-nb" onClick={() => step(-1)} aria-label="Previous place"><CaretLeft weight="bold" aria-hidden="true" /></button>
+                  <span className="ld-cnt" aria-live="polite">{selIndex + 1} of {ranked.length}</span>
+                  <button type="button" className="ld-nb" onClick={() => step(1)} aria-label="Next place"><CaretRight weight="bold" aria-hidden="true" /></button>
+                </div>
+                <ul className="ld-strip" ref={stripRef} onScroll={onStripScroll} aria-label="Places, best match first">
+                  {ranked.map((r) => <li key={r.listing.id} data-id={r.listing.id}><Peek r={r} anchors={anchors} on={selId === r.listing.id} onOpen={() => open(r.listing.id)} /></li>)}
                 </ul>
               </div>
             )}
@@ -308,7 +368,7 @@ function Peek({ r, anchors, on, onOpen }) {
   return (
     <button type="button" className={`ld-peek${r.fit ? '' : ' is-miss'}${on ? ' is-on' : ''}`} onClick={onOpen}
       aria-label={`${l.title || l.address || 'Place'}, ${r.fit ? `${r.score} percent match` : 'misses a must'}${hasSpot(l) ? '' : ', not on the map yet'}`}>
-      <span className="ld-peek-score" aria-hidden="true">{r.fit ? <>{r.score}<small>%</small></> : <X weight="bold" />}</span>
+      <span className="ld-peek-score" style={{ '--p': r.fit ? r.score : 0, '--rc': scoreColor(r.score) }} aria-hidden="true"><span>{r.fit ? r.score : <X weight="bold" />}</span></span>
       <span className="ld-peek-text">
         <strong>{l.title || l.address || 'Untitled place'}</strong>
         <small>{bits.join(' · ') || (r.fit ? 'Few facts yet' : 'Misses a must')}</small>
@@ -706,7 +766,7 @@ function ListingForm({ sheet, onClose, send, onGone, onMade }) {
   const f = useForm(formOf(l));
   const { form, set, setForm, busy, setBusy, err, setErr, sure, setSure, live } = f;
   const [mode, setMode] = useState(l ? 'hand' : 'paste');
-  const [paste, setPaste] = useState('');
+  const [paste, setPaste] = useState(sheet.paste || '');
   const [reading, setReading] = useState(false);
   const [read, setRead] = useState(false);
 
