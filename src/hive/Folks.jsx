@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Archive, ArrowsClockwise, UploadSimple, CalendarBlank, Cake, CaretRight, Check, Gift, Heart, MagnifyingGlass, Note, PencilSimple, PhoneCall, Plus, Trash, X,
+  Archive, ArrowsClockwise, UploadSimple, CalendarBlank, Cake, CaretDown, CaretUp, Check, Gift, Heart, MagnifyingGlass, Note, PencilSimple, Plus, Trash, X,
 } from '@phosphor-icons/react';
 import '@/styles/folks.css';
 import { callApi } from '@/data/api';
 import {
-  SKY_ORBITS, dateName, dayLabel, daysBetween, filterPeople, gapLabel, initials, nextLine, nextOccurrence, reachOuts, skyFocus, skyLayout, todayIn, upcoming, whenLabel,
+  dateName, dayLabel, filterPeople, initials, nextLine, nextOccurrence, todayIn, upcoming, whenLabel,
 } from './folksModel';
+import { CardFile } from './CardFile';
+import { SORTS, orderPeople, pastelOf } from './folksCards';
 import { AppShell, DetailSheet, Module, Row, ShellButton, useListView } from './shell';
 
 /**
@@ -22,12 +24,12 @@ const store = {
 };
 const CACHE_KEY = 'hive.folks.cache';
 const SYNC_KEY = 'hive.folks.birthdaySync';
+const SORT_KEY = 'hive.folks.sort';
 const SYNC_EVERY = 6 * 3600 * 1000;
 const cacheRead = () => { try { return JSON.parse(store.get(CACHE_KEY) || 'null'); } catch { return null; } };
 const tzNow = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago'; } catch { return 'America/Chicago'; } };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const REACH = [[0, 'Never'], [14, 'Every 2 weeks'], [30, 'Every month'], [60, 'Every 2 months'], [90, 'Every 3 months'], [180, 'Twice a year'], [365, 'Once a year']];
 const NOTE_KINDS = [['told', 'Told me'], ['likes', 'Likes'], ['dislikes', 'Dislikes'], ['size', 'Size'], ['allergy', 'Allergy'], ['address', 'Address']];
 const STATUS = [['idea', 'Idea'], ['bought', 'Bought'], ['given', 'Given']];
 const TINTS = ['#c8532a', '#1f7fa6', '#6b4fa3', '#2c7a54', '#b0366b', '#4a6b8a'];
@@ -44,6 +46,7 @@ export function Folks({ onHome, signedIn }) {
   const list = useListView('folks');
   const [query, setQuery] = useState('');
   const [archived, setArchived] = useState(false);
+  const [sort, setSort] = useState(() => (store.get(SORT_KEY) === 'name' ? 'name' : 'soon'));
   const [focusId, setFocusId] = useState(null);
   const [open, setOpen] = useState(null); // { id, tab, edit } for the person sheet
   const [adding, setAdding] = useState(false);
@@ -112,9 +115,7 @@ export function Folks({ onHome, signedIn }) {
   }, [load]);
 
   const up = useMemo(() => upcoming(people, dates, today, 45), [people, dates, today]);
-  const reach = useMemo(() => reachOuts(people, today), [people, today]);
   const shown = useMemo(() => filterPeople(people, { query, archived }), [people, query, archived]);
-  const sky = useMemo(() => skyLayout(people, dates, today), [people, dates, today]);
   const nextOf = useMemo(() => {
     const m = new Map();
     for (const d of upcoming(people, dates, today, 366)) if (!m.has(d.person_id)) m.set(d.person_id, d);
@@ -126,9 +127,23 @@ export function Folks({ onHome, signedIn }) {
     return m;
   }, [gifts]);
 
-  const focus = people.find((p) => p.id === focusId && !p.archived) || people.find((p) => p.id === skyFocus(sky.stars)) || null;
+  const ordered = useMemo(() => orderPeople(people.filter((p) => !p.archived), nextOf, sort), [people, nextOf, sort]);
+  const index = Math.max(0, ordered.findIndex((p) => p.id === focusId));
+  const focus = ordered[index] || null;
+  const cards = useMemo(() => ordered.map((p) => {
+    const mine = dates.filter((d) => d.person_id === p.id).map((d) => ({ d, n: nextOccurrence(d, today) })).sort((a, b) => (a.n?.days ?? 999) - (b.n?.days ?? 999));
+    const next = nextOf.get(p.id);
+    const latest = notes.filter((n) => n.person_id === p.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+    return {
+      id: p.id, name: p.name, initials: initials(p.name), tint: pastelOf(p.name), sub: p.relationship || 'Person',
+      whenDate: next ? dayLabel(next) : '', when: next ? whenLabel(next.days) : '', near: !!next && next.days <= 14,
+      dates: mine.slice(0, 3).map(({ d }) => ({ kind: d.kind, text: `${dateName(d)}, ${dayLabel(d)}` })),
+      note: latest?.body ? String(latest.body).slice(0, 160) : '', ideas: ideaCount.get(p.id) || 0, notes: notes.filter((n) => n.person_id === p.id).length,
+    };
+  }), [ordered, dates, notes, nextOf, ideaCount, today]);
+  const pick = (i) => { const p = ordered[Math.max(0, Math.min(ordered.length - 1, i))]; if (p) setFocusId(p.id); };
+  const chooseSort = (v) => { setSort(v); store.set(SORT_KEY, v); };
   const person = open ? people.find((p) => p.id === open.id) : null;
-  const talked = (p) => send('PATCH', { what: 'person', id: p.id, last_talked: today }, `Nice. Marked ${p.name} as talked to today.`);
   const openPerson = (id, tab = 'dates', edit = null) => { setFocusId(id); setOpen({ id, tab, edit }); };
   const showList = (on, find = false) => { list.set(on); if (find) setTimeout(() => search.current?.focus(), 50); };
   // A saved/deleted message clears itself after a while; errors stay until dismissed.
@@ -180,20 +195,6 @@ export function Folks({ onHome, signedIn }) {
             </div>
           )}
         </section>
-        {reach.length > 0 && (
-          <section aria-labelledby="fk-reach">
-            <h2 id="fk-reach" className="hs-module-title">Reach out</h2>
-            <div className="hs-card">
-              {reach.slice(0, 8).map((r) => (
-                <div key={r.person.id} className="fk-split">
-                  <Row lead={<Avatar name={r.person.name} />} title={r.person.name} onClick={() => openPerson(r.person.id, 'touch')}
-                    detail={r.person.last_talked ? `Last talked ${gapLabel(r.since)} ago` : `Added ${gapLabel(r.since)} ago, no catch-up yet`} />
-                  <button type="button" className="hs-btn quiet" onClick={() => talked(r.person)}><PhoneCall weight="bold" aria-hidden="true" />Talked today</button>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
         <section aria-labelledby="fk-people">
           <h2 id="fk-people" className="hs-module-title">People</h2>
           <div className="fk-bar">
@@ -221,51 +222,22 @@ export function Folks({ onHome, signedIn }) {
     );
   } else {
     body = (
-      <div className="fk-skyview">
+      <div className="fk-cardview">
         {strip}
-        <Sky stars={sky.stars} focusId={focus?.id} onPick={setFocusId} onOpen={(id) => openPerson(id)} />
-        <div className="fk-side">
-          <p className="fk-legend">Closer means you talked recently. A ring means a date is near.{sky.hidden > 0 && <> <button type="button" className="fk-link" onClick={() => showList(true)}>{sky.hidden} more in the list</button></>}</p>
-          {focus && (
-            <div className="fk-focus">
-              <button type="button" className="fk-focus-card" onClick={() => openPerson(focus.id)} aria-label={`Open ${focus.name}`}>
-                <Avatar name={focus.name} big />
-                <span className="fk-focus-text">
-                  <strong>{focus.name}</strong>
-                  <small>{nextLine(nextOf.get(focus.id)) || focus.relationship || 'No dates yet'}</small>
-                  <small>{focus.last_talked ? `Talked ${gapLabel(daysBetween(focus.last_talked, today))} ago` : 'No catch-up logged yet'}</small>
-                </span>
-                <CaretRight weight="bold" aria-hidden="true" />
-              </button>
-              <div className="fk-quick">
-                <button type="button" className="hs-btn quiet" onClick={() => talked(focus)}><PhoneCall weight="bold" aria-hidden="true" />Talked today</button>
-                <button type="button" className="hs-btn quiet" onClick={() => openPerson(focus.id, 'gifts', { type: 'gift' })}><Gift weight="bold" aria-hidden="true" />Gift idea</button>
-                <button type="button" className="hs-btn quiet" onClick={() => openPerson(focus.id, 'notes')}><Note weight="bold" aria-hidden="true" />Note</button>
-              </div>
-            </div>
-          )}
-          {up.length > 0 && (
-            <section aria-labelledby="fk-soon" className="fk-soon">
-              <h2 id="fk-soon" className="hs-module-title">Coming up</h2>
-              <ul>
-                {up.slice(0, 6).map((d) => (
-                  <li key={d.id}>
-                    <button type="button" className={`fk-soon-chip${d.days <= 1 ? ' is-near' : ''}`} onClick={() => { setFocusId(d.person.id); openPerson(d.person.id); }}>
-                      <b>{d.days === 0 ? 'Today' : d.days === 1 ? 'Tomorrow' : dayLabel(d)}</b>
-                      <span>{d.person.name}</span>
-                      <small>{dateName(d)}{d.note ? `, ${d.note}` : ''}</small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {reach.length > 0 && (
-            <button type="button" className="fk-link fk-reachlink" onClick={() => showList(true)}>
-              {reach.length === 1 ? `${reach[0].person.name} is due a catch-up` : `${reach.length} people are due a catch-up`}
-            </button>
-          )}
+        <div className="fk-sorts" role="group" aria-label="Order of the cards">
+          {SORTS.map(([v, l]) => <button key={v} type="button" className="fk-chip" aria-pressed={sort === v} onClick={() => chooseSort(v)}>{l}</button>)}
         </div>
+        <CardFile cards={cards} index={index} onIndex={pick} onOpen={(id) => openPerson(id)} label="Your people, one card each" />
+        {focus && (
+          <div className="fk-cardnav">
+            <button type="button" className="fk-step" onClick={() => pick(index - 1)} disabled={index === 0} title={index === 0 ? 'This is the first card' : undefined} aria-label="Previous person"><CaretUp weight="bold" aria-hidden="true" /></button>
+            <button type="button" className="hs-btn quiet" onClick={() => openPerson(focus.id, 'dates')}><CalendarBlank weight="bold" aria-hidden="true" />Dates</button>
+            <button type="button" className="hs-btn quiet" onClick={() => openPerson(focus.id, 'gifts')}><Gift weight="bold" aria-hidden="true" />Gifts</button>
+            <button type="button" className="hs-btn quiet" onClick={() => openPerson(focus.id, 'notes')}><Note weight="bold" aria-hidden="true" />Notes</button>
+            <button type="button" className="fk-step" onClick={() => pick(index + 1)} disabled={index >= ordered.length - 1} title={index >= ordered.length - 1 ? 'This is the last card' : undefined} aria-label="Next person"><CaretDown weight="bold" aria-hidden="true" /></button>
+          </div>
+        )}
+        <p className="fk-quiet fk-count">{index + 1} of {ordered.length}</p>
       </div>
     );
   }
@@ -273,7 +245,7 @@ export function Folks({ onHome, signedIn }) {
   return (
     <div className="fk">
       <AppShell app="folks" onHome={onHome}
-        list={signedIn && people.length ? { on: list.on, set: showList, objectLabel: 'Sky' } : undefined}
+        list={signedIn && people.length ? { on: list.on, set: showList, objectLabel: 'Cards' } : undefined}
         actions={signedIn && people.length ? <ShellButton icon={MagnifyingGlass} label="Search people" onClick={() => showList(true, true)} /> : undefined}
         ask={{ placeholder: 'Ask about your people' }}
         fab={signedIn ? { icon: Plus, label: 'Add a person', onClick: () => setAdding(true) } : undefined}>
@@ -282,7 +254,7 @@ export function Folks({ onHome, signedIn }) {
       {person && (
         <PersonSheet key={person.id} person={person} today={today} next={nextOf.get(person.id)} open={open} setOpen={setOpen}
           dates={dates.filter((d) => d.person_id === person.id)} notes={notes.filter((n) => n.person_id === person.id)} gifts={gifts.filter((g) => g.person_id === person.id)}
-          send={send} talked={() => talked(person)} note={note} clearNote={() => setNote(null)} onClose={() => setOpen(null)} />
+          send={send} note={note} clearNote={() => setNote(null)} onClose={() => setOpen(null)} />
       )}
       {adding && (
         <DetailSheet app="folks" title="Add a person" onClose={() => setAdding(false)}>
@@ -293,41 +265,10 @@ export function Folks({ onHome, signedIn }) {
   );
 }
 
-/**
- * The sky: you at the center, each person a star. Closer means you talked
- * more recently; a ring means a date is near. Tap a star to bring it into
- * focus, tap it again (or the card below) to open the person.
- */
-function Sky({ stars, focusId, onPick, onOpen }) {
-  return (
-    <div className="fk-sky">
-      <svg className="fk-sky-lines" viewBox="-100 -100 200 200" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
-        {SKY_ORBITS.map((r) => <circle key={r} r={r * 100} className="fk-orbit" />)}
-        {stars.map((s) => <line key={s.person.id} x1="0" y1="0" x2={s.x * 100} y2={s.y * 100} className={s.person.id === focusId ? 'is-on' : ''} />)}
-      </svg>
-      <span className="fk-you" aria-hidden="true">You</span>
-      <ul className="fk-stars" aria-label="Your people. Closer to the center means you talked more recently.">
-        {stars.map((s, i) => {
-          const on = s.person.id === focusId;
-          const label = `${s.person.name}, ${s.since === null ? 'no catch-up logged yet' : `talked ${gapLabel(s.since)} ago`}${s.next && s.soon ? `, ${nextLine(s.next)}` : ''}`;
-          return (
-            <li key={s.person.id} style={{ '--x': s.x, '--y': s.y, '--i': i, '--av': tintOf(s.person.name) }}>
-              <button type="button" className={`fk-star${on ? ' is-on' : ''}${s.soon ? ' is-soon' : ''}${s.overdue ? ' is-due' : ''}`}
-                aria-label={label} aria-pressed={on} onClick={() => (on ? onOpen(s.person.id) : onPick(s.person.id))}>
-                {initials(s.person.name)}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-const TABS = [{ key: 'dates', label: 'Dates' }, { key: 'gifts', label: 'Gifts' }, { key: 'notes', label: 'Notes' }, { key: 'touch', label: 'Touch' }];
+const TABS = [{ key: 'dates', label: 'Dates' }, { key: 'gifts', label: 'Gifts' }, { key: 'notes', label: 'Notes' }];
 
 /** One person, in the rising sheet: dates, gifts, notes and staying in touch. Editing happens inside the sheet. */
-function PersonSheet({ person, today, next, open, setOpen, dates, notes, gifts, send, talked, note, clearNote, onClose }) {
+function PersonSheet({ person, today, next, open, setOpen, dates, notes, gifts, send, note, clearNote, onClose }) {
   const tab = open.tab || 'dates';
   const edit = open.edit;
   const setTab = (t) => setOpen((o) => ({ ...o, tab: t, edit: null }));
@@ -348,7 +289,6 @@ function PersonSheet({ person, today, next, open, setOpen, dates, notes, gifts, 
     setBusy(false);
     if (ok) setText('');
   };
-  const reachLabel = REACH.find(([d]) => d === (person.reach_every_days || 0))?.[1] || `Every ${person.reach_every_days} days`;
   const ideas = gifts.filter((g) => g.status !== 'given');
   const given = gifts.filter((g) => g.status === 'given');
   const status = [nextLine(next) || person.relationship || 'No dates yet', person.archived ? 'archived' : ''].filter(Boolean).join(' · ');
@@ -414,20 +354,11 @@ function PersonSheet({ person, today, next, open, setOpen, dates, notes, gifts, 
         </ul>
       </>
     );
-  } else {
-    content = (
-      <Module>
-        <Row title="Last talked" trail={person.last_talked ? `${gapLabel(Math.max(0, daysBetween(person.last_talked, today)))} ago` : 'Not yet'} />
-        <Row title="Remind me to reach out" trail={reachLabel} onClick={() => setEdit({ type: 'person' })} />
-        <div className="fk-pad"><button type="button" className="hs-btn" onClick={talked}><PhoneCall weight="bold" aria-hidden="true" />Talked today</button></div>
-      </Module>
-    );
   }
 
   return (
     <DetailSheet app="folks" title={person.name} status={status} tabs={TABS} tab={tab} onTab={setTab} onClose={onClose} label={person.name}
       actions={edit ? null : <>
-        <button type="button" className="hs-btn" onClick={talked}><PhoneCall weight="bold" aria-hidden="true" />Talked today</button>
         <button type="button" className="hs-btn quiet" onClick={() => setEdit({ type: 'person' })}><PencilSimple weight="bold" aria-hidden="true" />Edit</button>
       </>}>
       <div className="fk-sheetbody">
@@ -463,12 +394,12 @@ function useForm(initial) {
 
 function PersonForm({ sheet, onClose, send, onGone, onMade }) {
   const p = sheet.person;
-  const f = useForm({ name: p?.name || '', relationship: p?.relationship || '', reach: String(p?.reach_every_days || 0), month: '', day: '', year: '' });
+  const f = useForm({ name: p?.name || '', relationship: p?.relationship || '', month: '', day: '', year: '' });
   const { form, set, busy, err, setBusy, setErr, sure, setSure, live } = f;
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setErr('');
-    const body = { what: 'person', name: form.name, relationship: form.relationship, reach_every_days: Number(form.reach) || null };
+    const body = { what: 'person', name: form.name, relationship: form.relationship };
     if (p) {
       const ok = await send('PATCH', { ...body, id: p.id }, 'Saved.');
       if (!live.current) return;
@@ -498,9 +429,6 @@ function PersonForm({ sheet, onClose, send, onGone, onMade }) {
           <MonthDay form={form} set={set} />
         </fieldset>
       )}
-      <label>Remind me to reach out
-        <select value={form.reach} onChange={set('reach')}>{REACH.map(([d, l]) => <option key={d} value={d}>{l}</option>)}</select>
-      </label>
       {err && <p className="fk-err" role="alert">{err}</p>}
       <footer>
         {p && (sure
