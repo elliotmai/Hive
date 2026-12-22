@@ -7,8 +7,6 @@ import { resolveApp } from './channel.js';
  *   url       where it opens. null = not deployed yet, so its icon says so.
  *   color     icon tile colour.
  *   glyph     key into src/hive/glyphs.jsx.
- *   icon      file in public/app-icons: the app's own icon, shown instead of the glyph
- *             (until someone picks their own color or glyph for it). Native apps have none.
  *   audience  who can add it once Hive has accounts:
  *               anyone     any Hive user
  *               household  people in your household
@@ -37,28 +35,28 @@ export const CATALOG = {
   settings: { name: 'Settings', color: '#8e8e93', glyph: 'gear', audience: 'anyone', native: true, blurb: 'Your Hive account, wallpaper, and how the home screen looks.' },
   // hive: signs you in with your Hive account (a pass), inside Hive and on its
   // own address. Its sign-in cookie is fine in Hive's frame: the same site.
-  galaxyfarm: { name: 'GalaxyFarm', url: APPS.galaxyfarm.url, hive: true, start: '/admin', color: '#3d6b2f', icon: 'galaxyfarm.png', glyph: 'barn', audience: 'household', blurb: 'Cattle, flocks, chores and the housesitter guide.',
+  galaxyfarm: { name: 'GalaxyFarm', url: APPS.galaxyfarm.url, hive: true, start: '/admin', color: '#3d6b2f', glyph: 'barn', audience: 'household', blurb: 'Cattle, flocks, chores and the housesitter guide.',
     shortcuts: [{ label: 'Chores', path: APPS.galaxyfarm.paths.chores }, { label: 'Housesitter guide', path: APPS.galaxyfarm.paths.housesitter }] },
-  znt: { name: 'ZNT', url: APPS.znt.url, color: '#7a4e1d', icon: 'znt.png', glyph: 'cow', audience: 'household', blurb: 'Breeding groups, heat tracking and feeding.' },
-  cattlegraph: { name: 'Cattle Graph', url: 'https://cattle.flyingdoublemranch.com', color: '#5a4632', icon: 'cattlegraph.png', glyph: 'graph', audience: 'household', blurb: 'Pedigrees across every breed association.' },
-  kitchenhub: { name: 'KitchenHub', url: APPS.kitchenhub.url, color: '#9c3a5c', icon: 'kitchenhub.png', glyph: 'pot', audience: 'anyone', blurb: 'What is in the fridge, meal plans and shopping.',
+  znt: { name: 'ZNT', url: APPS.znt.url, color: '#7a4e1d', glyph: 'cow', audience: 'household', blurb: 'Breeding groups, heat tracking and feeding.' },
+  cattlegraph: { name: 'Cattle Graph', url: 'https://cattle.flyingdoublemranch.com', color: '#5a4632', glyph: 'graph', audience: 'household', blurb: 'Pedigrees across every breed association.' },
+  kitchenhub: { name: 'KitchenHub', url: APPS.kitchenhub.url, color: '#9c3a5c', glyph: 'pot', audience: 'anyone', blurb: 'What is in the fridge, meal plans and shopping.',
     shortcuts: [{ label: 'Shopping list', path: APPS.kitchenhub.paths.shopping }, { label: 'Meal plan', path: APPS.kitchenhub.paths.mealPlan }, { label: 'Events', path: APPS.kitchenhub.paths.events }, { label: 'What’s in the fridge', path: APPS.kitchenhub.paths.inventory }] },
   // Let's Eat is part of KitchenHub now: the tile opens KitchenHub's events.
-  letseat: { name: "Let's Eat", trackAs: 'kitchenhub', url: `${APPS.kitchenhub.url}${APPS.kitchenhub.paths.events}`, color: '#c2553a', icon: 'letseat.png', glyph: 'fork', audience: 'anyone', blurb: 'Holiday meals and shopping by store, in KitchenHub.' },
-  pool: { name: 'House Sensors', url: 'https://sensors.flyingdoublemranch.com', color: '#1f7fa6', icon: 'pool.svg', glyph: 'thermo', audience: 'household', blurb: 'Live temperature and humidity from sensors around the house.' },
+  letseat: { name: "Let's Eat", trackAs: 'kitchenhub', url: `${APPS.kitchenhub.url}${APPS.kitchenhub.paths.events}`, color: '#c2553a', glyph: 'fork', audience: 'anyone', blurb: 'Holiday meals and shopping by store, in KitchenHub.' },
+  pool: { name: 'House Sensors', url: 'https://sensors.flyingdoublemranch.com', color: '#1f7fa6', glyph: 'thermo', audience: 'household', blurb: 'Live temperature and humidity from sensors around the house.' },
   // hive: existing Property Care accounts sign in with Hive (inside Hive and on its own address).
-  property: { name: 'Property Care', url: 'https://landlord-property-maintenance.netlify.app', hive: true, color: '#56606b', icon: 'property.png', glyph: 'wrench', audience: 'anyone', blurb: 'Work orders for landlords and residents.' },
-  ourden: { name: 'Our Den', url: 'https://den.flyingdoublemranch.com', color: '#4b3b78', icon: 'ourden.png', glyph: 'moon', audience: 'invite', personal: true, blurb: 'A private space for two, across the distance.' },
-  wander: { name: 'Wander', url: APPS.wander.url, color: '#2c5e9e', icon: 'wander.png', glyph: 'plane', audience: 'anyone', blurb: 'Trips, itineraries and live flights.' },
+  property: { name: 'Property Care', url: 'https://landlord-property-maintenance.netlify.app', hive: true, color: '#56606b', glyph: 'wrench', audience: 'anyone', blurb: 'Work orders for landlords and residents.' },
+  ourden: { name: 'Our Den', url: 'https://den.flyingdoublemranch.com', color: '#4b3b78', glyph: 'moon', audience: 'invite', personal: true, blurb: 'A private space for two, across the distance.' },
+  wander: { name: 'Wander', url: APPS.wander.url, color: '#2c5e9e', glyph: 'plane', audience: 'anyone', blurb: 'Trips, itineraries and live flights.' },
   // hive: signs you in with your Hive account when opened inside Hive.
-  aerologger: { name: 'AeroLogger', url: 'https://aero-logger.com', hive: true, color: '#3b6f8f', icon: 'aerologger.png', glyph: 'binoculars', audience: 'anyone', blurb: 'Log the aircraft you spot.' },
+  aerologger: { name: 'AeroLogger', url: 'https://aero-logger.com', hive: true, color: '#3b6f8f', glyph: 'binoculars', audience: 'anyone', blurb: 'Log the aircraft you spot.' },
   // hive: signs you in with your Hive account when opened inside Hive.
-  learnleaf: { name: 'LearnLeaf', url: APPS.learnleaf.url, hive: true, color: '#355147', icon: 'learnleaf.png', glyph: 'leaf', audience: 'anyone', blurb: 'Tasks, subjects and projects for school and life.',
+  learnleaf: { name: 'LearnLeaf', url: APPS.learnleaf.url, hive: true, color: '#355147', glyph: 'leaf', audience: 'anyone', blurb: 'Tasks, subjects and projects for school and life.',
     shortcuts: [{ label: 'Tasks', path: APPS.learnleaf.paths.tasks }] },
-  journal: { name: 'Journal Together', url: 'https://journal.flyingdoublemranch.com', color: '#8a5a44', icon: 'journal.svg', glyph: 'book', audience: 'anyone', personal: true, blurb: 'A shared journal.' },
-  stimultrack: { name: 'StimulTrack', url: 'https://stimul.flyingdoublemranch.com', color: '#6b4226', icon: 'stimultrack.png', glyph: 'cup', audience: 'anyone', personal: true, blurb: 'How much caffeine is in you right now.' },
-  alcohol: { name: 'Drink Tracker', url: 'https://drinks.flyingdoublemranch.com', color: '#8e2f3c', icon: 'alcohol.png', glyph: 'glass', audience: 'anyone', personal: true, blurb: 'Track drinks over time.' },
-  sidequest: { name: 'Side Quest', url: 'https://sidequest.flyingdoublemranch.com', color: '#c27c0e', icon: 'sidequest.png', glyph: 'dice', audience: 'anyone', blurb: 'Points games for trips, game days and hangouts.' },
+  journal: { name: 'Journal Together', url: 'https://journal.flyingdoublemranch.com', color: '#8a5a44', glyph: 'book', audience: 'anyone', personal: true, blurb: 'A shared journal.' },
+  stimultrack: { name: 'StimulTrack', url: 'https://stimul.flyingdoublemranch.com', color: '#6b4226', glyph: 'cup', audience: 'anyone', personal: true, blurb: 'How much caffeine is in you right now.' },
+  alcohol: { name: 'Drink Tracker', url: 'https://drinks.flyingdoublemranch.com', color: '#8e2f3c', glyph: 'glass', audience: 'anyone', personal: true, blurb: 'Track drinks over time.' },
+  sidequest: { name: 'Side Quest', url: 'https://sidequest.flyingdoublemranch.com', color: '#c27c0e', glyph: 'dice', audience: 'anyone', blurb: 'Points games for trips, game days and hangouts.' },
   // Hive Brain: every Claude session and agent the household's work reports, and what they've learned.
   brain: { name: 'Brain', color: '#2b2f5e', glyph: 'orbit', audience: 'household', native: true, blurb: 'Every Claude session and agent at work, what needs you, usage, and what the brain knows.' },
   // Insights: how the household uses Hive and its apps (public/hive-track.js). Actions only, never what anyone typed.
@@ -88,10 +86,10 @@ export const CATALOG = {
   // Workshop: Claude's side projects and ideas (brain.workshop), logged by Claude sessions through the Hive Brain connector.
   // You answer with taps. Also shown on the Hive TV.
   workshop: { name: 'Workshop', color: '#4b43b8', glyph: 'flask', audience: 'household', native: true, blurb: 'Wren’s house: a room for its interests, journal, mood, projects, mind map and asks, with its pictures on the wall and a chat in the living room.' },
-  muster: { name: 'Muster', noTrack: 'its own test forbids outside scripts', url: 'https://muster.flyingdoublemranch.com', color: '#24292f', icon: 'muster.png', glyph: 'pulse', audience: 'owner', blurb: 'Every project you have going, and what Claude is waiting on.' },
+  muster: { name: 'Muster', noTrack: 'its own test forbids outside scripts', url: 'https://muster.flyingdoublemranch.com', color: '#24292f', glyph: 'pulse', audience: 'owner', blurb: 'Every project you have going, and what Claude is waiting on.' },
   // Ticket Booth's form: report a bug or ask for a feature in any app. Each
   // ticket then shows in Hive Brain as a session (there is no admin page).
-  feedback: { name: 'Feedback', url: 'https://tickets.flyingdoublemranch.com/', color: '#6b6f76', icon: 'feedback.png', glyph: 'ticket', audience: 'owner', blurb: 'Report a bug or ask for a feature in any app. Follow it in Brain.' },
+  feedback: { name: 'Feedback', url: 'https://tickets.flyingdoublemranch.com/', color: '#6b6f76', glyph: 'ticket', audience: 'owner', blurb: 'Report a bug or ask for a feature in any app. Follow it in Brain.' },
 };
 
 // On a dev or sandbox Hive (config/channel.js) each app opens its branch deploy.
@@ -135,8 +133,7 @@ export function folderName(a, b) {
 export function appLook(id, custom = {}) {
   const a = CATALOG[id] || {};
   const c = custom[id] || {};
-  const picked = !!(c.color || c.glyph);
-  return { name: c.name || a.name || id, color: c.color || a.color || '#777', glyph: c.glyph || a.glyph, image: !picked && a.icon ? `/app-icons/${a.icon}` : null };
+  return { name: c.name || a.name || id, color: c.color || a.color || '#777', glyph: c.glyph || a.glyph };
 }
 
 /**
