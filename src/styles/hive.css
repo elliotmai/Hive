@@ -113,6 +113,10 @@ button.day-clock:active { transform: scale(.98); }
   transition: transform var(--d-press) var(--ease-out), filter var(--d-quick) var(--ease-out);
 }
 .icon svg { width: 52%; height: 52%; }
+/* An app's own icon fills the tile; it keeps its look in every icon style. */
+.icon.has-image { background: transparent !important; }
+.icon.has-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; pointer-events: none; -webkit-user-drag: none; }
+.icon.has-image > .badge { z-index: 1; }
 .icon > .badge {
   position: absolute; top: -5px; right: -5px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; box-sizing: border-box;
   background: var(--badge-bg); color: var(--badge-fg); font-size: 12px; font-weight: 700; display: grid; place-items: center; line-height: 1;
