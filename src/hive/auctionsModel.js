@@ -6,8 +6,8 @@
 /** The sites Hive knows. `ready` ones are read by the background look; the rest wait for their reader. */
 export const SITES = {
   nellis: { name: 'Nellis', color: '#0e7c7b', ready: true, price: 'retail' },
-  bigiron: { name: 'Big Iron', color: '#c7316b', ready: false, price: 'bid' },
-  ritchie: { name: 'Ritchie Bros', color: '#3a3fb0', ready: false, price: 'bid' },
+  bigiron: { name: 'Big Iron', color: '#c7316b', ready: true, price: 'bid' },
+  ritchie: { name: 'Ritchie Bros', color: '#3a3fb0', ready: false, blocked: true, price: 'bid' },
 };
 export const SITE_IDS = Object.keys(SITES);
 export const CONDITIONS = ['New', 'Open box', 'Used', 'For parts'];

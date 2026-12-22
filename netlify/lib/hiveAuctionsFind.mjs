@@ -18,6 +18,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import { SITES, money, passes } from '../../src/hive/auctionsModel.js';
+import { searchBigIron } from './auctionsBigIron.mjs';
 import { searchNellis } from './auctionsNellis.mjs';
 import { hiveUrl } from './finances.mjs';
 import { env } from './shared.mjs';
@@ -28,7 +29,7 @@ const SHOW_MIN = 60;
 const JUDGE_BATCH = 30;
 const JUDGE_CAP = 90;
 
-const READERS = { nellis: searchNellis };
+const READERS = { nellis: searchNellis, bigiron: searchBigIron };
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 let shared;

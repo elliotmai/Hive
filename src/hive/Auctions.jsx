@@ -193,12 +193,12 @@ function SiteCard({ id, f, onChange, onClear, count, shown }) {
       <button type="button" className="au-site-h" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="au-dot" aria-hidden="true" />
         <span className="au-site-n">{s.name}</span>
-        <span className="au-site-c">{s.ready ? `${shown} of ${count}` : 'Reader coming'}</span>
+        <span className="au-site-c">{s.ready ? `${shown} of ${count}` : s.blocked ? 'Can’t be read' : 'Reader coming'}</span>
         <Sliders size={18} weight={active ? 'fill' : 'bold'} aria-hidden="true" />
       </button>
       {open && (
         <div className="au-filters">
-          {!s.ready && <p className="au-quiet">Hive can’t read {s.name} yet. Your filters are kept for when it can.</p>}
+          {!s.ready && <p className="au-quiet">{s.blocked ? `${s.name} blocks automated reading, so Hive can’t watch it. Open its site yourself for now.` : `Hive can’t read ${s.name} yet. Your filters are kept for when it can.`}</p>}
           {!equip && (
             <fieldset><legend>Condition</legend>
               {CONDITIONS.map((c) => (
