@@ -22,6 +22,7 @@ create table if not exists public.almanac_days (
   primary key (place, day)
 );
 alter table public.almanac_days enable row level security;
+drop policy if exists almanac_days_read on public.almanac_days;
 create policy almanac_days_read on public.almanac_days for select to authenticated using (true);
 grant select on public.almanac_days to authenticated;
 grant select, insert, update on public.almanac_days to service_role;
