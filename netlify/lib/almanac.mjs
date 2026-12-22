@@ -7,44 +7,13 @@
  */
 import { env } from './shared.mjs';
 import { SUPABASE_URL } from '../../src/config/supabase.js';
+import { skyFor } from '../../src/lib/sky.js';
+
+export { skyFor };
 
 export const PLACES = {
   'grapevine-tx': { name: 'Grapevine, TX', lat: 32.93, lon: -97.08, std: -360, tz: 'America/Chicago', station: 'DFW', nws: 'FWD/69,103' },
 };
-
-const RAD = Math.PI / 180, TAU = Math.PI * 2;
-const sind = (x) => Math.sin(x * RAD), cosd = (x) => Math.cos(x * RAD);
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-
-function moonAstro(jd) {
-  const T = (jd - 2451545) / 36525, Lp = 218.3164477 + 481267.88123421 * T, D = 297.8501921 + 445267.1114034 * T,
-    M = 357.5291092 + 35999.0502909 * T, Mp = 134.9633964 + 477198.8675055 * T, F = 93.272095 + 483202.0175233 * T;
-  const lam = Lp + 6.289 * sind(Mp) + 1.274 * sind(2 * D - Mp) + 0.658 * sind(2 * D) + 0.214 * sind(2 * Mp) - 0.186 * sind(M) - 0.114 * sind(2 * F);
-  const ls = 280.46646 + 36000.76983 * T + 1.914602 * sind(M) + 0.019993 * sind(2 * M);
-  const psi = (((lam - ls) % 360) + 360) % 360;
-  const inc = 180 - D - 6.289 * sind(Mp) + 2.1 * sind(M) - 1.274 * sind(2 * D - Mp) - 0.658 * sind(2 * D) - 0.214 * sind(2 * Mp) - 0.11 * sind(D);
-  return { p: psi / 360, k: (1 + cosd(inc)) / 2 };
-}
-
-/** Minutes the zone is ahead of UTC on a date (noon UTC), e.g. -360 or -300 in Texas. */
-export function zoneOffset(tz, y, m, d) {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(Date.UTC(y, m - 1, d, 12)));
-  const g = (t) => Number(parts.find((p) => p.type === t).value);
-  return (g('hour') - 12) * 60 + g('minute');
-}
-
-/** { sunrise, sunset } in local minutes after midnight, and { moonPhase, moonLit }, for 'YYYY-MM-DD'. */
-export function skyFor(place, day) {
-  const [y, m, d] = day.split('-').map(Number);
-  const N = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5) + 1, g = (TAU / 365) * (N - 1);
-  const eot = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
-  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
-  const off = zoneOffset(place.tz, y, m, d), noon = 720 - 4 * (place.lon - place.std / 4) - eot + (off - place.std);
-  const la = place.lat * RAD;
-  const hh = (Math.acos(clamp((Math.sin(-0.833 * RAD) - Math.sin(la) * Math.sin(dec)) / (Math.cos(la) * Math.cos(dec)), -1, 1)) / RAD) * 4;
-  const jd = (Date.UTC(y, m - 1, d) + (720 - off) * 60000) / 864e5 + 2440587.5, mo = moonAstro(jd);
-  return { sunrise: Math.round(noon - hh), sunset: Math.round(noon + hh), moonPhase: Math.min(mo.p, 0.9999), moonLit: mo.k };
-}
 
 const CLOUD = { CLR: 0, SKC: 0, NCD: 0, NSC: 0, FEW: 1, SCT: 2, BKN: 3, OVC: 4, VV: 4 };
 /** [letter, intensity] from a METAR weather string like '-RA BR' or '+TSRA'. */
