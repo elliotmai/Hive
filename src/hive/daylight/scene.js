@@ -29,10 +29,8 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,ease=t=>1
 const mixc=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
 const rgb=(c,a=1)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
 const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const TAU=Math.PI*2;
 const fmtT=m=>{m=Math.round(m)%1440;const h=Math.floor(m/60),mi=m%60;return{s:((h%12)||12)+':'+String(mi).padStart(2,'0'),ap:h>=12?'PM':'AM'}};
-const tt=m=>{const f=fmtT(m);return f.s+' '+f.ap};
 const range=(s,e)=>{const a=fmtT(s),b=fmtT(e);return a.ap===b.ap?`${a.s}–${b.s} ${b.ap}`:`${a.s} ${a.ap}–${b.s} ${b.ap}`};
 const dur=m=>{m=Math.round(m);const h=Math.floor(m/60),mi=m%60;return(h?h+'h':'')+(h&&mi?' ':'')+(mi?mi+'m':'')||'0m'};
 const PAL=[[-18,'#070b16','#101a2c'],[-12,'#0c1530','#1c2a48'],[-6,'#1d2f5a','#4e5a84'],[-1,'#34507f','#b98a86'],[4,'#3c6797','#d2b09b'],[12,'#3f7099','#b6cdd8'],[35,'#3a6c9c','#a9c6d6']].map(p=>[p[0],hex(p[1]),hex(p[2])]);
@@ -62,9 +60,6 @@ function drawPrecip(w,horizonY,pal){if(!w)return;
  if(w.amt>.04&&!RM){const snow=w.kind==='S',n=Math.round((30+w.amt*190)*Math.min(1.3,W/500+.4));
   if(snow){g.fillStyle=`rgba(245,248,255,${.35+.4*w.amt})`;for(let i=0;i<n;i++){const q=PRN[i],y=((q.y*H+S.clock*(30+q.v*40))%(H+10))-5,x=q.x*W+Math.sin(S.clock*.8+q.v*9)*14;g.fillRect(x,y,1.2+q.v*1.4,1.2+q.v*1.4)}}
   else{g.strokeStyle=`rgba(205,216,232,${.14+.2*w.amt})`;g.lineWidth=1;g.beginPath();for(let i=0;i<n;i++){const q=PRN[i],H2=H*1.15,y=((q.y*H2+S.clock*(560+q.v*360))%H2)-H*.1,x=q.x*W-y*.18,l=9+q.v*9;g.moveTo(x,y);g.lineTo(x-l*.18,y+l)}g.stroke()}}}
-const wxWord=w=>{const k=w.kind,lv=w.amt>.75?'Heavy ':w.amt<.4?'Light ':'';
- if(k==='T')return'Thunderstorms';if(k==='R')return lv+'rain';if(k==='D')return'Drizzle';if(k==='S')return lv+'snow';if(k==='F')return'Fog';if(k==='B')return'Haze';
- return w.c<.06?'Clear':w.c<.25?'Mostly clear':w.c<.55?'Partly cloudy':w.c<.85?'Mostly cloudy':'Overcast'};
 function drawSky(info,t,horizonY,w){
  const sa=altAz(info,t),cv_=w?w.c:0,pr_=w?Math.min(1,w.amt+w.fog*.4):0;let pal=skyPal(sa.alt);
  {const wth=c=>{const l=c[0]*.3+c[1]*.59+c[2]*.11,gv=mixc(c,[l,l,l],cv_*.5);return mixc(gv,[l*.72,l*.74,l*.8],pr_*.4)};pal={top:wth(pal.top),hor:wth(pal.hor)}}
@@ -170,7 +165,7 @@ function fullDial(day,cx,cy,R,o,evs,info,ink,inkC,Lp,plate,lx,ly){
  g.fillStyle='rgba(236,241,250,.88)';g.textAlign='center';g.textBaseline='middle';
  const fs=Math.max(9.5,R*.052);g.font=`500 ${fs}px 'DM Sans',system-ui,sans-serif`;
  for(let h=0;h<24;h+=3){const a=angOf(h*60),lab=h===0?'12a':h===12?'12p':String(h%12||12);if(R<110&&h%6)continue;const rl=R*.925;
-  if(h%12===0||h%6===0||true){g.fillText(lab,cx+Math.cos(a)*rl,cy+Math.sin(a)*rl+.5)}}
+  g.fillText(lab,cx+Math.cos(a)*rl,cy+Math.sin(a)*rl+.5)}
  /* sunrise and sunset ticks, drawn across the sky ring so they never touch the numerals */
  g.strokeStyle=ink(.95);g.lineWidth=Math.max(1.5,R*.012);g.beginPath();for(const t of[info.rise,info.set]){const a=angOf(t),ux=Math.cos(a),uy=Math.sin(a);g.moveTo(cx+ux*R*.805,cy+uy*R*.805);g.lineTo(cx+ux*R*.885,cy+uy*R*.885)}g.stroke();
  /* real now marker */
