@@ -113,6 +113,11 @@ begin
   elsif act = 'devices' then
     -- The free minutes are shared by all of a person's apps.
     perform pg_advisory_xact_lock(hashtextextended(a.owner_id::text, 8));
+    -- A run that never started is given back.
+    if (p ->> 'back')::boolean then
+      update canvas.apps x set device_runs = greatest(0, x.device_runs - 1) where x.id = a.id and x.device_month = m;
+      return '{"ok": true}';
+    end if;
     select coalesce(sum(x.device_runs), 0) into n from canvas.apps x where x.owner_id = a.owner_id and x.device_month = m;
     if n >= 12 then raise exception 'The free runs on real phones and computers are used up until next month.' using errcode = 'invalid_parameter_value'; end if;
     update canvas.apps x set device_runs = case when x.device_month = m then x.device_runs else 0 end + 1, device_month = m where x.id = a.id;
