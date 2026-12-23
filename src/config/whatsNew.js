@@ -11,20 +11,8 @@ export const WHATS_NEW = [
     items: [
       'Auction Watch matches the approved belt design now: a lane for each thing you want with a gavel dock, cardboard boxes with a site-colored tape and a shipping label on the corner, an orange “next to hit the gavel” ticket, a skip-ahead slider, and a full shipping label with a big countdown and barcode.',
       'Picked locations, conditions and times in Auction Watch fill with the site color and a check mark, with a line saying exactly which locations are allowed. Your filters and “Not interested” follow you to every device, and new watches start with your filters.',
-    ],
-  },
-  {
-    version: '2026.12.23.2',
-    date: 'December 2026',
-    items: [
       'Auction Watch’s shipping label peels off the box and goes back on again even when your computer has animations turned off (Windows does this under “Animation effects”). It used to just pop up. With animations off the peel is a gentle slide instead of the full flip, and the “next to close” ticket peels too.',
-    ],
-  },
-  {
-    version: '2026.12.23.2',
-    date: 'December 2026',
-    items: [
-      'Auction Watch’s shipping label peels off the box and goes back on again even when your computer has animations turned off (Windows does this under “Animation effects”). It used to just pop up. With animations off the peel is a gentle slide instead of the full flip, and the “next to close” ticket peels too.',
+      'On the task boards, a task waits in the backlog until an agent claims it, and then its name is on it. New Ticket Booth tickets go to their app’s backlog by themselves.',
     ],
   },
   {
