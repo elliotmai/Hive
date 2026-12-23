@@ -265,7 +265,7 @@ function JobsScreen({ onHome, signedIn }) {
     <SkillsCtx.Provider value={{ skills: profile?.skills || [], save: answerSkills, busy: busy === 'skills' }}>
     <AppShell app="jobs" onHome={onHome} className="jobs-shell"
       list={ready && tab === 'pipeline' && applications.length ? { ...list, objectLabel: 'Trail' } : undefined}
-      ask={{ placeholder: 'Ask about your job search' }} fab={fab}>
+      ask={{ placeholder: 'Ask about your job search', assist: true }} fab={fab}>
       <div className="job">
         <nav className="job-sections" aria-label="Job Search sections">
           {TABS.map((t) => (

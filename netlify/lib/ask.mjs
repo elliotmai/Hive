@@ -9,7 +9,7 @@
  *
  * Environment: ANTHROPIC_API_KEY, plus what the tools already use.
  */
-import { ACTION_TOOLS, callAction, contextFor } from './actions/index.mjs';
+import { ASK_TOOLS, callAction, contextFor } from './actions/index.mjs';
 import { listFacts } from './actions/facts.mjs';
 import { todayIn } from './actions/util.mjs';
 import { MAX_HISTORY, MAX_IMAGES, buildMessages, confirmDraft, draftCard, newClaude } from './wanderChat.mjs';
@@ -92,12 +92,27 @@ export const APPS = {
   },
 };
 
+APPS.finances = {
+  name: 'Finances', label: 'money assistant',
+  tools: ['finance_findings', ...FACTS],
+  focus: `Finances shows the subscriptions and recurring bills found by a scan of the person's own email, and ways to pay less. It is the most private app: you can only read, nothing here changes money or accounts, and you never suggest sharing any of it.
+- "Where could I pay less?", "what do I pay for streaming": finance_findings, then answer from it. Say it is from the last scan and give the scan's date. If the answer is not in the scan, say so; never guess an amount.
+- You cannot cancel anything. Say what to cancel and let them do it in the service itself.`,
+};
+APPS.jobs = {
+  name: 'Job Search', label: 'job search assistant',
+  tools: ['jobs_pipeline', ...FACTS],
+  focus: `Job Search tracks the person's applications and the best matching listings. You can read the pipeline; nothing here applies to a job or sends a message.
+- "Where do things stand?", "what needs a follow-up": jobs_pipeline, then say which applications have had no news for two weeks or more (stage applied, received or screening).
+- To draft a follow-up, write it in your reply (short, warm, specific to the role). It is not saved or sent. Never write a real project, program or contract name from the person's past work.`,
+};
+
 export const appNames = () => Object.keys(APPS);
 
 const STATUS = [
   [/^wander_/, 'Checking your trips'], [/^kitchen_/, 'Checking the kitchen'], [/^farm_/, 'Checking the farm'],
   [/^task_/, 'Checking your tasks'], [/^calendar_/, 'Checking calendars'], [/^folks_/, 'Checking Folks'],
-  [/^flight_/, 'Checking Flight Watch'], [/^auction_/, 'Checking Auction Watch'], [/^ask_/, 'Checking what I remember'],
+  [/^flight_/, 'Checking Flight Watch'], [/^finance_/, 'Reading your last scan'], [/^jobs_/, 'Checking your job search'], [/^auction_/, 'Checking Auction Watch'], [/^ask_/, 'Checking what I remember'],
 ];
 export const statusFor = (tool) => STATUS.find(([re]) => re.test(tool))?.[1] || 'Working on it';
 
@@ -121,7 +136,7 @@ Answer in one to three plain sentences, no markdown. A short list is one item pe
 
 export function toolsFor(appKey) {
   const names = APPS[appKey]?.tools || [];
-  return ACTION_TOOLS.filter((t) => names.includes(t.name)).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
+  return ASK_TOOLS.filter((t) => names.includes(t.name)).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
 }
 
 /**

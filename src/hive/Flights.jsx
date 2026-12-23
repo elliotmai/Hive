@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AirplaneTakeoff, AirplaneTilt, ArrowSquareOut, WarningCircle, ArrowsClockwise, BookmarkSimple, CalendarCheck, CalendarDots, CalendarX, CaretLeft, Check, MagnifyingGlass, Plus, Question, Trash, X,
+  AirplaneTakeoff, AirplaneTilt, ArrowSquareOut, Sparkle, WarningCircle, ArrowsClockwise, BookmarkSimple, CalendarCheck, CalendarDots, CalendarX, CaretLeft, Check, MagnifyingGlass, Plus, Question, Trash, X,
 } from '@phosphor-icons/react';
 import '@/styles/flights.css';
 import { callApi } from '@/data/api';
 import { FlightMap } from './FlightMap';
+import { AskPanel } from './shell/AskPanel';
+import { askConfig, askFor } from './shell/askApi';
 import { airportFor, airportSuggest } from './flightsAirports';
 import { AIRLINES, FIT_LABEL, airlineCodes, airportCodes, dayTime, money, names, planLine, priceStats, searchStatus, watchSearchable, whenLabel } from './flightsModel';
 
@@ -18,7 +20,7 @@ import { AIRLINES, FIT_LABEL, airlineCodes, airportCodes, dayTime, money, names,
  * The map (FlightMap.jsx) draws every open chance from its airports. Each chance
  * opens a sheet with the offers its last search kept and its price history, and
  * Search now checks one watch's fares under the monthly cap.
- * Ask Hive bar: not built yet (no hook here yet).
+ * Ask: the header button opens Ask Hive (watches, prices; it never books).
  * The Compare dates grid: not built. Stored fares hold one window per chance, so there is no grid to fill.
  */
 const TABS = [['chances', 'Chances'], ['watches', 'Watches'], ['source', 'Prices']];
@@ -38,6 +40,7 @@ export function Flights({ onHome, signedIn }) {
   const [state, setState] = useState({ loading: true });
   const [tab, setTab] = useState('chances');
   const [filter, setFilter] = useState('open');
+  const [asking, setAsking] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -138,8 +141,10 @@ export function Flights({ onHome, signedIn }) {
       <header className="fl-top">
         <button type="button" className="fl-home" onClick={onHome}><CaretLeft weight="bold" aria-hidden="true" />Hive</button>
         <h1><AirplaneTilt weight="bold" aria-hidden="true" />Flight Watch</h1>
+        {signedIn && <button type="button" className="fl-add" aria-label="Ask Hive" onClick={() => setAsking(true)}><Sparkle weight="fill" aria-hidden="true" /><span className="fl-add-label">Ask</span></button>}
         {signedIn && watches.length > 0 && <button type="button" className="fl-add" aria-label="New watch" onClick={() => setSheet({ type: 'watch' })}><Plus weight="bold" aria-hidden="true" /><span className="fl-add-label">Watch</span></button>}
       </header>
+      {asking && <AskPanel {...askConfig('flights')} {...askFor('flights')} onChanged={() => load()} onClose={() => setAsking(false)} />}
       <main className="fl-main">
         {!signedIn && <div className="fl-empty"><h2>Sign in to Hive to watch flights</h2><p>Flight Watch reads your calendars, so Hive needs to know it’s you.</p></div>}
         {signedIn && (
