@@ -176,16 +176,20 @@ export async function listTrash(ctx) {
 export async function loadBoard(ctx, opts = {}, deps = {}) {
   const { members, contextOf, hid = householdOf } = deps;
   const uid = ctx.person.uid;
-  const [base, householdId] = await Promise.all([load(ctx, opts, { members, contextOf }), Promise.resolve(hid(uid)).catch(() => null)]);
-  const people = householdId && members ? await members(uid).catch(() => []) : [];
-  const names = new Map(people.map((m) => [m.id, m.name]));
-  let projects = await listProjects(ctx);
+  // Every read starts at once; each database call costs a round trip, so doing them one after another made a reload take seconds.
+  const [base, householdId, listed] = await Promise.all([load(ctx, opts, { members, contextOf }), Promise.resolve(hid(uid)).catch(() => null), listProjects(ctx)]);
+  let projects = listed;
+  let people = [];
   let pool = [];
   if (householdId) {
-    if (!projects.some((p) => p.household_id)) { await seedProjects(ctx, householdId); projects = await listProjects(ctx); }
-    pool = await readPool(ctx, names);
+    const peopleP = members ? members(uid).catch(() => []) : Promise.resolve([]);
     // A task deleted for more than a month is gone for good (Google ones leave through sync).
-    await ctx.as((tx) => tx`delete from tasks.items where deleted and account_id is null and deleted_at < now() - ${`${TRASH_DAYS} days`}::interval`).catch(() => {});
+    const sweep = ctx.as((tx) => tx`delete from tasks.items where deleted and account_id is null and deleted_at < now() - ${`${TRASH_DAYS} days`}::interval`).catch(() => {});
+    people = await peopleP;
+    const names = new Map(people.map((m) => [m.id, m.name]));
+    const poolP = readPool(ctx, names);
+    if (!projects.some((p) => p.household_id)) { await seedProjects(ctx, householdId); projects = await listProjects(ctx); }
+    [pool] = await Promise.all([poolP, sweep]);
   }
   return {
     ...base,
@@ -217,7 +221,14 @@ async function ownAccount(ctx, accountId) {
  * Giving it to a housemate, or to the household, makes it a household task;
  * a household project does too. Private projects only hold private tasks.
  */
-async function place(ctx, cur, f, { hid = householdOf, members } = {}) {
+async function place(ctx, cur, f, { hid = householdOf, members, projectCache } = {}) {
+  // One lookup per project per request (adding five tasks to one project asked five times).
+  const projectOf = async (id) => {
+    if (projectCache?.has(id)) return projectCache.get(id);
+    const [row] = await ctx.as((tx) => tx`select id, household_id from tasks.projects where id = ${id}`);
+    projectCache?.set(id, row);
+    return row;
+  };
   const me = ctx.person.uid;
   let { household_id = null, assignee_id = null, project_id = null, status = 'todo' } = cur;
   if ('status' in f) status = f.status;
@@ -226,11 +237,11 @@ async function place(ctx, cur, f, { hid = householdOf, members } = {}) {
   if ('project_id' in f) {
     project_id = f.project_id;
     if (project_id) {
-      [project] = await ctx.as((tx) => tx`select id, household_id from tasks.projects where id = ${project_id}`);
+      project = await projectOf(project_id);
       if (!project) throw new TaskError(400, 'That project is gone. Pick another.');
     }
   } else if (project_id) {
-    [project] = await ctx.as((tx) => tx`select id, household_id from tasks.projects where id = ${project_id}`);
+    project = await projectOf(project_id);
   }
   const owner = f.owner;
   if (project?.household_id && 'project_id' in f && !household_id) { household_id = project.household_id; assignee_id = me; }
@@ -267,15 +278,28 @@ export async function createTask(ctx, input, deps = {}) {
   if (!list.length) throw new TaskError(400, 'Give the task a name.');
   const account = await ownAccount(ctx, input.accountId);
   const ids = [];
+  const projectCache = new Map();
+  // Work out where each lands first, then save them all in one go: every separate database call costs a round trip.
+  const placed = [];
   for (const t of list) {
     // A new task starts as "to do", or "backlog" when it is going to the shared pile unowned.
     const want = { ...t };
     if (!('status' in want) && want.owner === 'household') want.status = 'backlog';
-    const at = await place(ctx, {}, want, deps);
+    const at = await place(ctx, {}, want, { ...deps, projectCache });
     if (at.household_id && account) throw new TaskError(400, 'A household task can’t live on a Google account. Pick Hive only.');
-    const [row] = await ctx.as((tx) => tx`insert into tasks.items (title, notes, due, shared, account_id, status, done, done_at, project_id, household_id, assignee_id)
-      values (${t.title}, ${t.notes || ''}, ${t.due ?? null}, ${t.shared ?? false}, ${account?.id ?? null}, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}) returning id`);
-    ids.push(row.id);
+    placed.push([t, at]);
+  }
+  const rows = await ctx.as(async (tx) => {
+    const made = [];
+    for (const [t, at] of placed) {
+      const [row] = await tx`insert into tasks.items (title, notes, due, shared, account_id, status, done, done_at, project_id, household_id, assignee_id)
+        values (${t.title}, ${t.notes || ''}, ${t.due ?? null}, ${t.shared ?? false}, ${account?.id ?? null}, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}) returning id`;
+      made.push(row.id);
+    }
+    return made;
+  });
+  ids.push(...rows);
+  for (const [t, at] of placed) {
     if (at.household_id && at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title, deps);
   }
   if (account) await afterSave(deps, trySync(ctx, account.id, deps));
