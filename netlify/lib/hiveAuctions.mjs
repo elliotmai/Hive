@@ -33,7 +33,7 @@ export function watchFields(input, { partial = false } = {}) {
 }
 
 export async function load(ctx) {
-  const [watches, lots, scans] = await ctx.as((tx) => Promise.all([
+  const [watches, lots, scans, places] = await ctx.as((tx) => Promise.all([
     tx`select id, want, sites, filters, watch, archived, created_at from auctions.watches order by created_at limit 50`,
     // One row per lot: its best fit across your watches (and which watch it was), hidden once dismissed.
     tx`select distinct on (l.id) l.id, l.site, l.title, l.url, l.photo_url, l.price, l.price_kind, l.place, l.cond, l.specs, l.closes_at, l.first_seen,
@@ -42,8 +42,10 @@ export async function load(ctx) {
        where m.score >= 60 and not m.dismissed and (l.closes_at is null or l.closes_at > now())
        order by l.id, m.score desc limit 600`,
     tx`select status, started_at, finished_at, result, error from auctions.scans order by started_at desc limit 1`,
+    // Every place each site has listed a still-open lot in, so the page can offer them as choices.
+    tx`select site, place, count(*)::int as n from auctions.lots where place <> '' and (closes_at is null or closes_at > now()) group by site, place order by count(*) desc, place limit 400`,
   ]));
-  return { watches, lots, scan: scans[0] || null };
+  return { watches, lots, scan: scans[0] || null, places };
 }
 
 export async function create(ctx, body) {

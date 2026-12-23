@@ -42,3 +42,14 @@ test('the belt packs boxes in rows without overlap', () => {
   for (const xs of Object.values(byRow)) { xs.sort((a, b) => a - b); for (let i = 1; i < xs.length; i += 1) assert.ok(xs[i] - xs[i - 1] >= 168); }
   assert.ok(beltPos(0) === 0 && beltPos(1000) === 1);
 });
+
+test('allowed locations: a lot must be in one of the picked places', () => {
+  const now = Date.parse('2026-12-22T21:00:00Z');
+  const lot = (place) => ({ site: 'nellis', place, closes_at: '2026-12-23T00:00:00Z', specs: [] });
+  assert.deepEqual(cleanFilters({ nellis: { places: ['Katy, TX', ' Katy, TX ', '', 'Houston, TX'] } }), { nellis: { places: ['Katy, TX', 'Houston, TX'] } });
+  const f = { nellis: { places: ['Katy, TX', 'Houston, TX'] } };
+  assert.equal(passes(lot('Katy, TX'), f, now), true);
+  assert.equal(passes(lot('Houston, TX'), f, now), true);
+  assert.equal(passes(lot('Austin, TX'), f, now), false);
+  assert.equal(passes(lot('Austin, TX'), { nellis: {} }, now), true);
+});

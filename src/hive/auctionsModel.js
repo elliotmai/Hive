@@ -27,6 +27,9 @@ export function cleanSiteFilters(f) {
   const within = WITHIN.map((w) => w[0]).includes(Number(o.within)) ? Number(o.within) : 0;
   if (within) out.within = within;
   if (clip(o.loc, 60)) out.loc = clip(o.loc, 60);
+  // Locations the site lists, picked one by one: a lot must be in one of them.
+  const places = [...new Set((Array.isArray(o.places) ? o.places : []).map((p) => clip(p, 60)).filter(Boolean))].slice(0, 80);
+  if (places.length) out.places = places;
   if (num(o.price)) out.price = Math.min(num(o.price), 1e9);
   if (num(o.hours)) out.hours = Math.min(num(o.hours), 1e6);
   return out;
@@ -59,6 +62,7 @@ export function passes(lot, filtersBySite, now = Date.now()) {
   if (!f) return true;
   if (f.cond?.length && !f.cond.includes(lot.cond)) return false;
   if (f.within) { const h = hoursLeft(lot, now); if (h === null || h > f.within) return false; }
+  if (f.places?.length && !f.places.includes(lot.place)) return false;
   if (f.loc && !String(lot.place || '').toLowerCase().includes(f.loc.toLowerCase())) return false;
   if (f.price && lot.price !== null && lot.price !== undefined && Number(lot.price) > f.price) return false;
   if (f.hours) { const hrs = hoursOf(lot.specs); if (hrs && hrs > f.hours) return false; }

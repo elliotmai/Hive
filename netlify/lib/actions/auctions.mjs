@@ -10,7 +10,7 @@ import { SITE_IDS, SITES, left, hoursLeft, money } from '../../../src/hive/aucti
 import { AuctionError, change, create, load, remove, watchFields } from '../hiveAuctions.mjs';
 import { clip } from './util.mjs';
 
-const FILTERS_HELP = 'Per site: { "nellis": { "cond": ["New","Open box"], "within": 24, "loc": "TX", "price": 150 }, "bigiron": { "hours": 2000 } }. cond is New, Open box, Used or For parts; within is 3, 24 or 72 hours; loc is part of a city or state; price is a top price in dollars; hours is top hours of use.';
+const FILTERS_HELP = 'Per site: { "nellis": { "cond": ["New","Open box"], "within": 24, "places": ["Katy, TX","Houston, TX"], "price": 150 }, "bigiron": { "hours": 2000 } }. cond is New, Open box, Used or For parts; within is 3, 24 or 72 hours; places is the list of locations to allow, as the site prints them (a lot must be in one of them); loc is part of a city or state; price is a top price in dollars; hours is top hours of use.';
 const SETTINGS = {
   sites: { type: 'array', items: { type: 'string', enum: SITE_IDS }, maxItems: 8, description: `Which sites to look at (${SITE_IDS.join(', ')}). Empty means every site Hive can read.` },
   filters: { type: 'object', description: FILTERS_HELP },
