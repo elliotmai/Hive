@@ -36,9 +36,9 @@ export function Auctions({ onHome, signedIn }) {
     const r = await callApi('/api/auctions');
     if (!live.current) return;
     if (r.ok) {
-      const { watches, lots, scan } = r.data;
-      setState({ loading: false, watches, lots, scan });
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ watches, lots, scan })); } catch { /* storage may be blocked */ }
+      const { watches, lots, scan, places = [] } = r.data;
+      setState({ loading: false, watches, lots, scan, places });
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ watches, lots, scan, places })); } catch { /* storage may be blocked */ }
     } else setState((s) => ({ ...s, loading: false, error: r.data?.error || 'Auction Watch couldn’t load. Try again.' }));
   }, []);
   useEffect(() => { if (signedIn) load(); }, [signedIn, load]);
@@ -80,7 +80,28 @@ export function Auctions({ onHome, signedIn }) {
     if (!w) return;
     if (await send('POST', { what: 'watch', want: w, sites: [] }, `Watching for “${w}”. Hive looks every 15 minutes.`)) { setWant(''); setAdding(false); }
   };
-  const setFilter = (site, patch) => setFilters((f) => ({ ...f, [site]: { ...(f[site] || {}), ...patch } }));
+  // Your site filters are saved on every watch, so phone alerts only fire for lots you would allow.
+  const filtersRef = useRef({});
+  filtersRef.current = filters;
+  const saveTimer = useRef(null);
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !watches.length) return;
+    seeded.current = true;
+    const first = watches.find((w) => w.filters && Object.keys(w.filters).length);
+    if (first) setFilters(first.filters);
+  }, [watches]);
+  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  const saveFilters = (next) => {
+    setFilters(next);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(async () => {
+      const ws = (state.watches || []).filter((w) => !w.archived);
+      const rs = await Promise.all(ws.map((w) => callApi('/api/auctions', { method: 'PATCH', body: { what: 'watch', id: w.id, filters: next } })));
+      if (live.current && rs.some((r) => !r.ok)) setNote('Couldn’t save your filters for alerts. Try again.');
+    }, 700);
+  };
+  const setFilter = (site, patch) => saveFilters({ ...filtersRef.current, [site]: { ...(filtersRef.current[site] || {}), ...patch } });
   const ask = (text) => {
     if (/^\s*(watch|look|find|keep)\b/i.test(text) || text.length < 90) add(text.replace(/^\s*(watch(ing)? for|look for|find)\s+/i, ''));
     else window.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: { app: 'auctions', text } }));
@@ -145,7 +166,7 @@ export function Auctions({ onHome, signedIn }) {
               </section>
 
               <section className="au-sites" aria-label="Sites and filters">
-                {SITE_IDS.map((id) => <SiteCard key={id} id={id} f={filters[id] || {}} onChange={(p) => setFilter(id, p)} onClear={() => setFilters((f) => ({ ...f, [id]: {} }))}
+                {SITE_IDS.map((id) => <SiteCard key={id} id={id} f={filters[id] || {}} onChange={(p) => setFilter(id, p)} onClear={() => saveFilters({ ...filtersRef.current, [id]: {} })} places={(state.places || []).filter((p) => p.site === id)}
                   count={lots.filter((l) => l.site === id).length} shown={shown.filter((l) => l.site === id).length} />)}
               </section>
 
@@ -183,7 +204,7 @@ export function Auctions({ onHome, signedIn }) {
   );
 }
 
-function SiteCard({ id, f, onChange, onClear, count, shown }) {
+function SiteCard({ id, f, onChange, onClear, count, shown, places = [] }) {
   const s = SITES[id];
   const [open, setOpen] = useState(false);
   const equip = s.price === 'bid';
@@ -209,8 +230,12 @@ function SiteCard({ id, f, onChange, onClear, count, shown }) {
           <fieldset><legend>Closes within</legend>
             {WITHIN.map(([h, label]) => <label key={h} className="au-chip"><input type="radio" name={`w-${id}`} checked={(f.within || 0) === h} onChange={() => onChange({ within: h })} /><span>{label}</span></label>)}
           </fieldset>
+          <fieldset className="au-places"><legend>Locations{f.places?.length ? ` (${f.places.length} allowed)` : ' (any)'}</legend>
+            {places.length ? places.map((p) => (
+              <label key={p.place} className="au-chip"><input type="checkbox" checked={!!f.places?.includes(p.place)} onChange={(e) => onChange({ places: e.target.checked ? [...(f.places || []), p.place] : (f.places || []).filter((x) => x !== p.place) })} /><span>{p.place}<small> {p.n}</small></span></label>
+            )) : <p className="au-quiet">{s.ready ? 'No locations yet. They appear after Hive’s first look.' : 'Locations appear once Hive can read this site.'}</p>}
+          </fieldset>
           <div className="au-fields">
-            <label>Place<input value={f.loc || ''} onChange={(e) => onChange({ loc: e.target.value })} placeholder="TX or Katy" /></label>
             <label>Top price ($)<input inputMode="numeric" value={f.price || ''} onChange={(e) => onChange({ price: e.target.value.replace(/\D/g, '') })} placeholder="150" /></label>
             {equip && <label>Top hours of use<input inputMode="numeric" value={f.hours || ''} onChange={(e) => onChange({ hours: e.target.value.replace(/\D/g, '') })} placeholder="2000" /></label>}
           </div>

@@ -91,3 +91,7 @@
 .au .au-lact { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
 .au .au-label .au-quietbtn { border-color: #b9b09c; }
 @media (prefers-reduced-motion: reduce) { .au * { transition: none !important; animation: none !important; } }
+
+.au .au-places { max-height: 14rem; overflow-y: auto; align-content: flex-start; }
+.au .au-chip small { margin-left: 4px; color: var(--muted); }
+.au .au-chip input:checked + span small { color: #c8c6bf; }

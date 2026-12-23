@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.1',
+    date: 'December 2026',
+    items: [
+      'Auction Watch lists the locations each site has lots in, and you pick which ones to allow, as many as you like. Your picks are saved on your watches too, so phone alerts only come for lots in places you allow.',
+    ],
+  },
+  {
     version: '2026.12.22.7',
     date: 'December 2026',
     items: [
