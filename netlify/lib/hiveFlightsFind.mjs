@@ -47,16 +47,22 @@ export function parseOffers(body, { airlines = [] } = {}) {
       depart_at: stamp(first.departure_airport?.time),
       arrive_at: stamp(last.arrival_airport?.time),
       stops: segs.length - 1,
+      token: String(o.departure_token || '').slice(0, 2000),
     });
   }
   return out.filter((o) => o.depart_at).sort((a, b) => a.price - b.price || a.stops - b.stops);
 }
 
-/** One search of Google Flights through SerpApi. Returns offers, or null when it couldn't. */
-export async function searchFares({ from, to, out, back, airlines = [] }, { f = fetch, key = searchKey() } = {}) {
+/**
+ * One search of Google Flights through SerpApi. Returns offers, or null when it
+ * couldn't. With `token` (an outbound offer's departure_token) it asks for the
+ * RETURN flights of that outbound instead; their price is the whole round trip.
+ */
+export async function searchFares({ from, to, out, back, airlines = [], token = '' }, { f = fetch, key = searchKey() } = {}) {
   if (!key) return null;
   const q = new URLSearchParams({ engine: 'google_flights', departure_id: from, arrival_id: to, outbound_date: out, return_date: back, currency: 'USD', hl: 'en', type: '1', api_key: key });
   if (airlines.length) q.set('include_airlines', airlines.join(','));
+  if (token) q.set('departure_token', token);
   try {
     const res = await f(`https://serpapi.com/search.json?${q}`, { signal: AbortSignal.timeout(20000) });
     if (!res.ok) { console.warn('[flights] fare search answered', res.status); return null; }
@@ -193,6 +199,14 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
       used = await countSearch(ctx, month); spent += 1; counts.searches += 1;
       return searchFares(args, { f });
     };
+    /** The return flights for a chosen outbound (one more search), or null: the planned return time stays. */
+    const returnFor = async (best, w, { home, dest, out, back, airlines }) => {
+      if (!best?.token) return null;
+      const r = await search({ from: home, to: dest, out, back, airlines, token: best.token });
+      const pick = r?.[0];
+      if (!pick || !pick.depart_at || (w.max_price && pick.price > w.max_price)) return null;
+      return pick;
+    };
 
     const found = []; // { row, notify }
     const runs = []; // { dedupe, offers }: every fare a search found, kept for the chance's offers and history
@@ -215,11 +229,12 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
             if (offers?.length) runs.push({ dedupe, offers });
             const best = offers?.find((o) => !w.max_price || o.price <= w.max_price);
             if (!best) continue;
-            const times = { depart_at: best.depart_at, return_at: `${win.back}T${'12:00'}` };
+            const ret = await returnFor(best, w, { home, dest, out: win.out, back: win.back, airlines });
+            const times = { depart_at: best.depart_at, return_at: ret ? ret.depart_at : `${win.back}T12:00` };
             const fitted = fit(w, times);
             found.push({ w, notify: true, row: {
               kind: 'fare', dedupe, title: `${home} to ${dest}`, place: dest, origin: home, dest,
-              ...times, legs: [realLeg(best)], price: best.price, airline: best.airline, link: flightsLink({ origin: home, dest, ...times }), event: null, who: w.who, fit: fitted,
+              ...times, legs: ret ? [realLeg(best), realLeg(ret)] : [realLeg(best)], price: ret ? ret.price : best.price, airline: best.airline, link: flightsLink({ origin: home, dest, ...times }), event: null, who: w.who, fit: fitted,
             } });
           }
         }
@@ -235,10 +250,11 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
           const offers = await search({ from: home, to: ev.airport, out: times.depart_at.slice(0, 10), back: times.return_at.slice(0, 10), airlines });
           if (offers?.length) runs.push({ dedupe, offers });
           const best = offers?.find((o) => !w.max_price || o.price <= w.max_price) || null;
-          const real = best ? { depart_at: best.depart_at, return_at: times.return_at } : times;
+          const ret = best ? await returnFor(best, w, { home, dest: ev.airport, out: times.depart_at.slice(0, 10), back: times.return_at.slice(0, 10), airlines }) : null;
+          const real = best ? { depart_at: best.depart_at, return_at: ret ? ret.depart_at : times.return_at } : times;
           found.push({ w, notify: true, row: {
             kind: 'event', dedupe, title: ev.name, place: ev.city, origin: home, dest: ev.airport,
-            ...real, legs: best ? [realLeg(best)] : [], price: best?.price ?? null, airline: best?.airline || '', link: flightsLink({ origin: home, dest: ev.airport, ...real }),
+            ...real, legs: best ? (ret ? [realLeg(best), realLeg(ret)] : [realLeg(best)]) : [], price: ret ? ret.price : best?.price ?? null, airline: best?.airline || '', link: flightsLink({ origin: home, dest: ev.airport, ...real }),
             event: { name: ev.name, url: ev.url, starts: ev.start_date, ends: ev.end_date, why: ev.why }, who: w.who, fit: fit(w, real),
           } });
         }

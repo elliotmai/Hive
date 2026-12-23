@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AirplaneTakeoff, AirplaneTilt, ArrowSquareOut, ArrowsClockwise, BookmarkSimple, CalendarCheck, CalendarX, CaretLeft, Check, MagnifyingGlass, Plus, Question, Trash, X,
+  AirplaneTakeoff, AirplaneTilt, ArrowSquareOut, WarningCircle, ArrowsClockwise, BookmarkSimple, CalendarCheck, CalendarX, CaretLeft, Check, MagnifyingGlass, Plus, Question, Trash, X,
 } from '@phosphor-icons/react';
 import '@/styles/flights.css';
 import { callApi } from '@/data/api';
@@ -157,6 +157,12 @@ export function Flights({ onHome, signedIn }) {
               </section>
             )}
             <div className="fl-page">
+              {watches.length > 0 && !source.live && (
+                <div className="fl-warn" role="status">
+                  <WarningCircle weight="bold" aria-hidden="true" />
+                  <span><strong>Fares aren’t connected yet.</strong> Hive can’t read real flight times, flight numbers or prices, so every time below is only a suggestion. Once a SerpApi key is added, Look now and Search now fill them in.</span>
+                </div>
+              )}
               {note && <div className="fl-note" role="status"><span>{note}</span><button type="button" onClick={() => setNote(null)} aria-label="Dismiss"><X weight="bold" aria-hidden="true" /></button></div>}
               {state.error && !watches.length && <div className="fl-empty"><h2>Flight Watch couldn’t load</h2><p>{state.error}</p><button type="button" className="fl-btn" onClick={load}><ArrowsClockwise weight="bold" aria-hidden="true" />Try again</button></div>}
               {state.loading && !state.error && <p className="fl-quiet">Loading…</p>}
@@ -274,7 +280,7 @@ function Pass({ s, best, busy, onSee, onApprove, onMark }) {
         {s.event?.why && <p className="fl-why">{s.event.why}</p>}
         {verdict && <p className="fl-verdict">{VERDICT[verdict]}.</p>}
         <p className="fl-plan">{planLine(s)}{s.event?.starts ? ` ${s.kind === 'event' ? 'Event' : ''} ${whenLabel(`${s.event.starts}T12:00`).replace(/, .*/, '')}${s.event.ends && s.event.ends !== s.event.starts ? ` to ${whenLabel(`${s.event.ends}T12:00`).replace(/, .*/, '')}` : ''}.` : ''}</p>
-        {real ? <p className="fl-real"><AirplaneTilt weight="bold" aria-hidden="true" />{s.airline} {s.legs[0].number} leaves {dayTime(s.legs[0].depart_at)}. Return time is a suggestion.</p> : <p className="fl-real is-plain">Times are a suggestion. Pick the real flight when you look.</p>}
+        {real ? <p className="fl-real"><AirplaneTilt weight="bold" aria-hidden="true" />{s.airline} {s.legs[0].number} leaves {dayTime(s.legs[0].depart_at)}.{s.legs[1]?.kind === 'real' ? ` Back on ${s.legs[1].number}, ${dayTime(s.legs[1].depart_at)}.` : ' Return time is a suggestion.'}</p> : <p className="fl-real is-plain">Times are a suggestion. Pick the real flight when you look.</p>}
         <p className={`fl-fit is-${fit}`}>
           {fit === 'free' ? <CalendarCheck weight="bold" aria-hidden="true" /> : fit === 'busy' ? <CalendarX weight="bold" aria-hidden="true" /> : <Question weight="bold" aria-hidden="true" />}
           {FIT_LABEL[fit]}

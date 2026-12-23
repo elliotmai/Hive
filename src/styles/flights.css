@@ -175,3 +175,6 @@
   .fl .fl-split-map { position: sticky; top: 12px; }
   .fl .fl-map { aspect-ratio: 2.05; min-height: 300px; max-height: none; }
 }
+
+.fl .fl-warn { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); border-radius: var(--r-md); background: color-mix(in srgb, var(--late) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--late) 40%, var(--line)); line-height: 1.45; }
+.fl .fl-warn svg { flex: none; margin-top: 2px; color: var(--late); }
