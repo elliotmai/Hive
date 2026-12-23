@@ -10,6 +10,7 @@ const EXAMPLES = {
   wander: ['Nate and I are going to Tampa the 30th to the 3rd', 'The movie time has changed to 8:15', 'When are Zane and I both free?'],
   kitchenhub: ['What can I make with what is expiring?', 'Plan Thursday dinner', 'We are out of eggs'],
   galaxyfarm: ['Which cows are due in group 3?', 'Who is bringing cattle Friday?', 'Add chore: feed bulls, Dad'],
+  notes: ['What was the gate code?', 'Tick milk on my grocery list', 'Pin the farm list'],
   hivetasks: ['What is due this week?', 'Move the hay tasks to Monday', 'Find a time with Katy'],
   calendar: ['What is on Friday?', 'When are we both free next week?', 'Remember Mom is Linda'],
   folks: ['Whose birthday is this month?', 'What gift ideas do I have for Mom?'],

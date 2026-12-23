@@ -65,6 +65,14 @@ export const APPS = {
 - "Move the hay tasks to Monday": find every hay task, draft one task_change each, and name how many you drafted.
 - "Find a time with Katy": calendar_free_together. For farm work use GalaxyFarm's chores, not Tasks.`,
   },
+  notes: {
+    name: 'Notes', label: 'notes assistant',
+    tools: ['note_list', 'note_add', 'note_change', 'task_add', ...FACTS],
+    focus: `Notes is the person's own card drawer: short notes, gate codes, lists. A checklist is body lines like "- [ ] milk" and "- [x] eggs".
+- "What was the gate code", "what is on my farm list": note_list with search or label, then answer from the text. Quote it exactly; never guess a code or number.
+- To tick or add checklist items, read the note with note_list, then note_change with the WHOLE new body, changing only those lines.
+- Pin, archive, relabel or delete with note_change. A note you cannot find: say so, do not make one up. Only their own notes are visible, never the household's shared ones.`,
+  },
   calendar: {
     name: 'Calendar', label: 'calendar assistant',
     tools: [...CALENDAR, 'task_list', 'task_add', 'wander_trips', 'folks_people', ...FACTS],
