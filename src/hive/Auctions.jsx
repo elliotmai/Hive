@@ -130,7 +130,7 @@ export function Auctions({ onHome, signedIn }) {
             <>
               <section className="au-hero" aria-label="Next to close">
                 {next ? (
-                  <button type="button" className="au-ticket" onClick={() => setPeeled({ lot: next, from: null })}>
+                  <button type="button" className="au-ticket" onClick={(e) => setPeeled({ lot: next, from: e.currentTarget })}>
                     <span className="au-ticket-k">Next to hit the gavel</span>
                     <span className="au-ticket-t">{next.title}</span>
                     <span className="au-ticket-c" aria-live="off">{clock(hoursLeft(next, now))}</span>
@@ -255,13 +255,19 @@ function Label({ lot, from, now, watch, onClose, onDismiss }) {
 
   useLayoutEffect(() => {
     const node = el.current;
-    if (!node || reduced() || !from) return undefined;
+    if (!node || !from) return undefined;
     const a = from.getBoundingClientRect();
     const b = node.getBoundingClientRect();
     const dx = a.left + a.width / 2 - (b.left + b.width / 2);
     const dy = a.top + a.height / 2 - (b.top + b.height / 2);
     const sc = Math.min(1, a.width / b.width);
     const at = (x, y, k, r, rx, sh) => ({ transform: `translate(${x}px, ${y}px) scale(${k}) rotate(${r}deg) rotateX(${rx}deg)`, boxShadow: `0 ${sh}px ${sh * 2}px rgba(20,18,16,${Math.min(0.4, sh / 60)})` });
+    // With "reduce motion" on (Windows turns it on when animation effects are off) the label still comes
+    // off the box, just gently: a short slide and grow, no flip or tilt.
+    if (reduced()) {
+      anim.current = node.animate([{ ...at(dx, dy, sc, 0, 0, 1), offset: 0 }, { ...at(0, 0, 1, 0, 0, 24), offset: 1 }], { duration: 500, easing: 'ease-out', fill: 'both' });
+      return () => anim.current?.cancel();
+    }
     anim.current = node.animate([
       { ...at(dx, dy, sc, 0, 0, 1), offset: 0, easing: 'cubic-bezier(.3,0,.6,1)' },
       { ...at(dx + 4, dy - 14, sc * 1.06, -5, 38, 10), offset: 0.3, easing: 'cubic-bezier(.4,0,.2,1)' },
@@ -277,8 +283,8 @@ function Label({ lot, from, now, watch, onClose, onDismiss }) {
     const a = anim.current;
     if (!a) { onClose(); return; }
     a.onfinish = onClose;
-    a.playbackRate = -1.5;
-    a.play();
+    a.updatePlaybackRate(1.5);
+    a.reverse();
   };
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); putBack(); } };

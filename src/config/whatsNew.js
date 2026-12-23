@@ -9,6 +9,13 @@ export const WHATS_NEW = [
     version: '2026.12.23.2',
     date: 'December 2026',
     items: [
+      'Auction Watch’s shipping label peels off the box and goes back on again even when your computer has animations turned off (Windows does this under “Animation effects”). It used to just pop up. With animations off the peel is a gentle slide instead of the full flip, and the “next to close” ticket peels too.',
+    ],
+  },
+  {
+    version: '2026.12.23.2',
+    date: 'December 2026',
+    items: [
       'Folks brings in a big contacts file in small batches now, shows how far along it is, and says what went wrong if it stops. People already added are skipped when you try the file again.',
       'Each app can have a task board that Claude’s agents work from: they take the top task, say what they are doing, have to say how they checked it, and wait for your yes before anything goes live. Ask Claude “what’s on the board?” to see one.',
     ],
