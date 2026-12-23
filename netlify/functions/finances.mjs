@@ -13,6 +13,7 @@
  * token>`), except Google's callback, which carries Hive's signed state.
  * Everything runs as you, so you only ever see your own.
  */
+import { corsFor } from '../lib/appCors.mjs';
 import { contextFor } from '../lib/actions/index.mjs';
 import {
   FinanceError, KEY_RE, authUrl, denFor, exchangeCode, hiveUrl, kickScan, stateDevOrigin, latest, myAccounts, readState, readStateClaims, removeAccount, saveAccount, setMark, startScan,
@@ -166,4 +167,4 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
   }
 }
 
-export default (req, context) => handle(req, context?.params || {});
+export default (req, context) => corsFor((r) => handle(r, context?.params || {}))(req);

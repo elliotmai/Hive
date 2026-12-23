@@ -12,6 +12,7 @@
  *                      HIVE_PUBLIC_KEY in Branch deploys. Used only when HIVE_SIGNING_KEY is absent.
  * Hive's Supabase project comes from src/config/supabase.js.
  */
+import { corsAlso } from '../lib/appCors.mjs';
 import { CATALOG } from '../../src/config/catalog.js';
 import { PASS_SECONDS, signPass } from '../lib/hiveAssertion.mjs';
 import { env, json, isAppOrigin, passSigningKey } from '../lib/shared.mjs';
@@ -31,14 +32,14 @@ const cors = (req) => {
   return isAppOrigin(o) ? { 'access-control-allow-origin': o, vary: 'origin' } : {};
 };
 
-export default async (req) => {
+export default corsAlso(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: { ...cors(req), 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400' } });
   }
   const res = await handle(req);
   for (const [k, v] of Object.entries(cors(req))) res.headers.set(k, v);
   return res;
-};
+});
 
 async function handle(req) {
   if (req.method !== 'POST') return json(405, { error: 'POST only' });

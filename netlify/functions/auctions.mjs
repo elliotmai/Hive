@@ -9,6 +9,7 @@
  *
  * Signed in with your Hive session. Everything here is yours alone. It never bids.
  */
+import { corsFor } from '../lib/appCors.mjs';
 import { contextFor } from '../lib/actions/index.mjs';
 import { AuctionError, change, create, load, remove } from '../lib/hiveAuctions.mjs';
 import { kickScan, startScan } from '../lib/hiveAuctionsFind.mjs';
@@ -42,4 +43,4 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   }
 }
 
-export default (req) => handle(req);
+export default corsFor((req) => handle(req));
