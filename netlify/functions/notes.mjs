@@ -11,6 +11,7 @@
 import { contextFor } from '../lib/actions/index.mjs';
 import { NoteError, changeNote, createNote, deleteNote, load } from '../lib/hiveNotes.mjs';
 import { householdMembers, householdOf } from '../lib/household.mjs';
+import { corsFor } from '../lib/appCors.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
@@ -40,4 +41,4 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   }
 }
 
-export default (req) => handle(req);
+export default corsFor((req) => handle(req));

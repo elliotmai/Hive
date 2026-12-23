@@ -75,7 +75,6 @@ const Insights = lazy(() => import('./Insights').then((m) => ({ default: m.Insig
 const Finances = lazy(() => import('./Finances').then((m) => ({ default: m.Finances })));
 const Workshop = lazy(() => import('./Workshop').then((m) => ({ default: m.Workshop })));
 const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calendar })));
-const Notes = lazy(() => import('./Notes').then((m) => ({ default: m.Notes })));
 const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
 const Auctions = lazy(() => import('./Auctions').then((m) => ({ default: m.Auctions })));
 const Tasks = lazy(() => import('./Tasks').then((m) => ({ default: m.Tasks })));
@@ -516,13 +515,6 @@ export function Hive() {
       {(view === 'workshop' || side === 'workshop') && (
         <div className={`hive-view workshop-view${paneOf('workshop') ? ` pane-${paneOf('workshop')}` : ''}`} data-app-view="workshop">
           <Suspense fallback={null}><Workshop onHome={toolHome('workshop')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'notes' || side === 'notes') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); notes are personal.
-        <div className={`hive-view notes-view${paneOf('notes') ? ` pane-${paneOf('notes')}` : ''}`} data-app-view="notes" data-private="">
-          <Suspense fallback={null}><Notes onHome={toolHome('notes')} signedIn={!!user} /></Suspense>
         </div>
       )}
 
