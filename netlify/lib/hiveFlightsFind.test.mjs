@@ -16,7 +16,7 @@ const SERP = {
 test('offers are cheapest first, free ones dropped, and the airline filter checks every leg', () => {
   assert.deepEqual(parseOffers(SERP).map((o) => o.price), [99, 150, 189]);
   assert.deepEqual(parseOffers(SERP, { airlines: ['AA'] }).map((o) => o.price), [189]);
-  assert.deepEqual(parseOffers(SERP, { airlines: ['AA', 'WN'] })[1], { price: 150, airline: 'American', number: 'AA 1', from: 'DFW', to: 'FTW', depart_at: '2026-12-18T07:00', arrive_at: '2026-12-18T12:00', stops: 1, token: '' });
+  assert.deepEqual(parseOffers(SERP, { airlines: ['AA', 'WN'] })[1], { price: 150, airline: 'American', number: 'AA 1 + WN 2', from: 'DFW', to: 'FTW', depart_at: '2026-12-18T07:00', arrive_at: '2026-12-18T12:00', stops: 1, token: '' });
   assert.deepEqual(parseOffers({}), []);
 });
 
@@ -113,13 +113,59 @@ test('a look: an event gets a fare and a calendar check, and a free one pings on
   const out = await runFlights(ctx, 'scan1', { claude, f, calendar, now: new Date('2026-12-18T14:00:00Z'), send: async (to, n) => sent.push(n) });
   delete process.env.SERPAPI_KEY;
   assert.equal(out.ok, true);
-  assert.equal(out.found.found, 2);
+  assert.equal(out.found.found, 1); // the wedding weekend is a strict clash, so it is never suggested
+  assert.equal(out.found.skipped, 1);
+  assert.ok(out.found.notes.some((n) => /left out/.test(n)));
   assert.equal(out.found.searches, 2);
   assert.equal(log.usage, 2);
-  assert.equal(sent.length, 1); // the busy one is saved but not pinged
+  assert.equal(sent.length, 1);
   assert.match(sent[0].title, /Alliance Airshow/);
   assert.match(sent[0].message, /Nate could fly Fri 7:00 PM and be back Mon 8:00 AM/);
   assert.equal(sent[0].app, 'flights');
+});
+
+test('a look: visiting someone checks their calendar and trips; dinner works, a trip does not', async () => {
+  process.env.SERPAPI_KEY = 'k';
+  try {
+    const watches = [{ id: 'w1', name: 'Visit', from_airports: ['DFW'], to_airports: [], airlines: [], who: ['Nate'], host: 'me', interests: 'airshows', max_price: 400, min_nights: 1, max_nights: 3, days_ahead: 60 }];
+    const claude = { messages: { create: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'report_events', input: { events: [
+      { name: 'Dinner Weekend Show', city: 'Fort Worth', airport: 'FTW', start_date: '2026-12-26', end_date: '2026-12-27' },
+      { name: 'Away Weekend Show', city: 'Austin', airport: 'AUS', start_date: '2027-01-09', end_date: '2027-01-10' },
+    ] } }] }) } };
+    const calendar = async () => ({ ok: true, trips: [{ name: 'Houston', start: '2027-01-08', end: '2027-01-11', names: ['eli'] }], events: [
+      { title: 'Dinner with Sam', start: '2026-12-26T23:30:00Z', end: '2026-12-27T01:30:00Z', owner: 'Eli Mai', mine: true },
+      { title: 'Nate lunch', start: '2027-03-01T18:00:00Z', end: '2027-03-01T19:00:00Z', owner: 'Nate Smith', mine: false },
+    ] });
+    const f = async (u) => ({ ok: true, json: async () => JSON.parse(JSON.stringify(SERP).replaceAll('2026-12-18', new URL(u).searchParams.get('outbound_date'))) });
+    const { ctx, log } = fakeCtx({ watches });
+    const sent = [];
+    const out = await runFlights(ctx, 's', { claude, f, calendar, now: new Date('2026-12-18T14:00:00Z'), send: async (to, n) => sent.push(n) });
+    assert.equal(out.found.found, 1);
+    assert.equal(out.found.skipped, 1);
+    assert.equal(log.inserted.length, 1);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].title, /Dinner Weekend Show/);
+    assert.match(sent[0].message, /Works around: Eli has Dinner with Sam/);
+  } finally { delete process.env.SERPAPI_KEY; }
+});
+
+test('a look: Claude judges the in-between clashes, and the rules stand if it fails', async () => {
+  process.env.SERPAPI_KEY = 'k';
+  try {
+    const watches = [{ id: 'w1', name: 'Visit', from_airports: ['DFW'], to_airports: [], airlines: [], who: ['Nate'], host: 'me', interests: 'airshows', max_price: 400, min_nights: 1, max_nights: 3, days_ahead: 60 }];
+    const calendar = async () => ({ ok: true, trips: [], events: [{ title: 'Pottery', start: '2026-12-26T23:30:00Z', end: '2026-12-27T01:30:00Z', owner: 'Eli Mai', mine: true }] });
+    const f = async (u) => ({ ok: true, json: async () => JSON.parse(JSON.stringify(SERP).replaceAll('2026-12-18', new URL(u).searchParams.get('outbound_date'))) });
+    const ev = { type: 'tool_use', name: 'report_events', input: { events: [{ name: 'Show', city: 'Fort Worth', airport: 'FTW', start_date: '2026-12-26', end_date: '2026-12-27' }] } };
+    const claudeWith = (strict) => ({ messages: { create: async (a) => (a.model === 'claude-haiku-5-5'
+      ? (strict === null ? { content: [] } : { content: [{ type: 'tool_use', name: 'judge_clashes', input: { verdicts: [{ id: 'host|pottery|2', strict, reason: 'Eli is teaching the class.' }] } }] })
+      : { stop_reason: 'tool_use', content: [ev] }) } });
+    for (const [strict, saved] of [[true, 0], [false, 1], [null, 1]]) {
+      const { ctx, log } = fakeCtx({ watches });
+      const out = await runFlights(ctx, 's', { claude: claudeWith(strict), f, calendar, now: new Date('2026-12-18T14:00:00Z') });
+      assert.equal(out.found.found, saved, `strict=${strict}`);
+      assert.equal(log.inserted.length, saved);
+    }
+  } finally { delete process.env.SERPAPI_KEY; }
 });
 
 test('with no price source, events still come with suggested times and a link', async () => {

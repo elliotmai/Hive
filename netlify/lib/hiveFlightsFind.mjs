@@ -9,9 +9,10 @@
  * It never books or buys anything. Outside calls take `f`/`claude` for tests.
  */
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { addDays, airlineCodes, fitTrip, flightsLink, isDay, planLine, proposeTimes, searchStatus, watchSearchable, weekendWindows } from '../../src/hive/flightsModel.js';
+import { addDays, airlineCodes, applyVerdicts, conflictKey, fitTrip, flightsLink, isDay, planLine, proposeTimes, searchStatus, watchSearchable, weekendWindows } from '../../src/hive/flightsModel.js';
 import { denFor, hiveUrl } from './finances.mjs';
 import { load as loadCalendar, MAX_DAYS } from './googleCalendar.mjs';
+import { loadTrips } from './actions/wander.mjs';
 import { householdMembers, householdOf } from './household.mjs';
 import { env } from './shared.mjs';
 import { FlightError, monthKey, monthlyCap, searchKey } from './hiveFlights.mjs';
@@ -41,7 +42,8 @@ export function parseOffers(body, { airlines = [] } = {}) {
     out.push({
       price: Math.round(price),
       airline: String(first.airline || '').slice(0, 60),
-      number: String(first.flight_number || '').slice(0, 20),
+      // Every flight of the trip, so a one-stop shows both numbers: "F9 1405 + F9 2188".
+      number: segs.map((x) => String(x.flight_number || '').trim()).filter(Boolean).join(' + ').slice(0, 20),
       from: first.departure_airport?.id || '',
       to: last.arrival_airport?.id || '',
       depart_at: stamp(first.departure_airport?.time),
@@ -156,16 +158,58 @@ async function countSearch(ctx, month) {
   return row.searches;
 }
 
+/** Wander trips this person can see, as { name, start, end, names }: anyone on one is away. A failure means none. */
+async function tripsFor(ctx, load = loadTrips) {
+  try {
+    const trips = await ctx.as(load);
+    return trips.filter((t) => t.start_date).map((t) => ({ name: t.name || '', start: t.start_date, end: t.end_date || t.start_date, names: (t.travelers || []).map((p) => String(p.name || '').trim().split(/\s+/)[0].toLowerCase()).filter(Boolean) }));
+  } catch (e) {
+    console.warn('[flights] trips not read:', e.message);
+    return [];
+  }
+}
+
 /** Everyone's calendar for the window; { events, ok }. A failure just means "not checked". */
 async function calendarFor(ctx, today, days, { loadCal = loadCalendar, members = async (uid) => { const h = await householdOf(uid); return h ? householdMembers(h) : []; }, contextOf } = {}) {
   try {
     const to = addDays(today, Math.min(days + 4, MAX_DAYS));
     const out = await loadCal(ctx, { from: today, to, household: true }, { den: denFor(ctx), members, contextOf });
-    return { events: out.events || [], ok: true };
+    return { events: out.events || [], trips: await tripsFor(ctx), ok: true };
   } catch (e) {
     console.warn('[flights] calendar not read:', e.message);
-    return { events: [], ok: false };
+    return { events: [], trips: [], ok: false };
   }
+}
+
+const JUDGE_MODEL = 'claude-haiku-5-5';
+const JUDGE_TOOL = {
+  name: 'judge_clashes',
+  description: 'For each calendar event, say whether the trip must be called off because of it (strict) or can be worked around (workable).',
+  input_schema: {
+    type: 'object',
+    properties: { verdicts: { type: 'array', items: { type: 'object', properties: {
+      id: { type: 'string', description: 'The id given.' }, strict: { type: 'boolean' }, reason: { type: 'string', description: 'One short sentence a person would say.' },
+    }, required: ['id', 'strict', 'reason'] } } },
+    required: ['verdicts'],
+  },
+};
+
+/**
+ * Claude's call on events the rules could not settle. One request for the whole look.
+ * Returns { [conflictKey]: { strict, reason } }; any trouble returns {} and the rules stand.
+ */
+export async function judgeClashes(items, { claude }) {
+  const list = [...new Map(items.map((c) => [conflictKey(c), c])).entries()].slice(0, 30);
+  if (!claude || !list.length) return {};
+  const lines = list.map(([id, c]) => `${JSON.stringify(id)}: ${c.role === 'host' ? 'the person being visited' : 'the traveler'} ${c.who} has "${clipS(c.title, 120)}" (${c.allDay ? 'all day' : `${c.hours} hours`})`);
+  const system = 'A traveler is considering a short visit. You judge calendar events that overlap it. Strict means the visit is a bad idea because of this event: the host would be away from home or unable to host, or the traveler has an obligation that cannot move. Workable means it can be worked around: a dinner, a lunch, a meeting, an appointment, a routine or flexible block. When the title alone is unclear, lean workable and say so. Never treat a trip, travel or being out of town as workable. Call judge_clashes once with every id.';
+  try {
+    const r = await claude.messages.create({ model: JUDGE_MODEL, max_tokens: 1500, system, tools: [JUDGE_TOOL], tool_choice: { type: 'tool', name: 'judge_clashes' }, messages: [{ role: 'user', content: lines.join('\n') }] });
+    const use = (r.content || []).find((b) => b.type === 'tool_use' && b.name === 'judge_clashes');
+    const out = {};
+    for (const v of use?.input?.verdicts || []) if (list.some(([id]) => id === v?.id) && typeof v.strict === 'boolean') out[v.id] = { strict: v.strict, reason: clipS(v.reason, 160) };
+    return out;
+  } catch (e) { console.warn('[flights] clash judgment skipped:', e.message); return {}; }
 }
 
 /** The per-offer rows kept for each search run: the cheapest ten. */
@@ -192,7 +236,7 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
     let spent = 0;
     const cap = monthlyCap();
     const live = Boolean(searchKey());
-    const counts = { searches: 0, found: 0, events: 0, notified: 0, notes: [] };
+    const counts = { searches: 0, found: 0, events: 0, notified: 0, skipped: 0, notes: [] };
     const canSearch = () => live && used < cap && spent < perScan;
     const search = async (args) => {
       if (!canSearch()) return null;
@@ -214,7 +258,9 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
     const cal = await calendar(ctx, today, window, { contextOf });
     if (!cal.ok) counts.notes.push('Calendars could not be read, so fits are unchecked.');
     const meName = ctx.person?.name || '';
-    const fit = (w, times) => (cal.ok ? fitTrip(times, w.who, cal.events, { meName, tz: HOME_TZ }) : { status: 'unknown', conflicts: [], unknown: w.who.length ? w.who : ['You'], checked: [] });
+    const fit = (w, times) => (cal.ok
+      ? fitTrip(times, w.who, cal.events, { meName, tz: HOME_TZ, host: w.host, trips: cal.trips })
+      : { status: 'unknown', conflicts: [], unknown: [...(w.who.length ? w.who : ['You']), ...(w.host && w.host !== 'me' ? [w.host] : [])], checked: [], host: w.host || '' });
 
     for (const w of watches) {
       const airlines = airlineCodes(w.airlines);
@@ -261,22 +307,32 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
       } else if (eventSearch && w.interests && !claude) counts.notes.push('Event search needs the Claude key.');
     }
 
+    // Events the rules could not settle go to Claude once; its verdicts replace the rules' guess.
+    const verdicts = await judgeClashes(found.flatMap(({ row }) => row.fit.conflicts.filter((c) => c.ambiguous)), { claude });
+    for (const { row } of found) row.fit = applyVerdicts(row.fit, verdicts);
+
     // Save: new ones are inserted; ones already seen only refresh while still open.
     const fresh = [];
     for (const { w, row } of found) {
       const [had] = await ctx.as((tx) => tx`select id, status from flights.sightings where dedupe = ${row.dedupe}`);
       if (had) {
         if (had.status === 'new' || had.status === 'saved') {
+          // A chance that now clashes for good (a trip got added) is passed on, unless the person kept it.
+          const pass = row.fit.status === 'busy' && had.status === 'new';
           await ctx.as((tx) => tx`update flights.sightings set legs = ${tx.json(row.legs)}, price = ${row.price}, airline = ${row.airline}, link = ${row.link},
-            depart_at = ${row.depart_at}, return_at = ${row.return_at}, fit = ${tx.json(row.fit)}, updated_at = now() where id = ${had.id}`);
+            depart_at = ${row.depart_at}, return_at = ${row.return_at}, fit = ${tx.json(row.fit)}, status = ${pass ? 'dismissed' : had.status}, updated_at = now() where id = ${had.id}`);
+          if (pass) counts.skipped += 1;
         }
         continue;
       }
+      // A strict clash (someone is away, or a plan can't move) is never suggested.
+      if (row.fit.status === 'busy') { counts.skipped += 1; continue; }
       const [made] = await ctx.as((tx) => tx`insert into flights.sightings (watch_id, kind, dedupe, title, place, origin, dest, depart_at, return_at, legs, price, airline, link, event, who, fit)
         values (${w.id}, ${row.kind}, ${row.dedupe}, ${row.title}, ${row.place}, ${row.origin}, ${row.dest}, ${row.depart_at}, ${row.return_at}, ${tx.json(row.legs)}, ${row.price}, ${row.airline},
                 ${row.link}, ${row.event ? tx.json(row.event) : null}, ${row.who}, ${tx.json(row.fit)}) returning id`);
       counts.found += 1;
-      if (row.fit.status !== 'busy') fresh.push({ id: made.id, ...row });
+      // A chance whose calendars couldn't all be read is kept, but doesn't ping.
+      if (row.fit.status === 'free' || row.fit.status === 'workable') fresh.push({ id: made.id, ...row });
     }
 
     // Every fare this look found, as one search run per chance: the offers and the price history.
@@ -287,6 +343,7 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
     }
     await ctx.as((tx) => tx`delete from flights.offers where seen_at < now() - interval '120 days'`).catch(() => {});
 
+    if (counts.skipped) counts.notes.push(`${counts.skipped} chance${counts.skipped === 1 ? '' : 'es'} left out: someone is away or has a plan that can’t move.`);
     counts.notes = [...new Set(counts.notes)];
     await ctx.as((tx) => tx`update flights.scans set status = 'done', finished_at = now(), result = ${tx.json(counts)}, error = null where id = ${scanId}`);
     if (send && fresh.length) {
@@ -295,7 +352,7 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
       for (const s of fresh.slice(0, 3)) {
         await send({ user: uid }, {
           title: (s.kind === 'event' ? `${s.title}, ${s.place}` : `${s.title}${s.price ? ` $${s.price}` : ''}`).slice(0, 120),
-          message: [planLine(s), s.price && s.kind === 'event' ? `About $${s.price} from ${s.origin}.` : '', s.fit.status === 'unknown' ? 'Calendar not checked.' : 'Everyone is free.'].filter(Boolean).join(' ').slice(0, 300),
+          message: [planLine(s), s.price && s.kind === 'event' ? `About $${s.price} from ${s.origin}.` : '', s.fit.status === 'workable' ? `Works around: ${(s.fit.conflicts || []).filter((c) => c.severity === 'workable').slice(0, 2).map((c) => c.reason).join(' ')}` : 'Everyone is free.'].filter(Boolean).join(' ').slice(0, 300),
           click: `${base}/#flights`, tags: ['airplane'], priority: 3, app: 'flights',
         }).then(() => { counts.notified += 1; }).catch((e) => console.warn('[flights] notify failed:', e.message));
       }

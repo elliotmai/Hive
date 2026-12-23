@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AirplaneTakeoff, AirplaneTilt, ArrowSquareOut, WarningCircle, ArrowsClockwise, BookmarkSimple, CalendarCheck, CalendarX, CaretLeft, Check, MagnifyingGlass, Plus, Question, Trash, X,
+  AirplaneTakeoff, AirplaneTilt, ArrowSquareOut, WarningCircle, ArrowsClockwise, BookmarkSimple, CalendarCheck, CalendarDots, CalendarX, CaretLeft, Check, MagnifyingGlass, Plus, Question, Trash, X,
 } from '@phosphor-icons/react';
 import '@/styles/flights.css';
 import { callApi } from '@/data/api';
@@ -24,8 +24,8 @@ import { AIRLINES, FIT_LABEL, airlineCodes, airportCodes, dayTime, money, names,
 const TABS = [['chances', 'Chances'], ['watches', 'Watches'], ['source', 'Prices']];
 const FILTERS = [['open', 'Open'], ['saved', 'Saved'], ['approved', 'Trips made'], ['dismissed', 'Passed']];
 const PRESETS = [
-  { id: 'weekends', name: 'Weekend trips', blurb: 'Fares on routes you pick, Friday out and Sunday or Monday back.', form: { name: 'Weekend trips', from_airports: 'DFW', to_airports: '', airlines: [], who: '', interests: '', max_price: '', min_nights: 2, max_nights: 3, days_ahead: 60, watch: true } },
-  { id: 'events', name: 'Airshows and events', blurb: 'Hive searches the web for things worth a flight, then checks flights and calendars.', form: { name: 'Events worth a flight', from_airports: 'DFW', to_airports: '', airlines: [], who: '', interests: 'airshows, fly-ins, rodeos, college football', max_price: '', min_nights: 2, max_nights: 3, days_ahead: 60, watch: true } },
+  { id: 'weekends', name: 'Weekend trips', blurb: 'Fares on routes you pick, Friday out and Sunday or Monday back.', form: { name: 'Weekend trips', from_airports: 'DFW', to_airports: '', airlines: [], who: '', host: '', interests: '', max_price: '', min_nights: 2, max_nights: 3, days_ahead: 60, watch: true } },
+  { id: 'events', name: 'Airshows and events', blurb: 'Hive searches the web for things worth a flight, then checks flights and calendars.', form: { name: 'Events worth a flight', from_airports: 'DFW', to_airports: '', airlines: [], who: '', host: '', interests: 'airshows, fly-ins, rodeos, college football', max_price: '', min_nights: 2, max_nights: 3, days_ahead: 60, watch: true } },
 ];
 
 const fitOf = (s) => s.fit?.status || 'unknown';
@@ -282,9 +282,9 @@ function Pass({ s, best, busy, onSee, onApprove, onMark }) {
         <p className="fl-plan">{planLine(s)}{s.event?.starts ? ` ${s.kind === 'event' ? 'Event' : ''} ${whenLabel(`${s.event.starts}T12:00`).replace(/, .*/, '')}${s.event.ends && s.event.ends !== s.event.starts ? ` to ${whenLabel(`${s.event.ends}T12:00`).replace(/, .*/, '')}` : ''}.` : ''}</p>
         {real ? <p className="fl-real"><AirplaneTilt weight="bold" aria-hidden="true" />{s.airline} {s.legs[0].number} leaves {dayTime(s.legs[0].depart_at)}.{s.legs[1]?.kind === 'real' ? ` Back on ${s.legs[1].number}, ${dayTime(s.legs[1].depart_at)}.` : ' Return time is a suggestion.'}</p> : <p className="fl-real is-plain">Times are a suggestion. Pick the real flight when you look.</p>}
         <p className={`fl-fit is-${fit}`}>
-          {fit === 'free' ? <CalendarCheck weight="bold" aria-hidden="true" /> : fit === 'busy' ? <CalendarX weight="bold" aria-hidden="true" /> : <Question weight="bold" aria-hidden="true" />}
+          {fit === 'free' ? <CalendarCheck weight="bold" aria-hidden="true" /> : fit === 'busy' ? <CalendarX weight="bold" aria-hidden="true" /> : fit === 'workable' ? <CalendarDots weight="bold" aria-hidden="true" /> : <Question weight="bold" aria-hidden="true" />}
           {FIT_LABEL[fit]}
-          {fit === 'busy' && s.fit.conflicts?.length > 0 && <small>{s.fit.conflicts.slice(0, 2).map((c) => `${c.who}: ${c.title}`).join('; ')}</small>}
+          {(fit === 'busy' || fit === 'workable') && s.fit.conflicts?.length > 0 && <small>{s.fit.conflicts.slice(0, 2).map((c) => c.reason || `${c.who}: ${c.title}`).join(' ')}</small>}
           {s.fit.unknown?.length > 0 && fit !== 'unknown' && <small>Couldn’t see {s.fit.unknown.join(', ')}’s calendar.</small>}
         </p>
       </div>
@@ -429,7 +429,7 @@ function ApproveSheet({ s, busy, onClose, onGo }) {
 }
 
 const toForm = (w) => ({
-  name: w.name, from_airports: w.from_airports.join(', '), to_airports: w.to_airports.join(', '), airlines: w.airlines, who: w.who.join(', '),
+  name: w.name, from_airports: w.from_airports.join(', '), to_airports: w.to_airports.join(', '), airlines: w.airlines, who: w.who.join(', '), host: w.host || '',
   interests: w.interests, max_price: w.max_price ?? '', min_nights: w.min_nights, max_nights: w.max_nights, days_ahead: w.days_ahead, watch: w.watch,
 });
 
@@ -477,7 +477,7 @@ function WatchSheet({ sheet, onClose, send, onSaved }) {
   const toggleAirline = (code) => setForm((f) => ({ ...f, airlines: f.airlines.includes(code) ? f.airlines.filter((c) => c !== code) : [...f.airlines, code] }));
   const body = () => ({
     what: 'watch', name: form.name, from_airports: airportCodes(form.from_airports), to_airports: airportCodes(form.to_airports), airlines: airlineCodes(form.airlines),
-    who: names(form.who), interests: form.interests, max_price: form.max_price === '' ? null : Number(form.max_price),
+    who: names(form.who), host: String(form.host || '').trim(), interests: form.interests, max_price: form.max_price === '' ? null : Number(form.max_price),
     min_nights: Number(form.min_nights), max_nights: Number(form.max_nights), days_ahead: Number(form.days_ahead), watch: form.watch,
   });
   const save = async (e) => {
@@ -505,6 +505,7 @@ function WatchSheet({ sheet, onClose, send, onSaved }) {
           <div className="fl-airlines">{AIRLINES.map(([c, n]) => <button key={c} type="button" className="fl-chip" aria-pressed={form.airlines.includes(c)} onClick={() => toggleAirline(c)}>{n}</button>)}</div>
         </fieldset>
         <label>Who flies (first names; their calendar must be shared with the household)<input value={form.who} onChange={set('who')} placeholder="Nate, Eli" /></label>
+        <label>Visiting (their calendar is checked too)<input value={form.host} onChange={set('host')} maxLength={40} placeholder="Me, or a first name. Empty if nobody" /></label>
         <label>Look for events like<input value={form.interests} onChange={set('interests')} maxLength={300} placeholder="airshows, rodeos, football games" /></label>
         <div className="fl-grid">
           <label>Top price ($)<input type="number" inputMode="numeric" min="1" value={form.max_price} onChange={set('max_price')} /></label>

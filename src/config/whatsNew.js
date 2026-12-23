@@ -6,6 +6,16 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.4',
+    date: 'December 2026',
+    items: [
+      'Live Canvas is on the home screen. Say what you want built and a team of agents builds it on the real running app while you watch, point and comment. Hold the icon for the factory floor, where every app’s team works at its own station. Being signed in to Hive signs you in there.',
+      'Flight Watch always checks calendars now, and never suggests a flight for someone who has a trip, whether it is a Wander trip or time out of town on their calendar.',
+      'A new “Visiting” setting on a watch says who is being visited (usually Nate flying to you). Their calendar is checked too, so Nate is not offered a trip here while you are out of town.',
+      'Clashes are judged. A trip, a wedding or a meeting on the flight itself is a hard stop and the chance is left out. Dinner at the host’s or a meeting during the stay can be worked around, so the chance shows up with a note saying what to work around. When a title alone doesn’t settle it, Hive asks Claude, and falls back on its rules if Claude can’t answer.',
+    ],
+  },
+  {
     version: '2026.12.23.3',
     date: 'December 2026',
     items: [
