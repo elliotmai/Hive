@@ -6,6 +6,14 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.9',
+    date: 'December 2026',
+    items: [
+      'Chores are in one list everywhere. The Fridge Board and the chore and to-do widgets now show farm chores, Hive Tasks and LearnLeaf work together, and you can tick any of them right there.',
+      'When the fridge recognizes who is looking, it says so once, in the greeting, instead of twice.',
+    ],
+  },
+  {
     version: '2026.12.23.8',
     date: 'December 2026',
     items: [
