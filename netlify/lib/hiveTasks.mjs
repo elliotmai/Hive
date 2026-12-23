@@ -302,8 +302,34 @@ export async function createTask(ctx, input, deps = {}) {
   for (const [t, at] of placed) {
     if (at.household_id && at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title, deps);
   }
+  // Tasks saved before Claude's reading reached the page get their project afterwards, off the save path.
+  if (input.autosort) {
+    const loose = placed.map(([t, at], i) => ({ id: ids[i], title: t.title, at })).filter((x) => !x.at.project_id);
+    if (loose.length) await afterSave(deps, autoSort(ctx, loose, deps));
+  }
   if (account) await afterSave(deps, trySync(ctx, account.id, deps));
   return many ? { ids } : { id: ids[0] };
+}
+
+/**
+ * File tasks that have no project into the one they belong to (Claude's pick,
+ * never a guess: no clear fit leaves the task alone). Best effort; a failure
+ * just leaves the task where it is. Only fills a project that is still empty.
+ */
+export async function autoSort(ctx, loose, { pick, ...deps } = {}) {
+  try {
+    const projects = (await listProjects(ctx)).map((p) => ({ id: p.id, name: p.name }));
+    if (!projects.length) return;
+    const choose = pick || (await import('./smartAdd.mjs')).pickOption;
+    await Promise.all(loose.map(async (x) => {
+      try {
+        const id = await choose(x.title, projects, { what: 'project' });
+        if (!id) return;
+        const [cur] = await ctx.as((tx) => tx`select project_id from tasks.items where id = ${x.id} and not deleted`);
+        if (cur && !cur.project_id) await changeTask(ctx, { id: x.id, project_id: id }, deps);
+      } catch (e) { console.warn('[tasks autosort]', e.message); }
+    }));
+  } catch (e) { console.warn('[tasks autosort]', e.message); }
 }
 
 /** Tell a housemate a task is theirs now. Best effort: a failed nudge never fails the change. */

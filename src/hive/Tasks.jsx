@@ -159,10 +159,12 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   const addList = async (items, accountId) => {
     const extra = extraFor();
     const shared = Boolean(extra.owner) || Boolean(data.projects.find((p) => p.id === extra.project_id)?.household_id);
-    const r = await callApi('/api/tasks', { method: 'POST', body: { items: items.map((t) => ({ title: t.title, due: t.due, ...(t.project_id ? { project_id: t.project_id } : {}), ...extra })), accountId: shared ? undefined : (accountId || undefined) } });
+    const r = await callApi('/api/tasks', { method: 'POST', body: { items: items.map((t) => ({ title: t.title, due: t.due, ...(t.project_id ? { project_id: t.project_id } : {}), ...extra })), accountId: shared ? undefined : (accountId || undefined), autosort: !extra.project_id } });
     if (!live.current) return null;
     if (!r.ok) { setNote({ text: r.data?.error || 'Couldn’t add that. Try again.', bad: true }); return null; }
     load(false);
+    // Sorting into projects finishes just after the save; look again once it has.
+    if (items.some((t) => !t.project_id) && !extra.project_id) setTimeout(() => { if (live.current) load(false); }, 3500);
     return r.data?.ids || [];
   };
   const added = (items, ids) => {

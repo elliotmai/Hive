@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seal } from './finances.mjs';
-import { TaskError, readOwner, createTask, syncAccount, deleteTask, pull, push, syncAll, taskFields } from './hiveTasks.mjs';
+import { TaskError, autoSort, readOwner, createTask, syncAccount, deleteTask, pull, push, syncAll, taskFields } from './hiveTasks.mjs';
 
 process.env.HIVE_SIGNING_KEY = 'test-signing-key-for-tasks';
 process.env.GOOGLE_CLIENT_SECRET = 'test-secret';
@@ -305,4 +305,39 @@ test('projects: made for the household or just you, with checked color and icon'
   await assert.rejects(createProject(scripted(), { name: 'x', icon: 'rocket' }, { hid: async () => HID }), /icon/);
   await assert.rejects(createProject(scripted(), { name: 'x' }, { hid: async () => null }), /Join a household/);
   await assert.rejects(changeProject(scripted(), { id: 'p1', name: 'y' }), /gone/);
+});
+
+const PID = '55555555-5555-5555-5555-555555555555';
+
+test('autoSort files a loose task into the project Claude picks, and leaves a task with no fit', async () => {
+  const ctx = scripted([
+    [/from tasks.projects where \(archived/, [{ id: PID, name: 'Farm' }]],
+    [/select project_id from tasks.items/, [{ project_id: null }]],
+    [/from tasks.items where id/, [CUR]],
+    [/from tasks.projects where id/, [{ id: PID, household_id: HID }]],
+  ]);
+  const asked = [];
+  const pick = async (text) => { asked.push(text); return text === 'Fix gate' ? PID : null; };
+  await autoSort(ctx, [{ id: 't1', title: 'Fix gate' }, { id: 't2', title: 'Whatever' }], deps({ pick }));
+  assert.deepEqual(asked, ['Fix gate', 'Whatever']);
+  assert.equal(updates(ctx).length, 1);
+  assert.ok(updates(ctx)[0].v.includes(PID));
+});
+
+test('autoSort never overwrites a project that is already set, and never throws', async () => {
+  const ctx = scripted([
+    [/from tasks.projects where \(archived/, [{ id: PID, name: 'Farm' }]],
+    [/select project_id from tasks.items/, [{ project_id: 'other' }]],
+  ]);
+  await autoSort(ctx, [{ id: 't1', title: 'Fix gate' }], deps({ pick: async () => PID }));
+  assert.equal(updates(ctx).length, 0);
+  await autoSort(ctx, [{ id: 't1', title: 'x' }], deps({ pick: async () => { throw new Error('boom'); } }));
+});
+
+test('createTask with autosort answers first and sorts later', async () => {
+  const ctx = store();
+  let work;
+  await createTask(ctx, { title: 'Fix gate', autosort: true }, deps({ later: (p) => { work = p; }, pick: async () => null }));
+  assert.ok(work, 'sorting handed to later()');
+  await work;
 });
