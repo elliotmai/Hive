@@ -11,6 +11,7 @@
  *
  * Signed in with your Hive session. Everything here is yours alone.
  */
+import Anthropic from '@anthropic-ai/sdk';
 import { contextFor } from '../lib/actions/index.mjs';
 import { FlightError, approve, change, create, load, remove } from '../lib/hiveFlights.mjs';
 import { kickScan, searchWatchNow, startScan } from '../lib/hiveFlightsFind.mjs';
@@ -33,7 +34,7 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
     if (path.endsWith('/approve')) return req.method === 'POST' ? json(200, await approve(ctx, b)) : json(405, { error: 'Not allowed' });
     if (path.endsWith('/search')) {
       if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
-      return json(200, await searchWatchNow(ctx, String(b.id || ''), {}));
+      return json(200, await searchWatchNow(ctx, String(b.id || ''), { claude: process.env.ANTHROPIC_API_KEY ? new Anthropic({ timeout: 30000, maxRetries: 1 }) : null }));
     }
     if (path.endsWith('/scan')) {
       if (req.method !== 'POST') return json(405, { error: 'Not allowed' });

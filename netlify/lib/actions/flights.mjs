@@ -12,7 +12,7 @@ import { FlightError, change, create, load, remove, watchFields } from '../hiveF
 import { clip } from './util.mjs';
 
 // What a change may touch. The name is found by its current name, so renaming goes through new_name.
-const WATCH_FIELDS = ['from_airports', 'to_airports', 'airlines', 'who', 'interests', 'max_price', 'min_nights', 'max_nights', 'days_ahead', 'watch', 'archived'];
+const WATCH_FIELDS = ['from_airports', 'to_airports', 'airlines', 'who', 'host', 'interests', 'max_price', 'min_nights', 'max_nights', 'days_ahead', 'watch', 'archived'];
 const ADD_FIELDS = ['name', ...WATCH_FIELDS];
 const AIRPORTS = { type: 'array', items: { type: 'string' }, description: 'Three-letter airport codes, like DFW.' };
 const SETTINGS = {
@@ -20,6 +20,7 @@ const SETTINGS = {
   to_airports: { ...AIRPORTS, maxItems: 12, description: 'Airports to look at for the trip. Up to twelve. Leave empty to look by interests only.' },
   airlines: { type: 'array', items: { type: 'string' }, description: 'Airline codes, like ["AA", "WN"]. Empty means any airline.' },
   who: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'First names of who the trip is for.' },
+  host: { type: 'string', maxLength: 40, description: 'Who is being visited, if anyone: "me" (the person asking) or a first name. Their calendar is checked too, and a chance is left out when they are out of town. Empty for nobody.' },
   interests: { type: 'string', maxLength: 300, description: 'What to look for, in words, like "airshows" or "a beach weekend".' },
   max_price: { type: 'number', minimum: 1, maximum: 100000, description: 'Top price in dollars.' },
   min_nights: { type: 'integer', minimum: 0, maximum: 30, description: 'Fewest nights (default 1).' },
@@ -57,6 +58,7 @@ export function describeWatch(w) {
     `${w.days_ahead} days ahead`,
     w.archived ? 'archived' : w.watch ? 'on' : 'off',
     ...(w.who?.length ? [`for ${w.who.join(', ')}`] : []),
+    ...(w.host ? [`visiting ${w.host === 'me' ? 'you' : w.host}`] : []),
   ].join(' · ');
 }
 
