@@ -77,7 +77,6 @@ const Workshop = lazy(() => import('./Workshop').then((m) => ({ default: m.Works
 const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calendar })));
 const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
 const Auctions = lazy(() => import('./Auctions').then((m) => ({ default: m.Auctions })));
-const Tasks = lazy(() => import('./Tasks').then((m) => ({ default: m.Tasks })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
 const viewFromHash = () => viewIn(window.location, isView);
@@ -529,13 +528,6 @@ export function Hive() {
         // data-private: usage tracking never names what's tapped in here (public/hive-track.js); what you watch for is personal.
         <div className={`hive-view auctions-view${paneOf('auctions') ? ` pane-${paneOf('auctions')}` : ''}`} data-app-view="auctions" data-private="">
           <Suspense fallback={null}><Auctions onHome={toolHome('auctions')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'hivetasks' || side === 'hivetasks') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); task titles are personal.
-        <div className={`hive-view tasks-view${paneOf('hivetasks') ? ` pane-${paneOf('hivetasks')}` : ''}`} data-app-view="hivetasks" data-private="">
-          <Suspense fallback={null}><Tasks onHome={toolHome('hivetasks')} signedIn={!!user} loginEmail={user?.email || ''} /></Suspense>
         </div>
       )}
 

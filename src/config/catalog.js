@@ -71,7 +71,7 @@ export const CATALOG = {
   // Your own accounts are yours; another person's show only if they turned the household switch on.
   calendar: { name: 'Calendar', color: '#2f5fb3', glyph: 'calendar', audience: 'anyone', personal: true, native: true, blurb: 'Every Google calendar you have linked, and the household\'s shared ones, in one week view.' },
   // Tasks: Hive's own list, kept in step with Google Tasks on the accounts linked in Settings.
-  hivetasks: { name: 'Tasks', color: '#b5473a', glyph: 'tasklist', audience: 'anyone', personal: true, native: true, blurb: 'Your to-dos, kept in step with Google Tasks on every account you linked. Type one to add it.' },
+  hivetasks: { name: 'Tasks', url: 'https://hive-tasks-weld.vercel.app', session: true, color: '#b5473a', glyph: 'tasklist', audience: 'anyone', personal: true, blurb: 'Your to-dos, kept in step with Google Tasks on every account you linked. Type one to add it.' },
   // Notes: your own notes and checklists, private unless you share a note with the household.
   notes: { name: 'Notes', url: 'https://hive-notes-bay.vercel.app', session: true, color: '#2c7a54', glyph: 'note', audience: 'anyone', personal: true, blurb: 'Notes and checklists with labels and search. Private until you share one with the household.' },
   // Folks: a private memory of the people who matter: dates, what they told you, gift ideas and what you gave.
