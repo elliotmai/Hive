@@ -25,6 +25,7 @@ import { personById } from '../lib/actions/person.mjs';
 import {
   JobError, addResume, answerSkills, applyRules, cleanProfile, createApplication, decide, deleteFile, getFile, companyAction, importLogins, kickJob, kickPacket, kickResume, kickScan, kickTailor, markRescore, overview, patchApplication, readActToken, profileChanged, getProfile, saveProfile, saveVault, startScan, startTailor,
 } from '../lib/jobs.mjs';
+import { corsFor } from '../lib/appCors.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
@@ -189,4 +190,4 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
   }
 }
 
-export default (req, context) => handle(req, context?.params || {});
+export default (req, context) => corsFor((r) => handle(r, context?.params || {}))(req);
