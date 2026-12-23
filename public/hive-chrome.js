@@ -159,6 +159,31 @@
     send({ type: 'hive:session?' });
   })();
 
+  /*
+   * The strip under the frame (Hive leaves room for the phone's home bar) should look like the app's own bottom edge,
+   * not a different color. Tell Hive what color the app has at its very bottom; it paints the strip with it.
+   */
+  (function () {
+    var last = '';
+    var seen = function () {
+      var el = document.elementFromPoint(Math.max(1, innerWidth / 2), Math.max(1, innerHeight - 2));
+      while (el) {
+        var c = getComputedStyle(el).backgroundColor;
+        var m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(c);
+        if (m && (m[4] === undefined || +m[4] > 0.98)) return 'rgb(' + m[1] + ',' + m[2] + ',' + m[3] + ')';
+        el = el.parentElement;
+      }
+      return '';
+    };
+    var tell = function () {
+      var c = ''; try { c = seen(); } catch (e) { /* nothing to report */ }
+      if (c && c !== last) { last = c; send({ type: 'hive:edge', color: c }); }
+    };
+    setInterval(tell, 1500);
+    window.addEventListener('load', function () { setTimeout(tell, 300); });
+    window.addEventListener('resize', tell);
+  })();
+
   var style = document.createElement('style');
   style.textContent = css;
   (document.head || document.documentElement).appendChild(style);
