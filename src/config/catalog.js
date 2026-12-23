@@ -71,18 +71,18 @@ export const CATALOG = {
   // Your own accounts are yours; another person's show only if they turned the household switch on.
   calendar: { name: 'Calendar', color: '#2f5fb3', glyph: 'calendar', audience: 'anyone', personal: true, native: true, blurb: 'Every Google calendar you have linked, and the household\'s shared ones, in one week view.' },
   // Tasks: Hive's own list, kept in step with Google Tasks on the accounts linked in Settings.
-  hivetasks: { name: 'Tasks', color: '#b5473a', glyph: 'tasklist', audience: 'anyone', personal: true, native: true, blurb: 'Your to-dos, kept in step with Google Tasks on every account you linked. Type one to add it.' },
+  hivetasks: { name: 'Tasks', url: 'https://hive-tasks-weld.vercel.app', session: true, color: '#b5473a', glyph: 'tasklist', audience: 'anyone', personal: true, blurb: 'Your to-dos, kept in step with Google Tasks on every account you linked. Type one to add it.' },
   // Notes: your own notes and checklists, private unless you share a note with the household.
-  notes: { name: 'Notes', color: '#2c7a54', glyph: 'note', audience: 'anyone', personal: true, native: true, blurb: 'Notes and checklists with labels and search. Private until you share one with the household.' },
+  notes: { name: 'Notes', url: 'https://hive-notes-bay.vercel.app', session: true, color: '#2c7a54', glyph: 'note', audience: 'anyone', personal: true, blurb: 'Notes and checklists with labels and search. Private until you share one with the household.' },
   // Folks: a private memory of the people who matter: dates, what they told you, gift ideas and what you gave.
   // Yours alone; reminders go out through Hive notifications.
   // Job Search: personal (each person sees only their own). Reads your job emails and company boards, scores roles,
   // pings your phone, writes application packets, tracks status (netlify/lib/jobs.mjs). Never tracked by name, never in Hive Brain.
-  jobs: { name: 'Job Search', color: '#8c2f39', glyph: 'briefcase', audience: 'anyone', native: true, personal: true, blurb: 'Roles that fit you, found in your job emails and company boards, with every application tracked.' },
-  folks: { name: 'Folks', color: '#c8532a', glyph: 'people', audience: 'anyone', personal: true, native: true, blurb: 'Birthdays, what people told you, gift ideas, and a nudge to reach out. Private to you.' },
+  jobs: { name: 'Job Search', url: 'https://hive-jobs.vercel.app', session: true, color: '#8c2f39', glyph: 'briefcase', audience: 'anyone', personal: true, blurb: 'Roles that fit you, found in your job emails and company boards, with every application tracked.' },
+  folks: { name: 'Folks', url: 'https://hive-folks.vercel.app', session: true, color: '#c8532a', glyph: 'people', audience: 'anyone', personal: true, blurb: 'Birthdays, what people told you, gift ideas, and a nudge to reach out. Private to you.' },
   // Land: look for land and homes against rules you set (acres, barns, price, how far from work or a job).
   // Yours alone. Listings are pasted in (listing sites forbid scraping); public maps add drive times and flood zones.
-  land: { name: 'Land', color: '#2b6a3a', glyph: 'map', audience: 'anyone', personal: true, native: true, blurb: 'Find land and homes that fit what you want, and how far each is from work or a job. Private to you.' },
+  land: { name: 'Land', url: 'https://hive-land.vercel.app', session: true, color: '#2b6a3a', glyph: 'map', audience: 'anyone', personal: true, blurb: 'Find land and homes that fit what you want, and how far each is from work or a job. Private to you.' },
   // Flight Watch: watches flights on airlines you pick between places you pick, finds events worth flying to, checks everyone's
   // calendar, pings your phone, and builds a Wander trip once you approve. Never books or buys anything (netlify/lib/hiveFlights.mjs).
   flights: { name: 'Flight Watch', color: '#2a5890', glyph: 'plane', audience: 'anyone', personal: true, native: true, blurb: 'Watches flights on the airlines you pick, finds events worth a trip, checks calendars, and builds a Wander trip when you approve.' },

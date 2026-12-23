@@ -13,16 +13,18 @@ import { todayKey } from './tasksModel';
  */
 const PAUSE_MS = 600;
 
-export function useSmartAdd(kind, text, local) {
+export function useSmartAdd(kind, text, local, extra) {
   const asked = useRef(new Map()); // text → promise of items, or null when Claude couldn't
   const [got, setGot] = useState({ text: '', items: null });
   const clean = text.trim();
   const localRef = useRef(local);
   localRef.current = local;
+  const extraRef = useRef(extra);
+  extraRef.current = extra;
 
   const ask = useCallback((t) => {
     if (!asked.current.has(t)) {
-      asked.current.set(t, callApi('/api/smart-add', { method: 'POST', body: { kind, text: t, today: todayKey() } })
+      asked.current.set(t, callApi('/api/smart-add', { method: 'POST', body: { kind, text: t, today: todayKey(), ...extraRef.current } })
         .then((r) => (r.ok && Array.isArray(r.data?.items) && r.data.items.length ? r.data.items : null))
         .catch(() => null));
     }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowCounterClockwise, Check, ArrowSquareOut, ArrowsClockwise, EyeSlash, Gavel, Info, Pause, Play, Plus, Sliders, Sparkle, Tag, Trash, X } from '@phosphor-icons/react';
 import '@/styles/auctions.css';
-import { AppShell, ShellButton, ASK_EVENT } from './shell';
+import { AppShell, ShellButton, wantsAssistant } from './shell';
 import { callApi } from '@/data/api';
 import { CONDITIONS, SITES, SITE_IDS, WITHIN, clock, beltPos, hoursLeft, left, money, packBelt, passes } from './auctionsModel';
 
@@ -118,8 +118,9 @@ export function Auctions({ onHome, signedIn }) {
   };
   const setFilter = (site, patch) => saveFilters({ ...filtersRef.current, [site]: { ...(filtersRef.current[site] || {}), ...patch } });
   const ask = (text) => {
-    if (/^\s*(watch|look|find|keep)\b/i.test(text) || text.length < 90) add(text.replace(/^\s*(watch(ing)? for|look for|find)\s+/i, ''));
-    else window.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: { app: 'auctions', text } }));
+    if (/^\s*(watch|look|find|keep)\b/i.test(text)) add(text.replace(/^\s*(watch(ing)? for|look for|find)\s+/i, ''));
+    else if (wantsAssistant(text) || text.length >= 90) return false; // a question about your watches: Ask Hive answers it
+    else add(text);
   };
 
   const empty = !state.loading && !watches.length;
@@ -127,7 +128,7 @@ export function Auctions({ onHome, signedIn }) {
     <div className="au">
       <AppShell app="auctions" onHome={onHome}
         actions={watches.length ? <ShellButton icon={ArrowsClockwise} label="Look now" onClick={look} disabled={busy} why="Looking already" /> : undefined}
-        ask={{ placeholder: 'Tell Hive what to watch for', onAsk: ask }}
+        ask={{ placeholder: 'Tell Hive what to watch for', onAsk: ask, assist: true }}
         fab={{ icon: Plus, label: 'Watch for something', onClick: () => setAdding(true) }}>
         <div className="au-page">
           {note && <p className="au-note" role="status">{note}<button type="button" onClick={() => setNote(null)} aria-label="Dismiss"><X size={16} weight="bold" aria-hidden="true" /></button></p>}

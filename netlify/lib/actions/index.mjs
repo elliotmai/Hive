@@ -24,12 +24,20 @@ import { actions as wanderActions, commitWander } from './wander.mjs';
 import { actions as learnleafActions, commitLearnleaf } from './learnleaf.mjs';
 import { actions as folksActions, commitFolks } from './folks.mjs';
 import { actions as taskActions, commitTask } from './tasks.mjs';
+import { actions as noteActions, commitNote } from './notes.mjs';
 import { actions as flightActions, commitFlight } from './flights.mjs';
 import { actions as auctionActions, commitAuction } from './auctions.mjs';
+import { actions as factActions, commitFacts } from './facts.mjs';
+import { actions as privateActions } from './private.mjs';
+import { actions as brainActions } from './brain.mjs';
+import { actions as landActions } from './land.mjs';
 
-export const ACTIONS = [...wanderActions, ...kitchenActions, ...farmActions, ...learnleafActions, ...calendarActions, ...taskActions, ...folksActions, ...flightActions, ...auctionActions, ...decisionActions];
-const BY_NAME = new Map(ACTIONS.map((a) => [a.name, a]));
-const COMMIT = { trip: commitWander, 'item-change': commitWander, 'item-remove': commitWander, travel: commitWander, stay: commitWander, event: commitWander, idea: commitWander, recipe: commitKitchen, shopping: commitKitchen, 'meal-add': commitKitchen, 'meal-change': commitKitchen, 'meal-remove': commitKitchen, 'shopping-tick': commitKitchen, inventory: commitKitchen, 'inventory-remove': commitKitchen, chores: commitFarm, 'farm-write': commitFarmWrite, learnleaf: commitLearnleaf, 'folks-note': commitFolks, 'folks-gift': commitFolks, 'task-write': commitTask, 'flight-write': commitFlight, 'auction-write': commitAuction };
+export const ACTIONS = [...wanderActions, ...kitchenActions, ...farmActions, ...learnleafActions, ...calendarActions, ...taskActions, ...noteActions, ...folksActions, ...flightActions, ...auctionActions, ...factActions, ...decisionActions];
+// Tools only Ask Hive in the app may call (money, job search): never offered to the Brain connector.
+export const ASK_ONLY = [...privateActions, ...brainActions, ...landActions];
+const ASK_ONLY_NAMES = new Set(ASK_ONLY.map((a) => a.name));
+const BY_NAME = new Map([...ACTIONS, ...ASK_ONLY].map((a) => [a.name, a]));
+const COMMIT = { trip: commitWander, 'item-change': commitWander, 'item-remove': commitWander, travel: commitWander, stay: commitWander, event: commitWander, idea: commitWander, recipe: commitKitchen, shopping: commitKitchen, 'meal-add': commitKitchen, 'meal-change': commitKitchen, 'meal-remove': commitKitchen, 'shopping-tick': commitKitchen, inventory: commitKitchen, 'inventory-remove': commitKitchen, chores: commitFarm, 'farm-write': commitFarmWrite, learnleaf: commitLearnleaf, 'folks-note': commitFolks, 'folks-gift': commitFolks, 'task-write': commitTask, 'note-write': commitNote, 'flight-write': commitFlight, 'auction-write': commitAuction, 'ask-fact': commitFacts };
 
 const DRAFT_NOTE = 'This is only a draft: nothing is saved yet. Show the person exactly what it would do, and call confirm with the draft id only after they say yes. If they want changes, draft again.';
 
@@ -58,7 +66,13 @@ export const ACTION_TOOLS = [
   CONFIRM_TOOL,
 ];
 
-export const isActionTool = (name) => name === 'confirm' || BY_NAME.has(name);
+export const isActionTool = (name) => name === 'confirm' || (BY_NAME.has(name) && !ASK_ONLY_NAMES.has(name));
+
+/** The tool definitions Ask Hive may give Claude: the connector's, plus the ask-only ones. */
+export const ASK_TOOLS = [
+  ...ACTION_TOOLS,
+  ...ASK_ONLY.map((a) => ({ name: a.name, title: a.title, description: a.description, inputSchema: a.inputSchema, annotations: { title: a.title, readOnlyHint: true, openWorldHint: false } })),
+];
 
 const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
 

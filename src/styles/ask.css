@@ -1,0 +1,61 @@
+/* The Ask Hive panel (src/hive/shell/AskPanel.jsx). Self-contained: only :root tokens, --ask is the app's color. */
+.ask-layer { --ask: var(--ink, #1c2420); position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; font-family: var(--font, system-ui, sans-serif); color: var(--ink, #1c2420); }
+.ask-scrim { position: absolute; inset: 0; background: var(--scrim, rgba(10, 14, 12, .45)); animation: ask-fade 200ms ease-out; }
+.ask-sheet {
+  position: relative; width: 100%; max-width: 640px; height: min(86dvh, 760px); display: flex; flex-direction: column;
+  background: color-mix(in oklch, var(--ask) 4%, var(--bg, #fff)); border-radius: 28px 28px 0 0; box-shadow: 0 -8px 30px -12px rgba(0, 0, 0, .45);
+  padding-bottom: env(safe-area-inset-bottom, 0px); animation: ask-rise 260ms cubic-bezier(.22, 1, .36, 1);
+}
+@media (min-width: 720px) { .ask-layer { align-items: center; } .ask-sheet { border-radius: 28px; height: min(760px, calc(100dvh - 64px)); } }
+.ask-sheet :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.ask-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px 20px; }
+.ask-head h2 { flex: 1; margin: 0; font-size: 1.1rem; font-weight: 800; }
+.ask-mark { color: var(--ask); }
+.ask-ib { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.ask-ib:hover, .ask-ib[aria-pressed="true"] { background: color-mix(in srgb, var(--ink, #1c2420) 8%, transparent); }
+.ask-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+.ask-muted { margin: 0; color: var(--muted, #5a655d); font-size: .95rem; }
+.ask-empty { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.ask-example { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; border-radius: 16px; background: var(--card, #fff); box-shadow: var(--shadow-card, 0 1px 3px rgba(0,0,0,.15)); text-align: left; font-weight: 600; }
+.ask-example svg { color: var(--ask); flex: none; }
+.ask-msg { display: flex; flex-direction: column; gap: 8px; }
+.ask-msg.user { align-items: flex-end; }
+.ask-msg.assistant { align-items: flex-start; }
+.ask-bubble { max-width: 90%; padding: 10px 14px; border-radius: 18px; white-space: pre-wrap; line-height: 1.45; background: var(--card, #fff); box-shadow: var(--shadow-card, 0 1px 3px rgba(0,0,0,.15)); }
+.ask-msg.user .ask-bubble { background: var(--ask); color: #fff; font-weight: 600; box-shadow: none; }
+.ask-previews { display: flex; gap: 8px; flex-wrap: wrap; }
+.ask-previews img { height: 64px; border-radius: 10px; display: block; }
+.ask-draft { align-self: stretch; padding: 12px 14px; border-radius: 16px; background: var(--card, #fff); border: 2px solid color-mix(in srgb, var(--ask) 45%, transparent); }
+.ask-draft.is-danger { border-color: #b3261e; }
+.ask-draft-tag { margin: 0; font-size: .75rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ask); }
+.ask-draft.is-danger .ask-draft-tag { color: #b3261e; }
+.ask-draft-text { margin: 4px 0 0; white-space: pre-wrap; }
+.ask-acts { display: flex; gap: 8px; margin-top: 12px; }
+.ask-btn { min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 700; background: var(--ask); color: #fff; }
+.ask-draft.is-danger .ask-btn:not(.quiet) { background: #b3261e; }
+.ask-btn.quiet { background: color-mix(in srgb, var(--ink, #1c2420) 8%, transparent); color: var(--ink, #1c2420); }
+.ask-btn:disabled { opacity: .6; }
+.ask-ok { margin: 8px 0 0; display: flex; align-items: center; gap: 6px; font-weight: 700; color: #1d6b3a; }
+.ask-warn { margin: 8px 0 0; color: #8a4b00; font-weight: 600; }
+.ask-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted, #5a655d); }
+.ask-spin { animation: ask-spin 900ms linear infinite; }
+.ask-error { padding: 10px 14px; border-radius: 12px; background: #fde7e4; color: #8c1d18; font-weight: 600; }
+.ask-mem { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--card, #fff); box-shadow: var(--shadow-card, 0 1px 3px rgba(0,0,0,.15)); }
+.ask-fact { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.ask-foot { flex: none; padding: 10px 12px 12px; border-top: 1px solid color-mix(in srgb, var(--ink, #1c2420) 9%, transparent); display: flex; flex-direction: column; gap: 8px; }
+.ask-row { display: flex; align-items: center; gap: 2px; }
+.ask-input { flex: 1; min-width: 0; min-height: 48px; padding: 0 16px; border-radius: 24px; border: 0; background: var(--card, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink, #1c2420) 14%, transparent); font: inherit; color: inherit; outline: none; }
+.ask-input:focus { box-shadow: inset 0 0 0 2px var(--ask); }
+.ask-go { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--ask) !important; color: #fff !important; }
+.ask-go:disabled { opacity: .45; }
+.ask-thumb { position: relative; display: inline-block; }
+.ask-thumb img { height: 56px; border-radius: 10px; display: block; }
+.ask-thumb button { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--card, #fff); box-shadow: var(--shadow-card, 0 1px 3px rgba(0,0,0,.3)); }
+@keyframes ask-fade { from { opacity: 0; } }
+@keyframes ask-rise { from { transform: translateY(40px); opacity: 0; } }
+@keyframes ask-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ask-sheet, .ask-scrim, .ask-spin { animation: none; } }
+
+/* Alone in a frame (/ask, opened by apps that are not part of Hive's own bundle). */
+.ask-layer.is-framed { position: static; height: 100dvh; background: color-mix(in oklch, var(--ask) 4%, var(--bg, #fff)); }
+.ask-layer.is-framed .ask-sheet { max-width: none; height: 100%; border-radius: 0; box-shadow: none; animation: none; }

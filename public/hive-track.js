@@ -32,7 +32,7 @@
   'use strict';
   if (typeof window === 'undefined' || window.hiveTrack) return;
 
-  var PERSONAL = ['journal', 'alcohol', 'stimultrack', 'ourden'];
+  var PERSONAL = ['journal', 'alcohol', 'stimultrack', 'ourden', 'folks', 'jobs', 'land', 'notes', 'hivetasks'];
   var HIVE = (function () {
     // On the dev or sandbox Hive (docs/dev-hive.md) the frame's parent is that Hive's branch deploy,
     // not production: talk to it. Anything else keeps the address this script came from.

@@ -6,6 +6,38 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.8',
+    date: 'December 2026',
+    items: [
+      'New tasks sort themselves into your projects. Type “fix the chicken waterer” and it lands in the right one; you see the project in the preview before you add. New calendar events from the Ask bar go into the calendar they belong to.',
+      'Adding a task is much faster. Hive no longer waits on Google before it says “added”, and the + sheet adds what you see without a second press.',
+    ],
+  },
+  {
+    version: '2026.12.23.7',
+    date: 'December 2026',
+    items: [
+      'Notes can be asked too. Type a question in the Notes bar (“what was the gate code”, “tick milk on my grocery list”) and Hive reads your cards and drafts the change for you to confirm. Typing a plain note still adds a card.',
+    ],
+  },
+  {
+    version: '2026.12.23.6',
+    date: 'December 2026',
+    items: [
+      'Flight Watch has an Ask button. Ask which watches are on, or tell it “watch Denver to Tampa in March under $250” and confirm the draft. It never books anything.',
+      'Finances and Job Search can be asked too. Ask where you could pay less, or what needs a follow-up and have it draft one. These only read; nothing is changed or sent.',
+    ],
+  },
+  {
+    version: '2026.12.23.5',
+    date: 'December 2026',
+    items: [
+      'Ask bars can answer now. In Tasks, Calendar and Auction Watch, type a question (“what is due Friday”, “move the hay tasks to Monday”) and Hive opens a chat that looks things up and drafts changes for you to confirm. Plain adds still work instantly.',
+      'GalaxyFarm’s Ask box can hand a question to Hive (“Ask Hive about this”), which looks up the farm and drafts changes for you to confirm.',
+      'You can attach a screenshot, dictate, and tell Hive to remember things (“Mom is Linda”). The brain button in the chat shows what it remembers and lets you forget any of it.',
+    ],
+  },
+  {
     version: '2026.12.23.4',
     date: 'December 2026',
     items: [

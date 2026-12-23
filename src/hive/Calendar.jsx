@@ -4,7 +4,7 @@ import '@/styles/calendar.css';
 import { callApi } from '@/data/api';
 import { OPEN_ACCOUNT } from '@/components/board/bits';
 import { iso, parseDate, startOf } from '@/lib/dates';
-import { AppShell, ASK_EVENT, DetailSheet, Module, Row, ShellButton, useListView } from './shell';
+import { AppShell, ASK_EVENT, DetailSheet, Module, Row, ShellButton, useListView, wantsAssistant } from './shell';
 import { Agenda, MonthGrid, TimeGrid } from './CalendarViews';
 import { DayDial } from './CalendarDial';
 import { folksEvents } from './folksModel';
@@ -13,6 +13,7 @@ import {
   accountsIn, colorOf, conflictsIn, fetchRange, fetchView, formFor, formFromQuick, freeTogether, minLabel, parseQuick, payloadOf,
   peopleIn, rangeFor, spanLabel, stepAnchor, toInput, viewTitle,
 } from './calendarModel';
+import { guessProject } from './tasksModel';
 
 /**
  * Calendar: every Google calendar from the accounts you linked in Settings,
@@ -178,6 +179,7 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
   const onAsk = (text) => {
     setNote(null);
     if (FIND_WORDS.test(text) && peopleIn(events).length > 1) { setFinder(true); setDraft(null); return; }
+    if (wantsAssistant(text)) return false; // a question: Ask Hive answers it
     const parsed = parseQuick(text, new Date());
     if (!parsed.title) { setSheet({ prefill: formFromQuick(parsed) }); return; }
     setDraft({ text, parsed });
@@ -188,11 +190,21 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
     if (!parsed?.title || adding) return;
     setAdding(true);
     const cals = await callApi('/api/calendar/calendars');
-    const a = cals.ok ? (cals.data.accounts || []).find((x) => x.calendars.length) : null;
+    const accts = cals.ok ? (cals.data.accounts || []).filter((x) => x.calendars.length) : [];
     const form = formFromQuick(parsed);
     if (!live.current) return;
-    if (!a) { setAdding(false); setDraft(null); setSheet({ prefill: form }); return; }
-    const cal = a.calendars.find((c) => c.primary) || a.calendars[0];
+    if (!accts.length) { setAdding(false); setDraft(null); setSheet({ prefill: form }); return; }
+    // File it in the calendar it belongs to ("GLXY show", "dentist" → Household): Claude's pick, else a name match, else the first primary.
+    const all = accts.flatMap((x) => x.calendars.map((c) => ({ id: `${x.id}|${c.id}`, name: c.name })));
+    let chosen = null;
+    if (all.length > 1) {
+      const r = await callApi('/api/smart-add', { method: 'POST', body: { kind: 'pick', text: draft.text, options: all } }).catch(() => null);
+      chosen = r?.ok && all.some((o) => o.id === r.data?.id) ? r.data.id : guessProject(parsed.title || draft.text, all);
+      if (!live.current) return;
+    }
+    const [pickA, pickC] = chosen ? chosen.split('|') : [];
+    const a = accts.find((x) => x.id === pickA) || accts[0];
+    const cal = a.calendars.find((c) => c.id === pickC) || a.calendars.find((c) => c.primary) || a.calendars[0];
     const r = await callApi('/api/calendar/events', { method: 'POST', body: { accountId: a.id, calendarId: cal.id, ...payloadOf(form, ZONE()) } });
     if (!live.current) return;
     setAdding(false);
@@ -202,7 +214,7 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
       await callApi('/api/calendar/events', { method: 'DELETE', body: { accountId: a.id, calendarId: cal.id, eventId: r.data.id } });
       setNote({ text: 'Removed.' }); load();
     };
-    setNote({ text: `Added “${form.title}” to ${a.email}.`, undo });
+    setNote({ text: `Added “${form.title}” to ${chosen ? cal.name : a.email}.`, undo });
     load();
   };
 
@@ -235,7 +247,7 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
           <ShellButton icon={ArrowClockwise} label={state.loading ? 'Checking for changes' : 'Refresh'} onClick={load} />
         </>
       ) : null}
-      ask={canWrite ? { placeholder: 'Add: lunch Fri 12 with Mom', onAsk, busy: adding } : undefined}
+      ask={canWrite ? { placeholder: 'Add: lunch Fri 12 with Mom, or ask', onAsk, busy: adding, assist: true, onChanged: load } : undefined}
       fab={canWrite ? { icon: Plus, label: 'Add event', onClick: () => setSheet({ day: showsToday ? new Date() : anchor }) } : undefined}
     >
       {ready && (

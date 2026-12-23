@@ -18,10 +18,10 @@ test('hive-track.js keeps the same personal apps as the catalog (it is a static 
 });
 
 test('a Hive screen of a built-in app belongs to that app', () => {
-  assert.equal(nativeOfScreen('app/notes'), 'notes');
+  assert.equal(nativeOfScreen('app/calendar'), 'calendar');
   assert.equal(nativeOfScreen('app/kitchenhub'), null); // framed apps report for themselves
   assert.equal(nativeOfScreen('home'), null);
-  assert.equal(nativeOfScreen('app/notes/extra'), null);
+  assert.equal(nativeOfScreen('app/calendar/extra'), null);
 });
 
 test('coverage flags a quiet app, keeps on-purpose gaps apart, and shows unknown ids', () => {

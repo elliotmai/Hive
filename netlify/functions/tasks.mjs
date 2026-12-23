@@ -15,6 +15,7 @@
  * Signed in with your Hive session. You change your own tasks and any household
  * task; another person's private shared ones are for looking.
  */
+import { corsFor } from '../lib/appCors.mjs';
 import { contextFor } from '../lib/actions/index.mjs';
 import { denFor } from '../lib/finances.mjs';
 import { TaskError, changeMany, changeProject, changeTask, createProject, createTask, deleteMany, listTrash, load, loadBoard, readEvents, restoreTask, syncAll } from '../lib/hiveTasks.mjs';
@@ -66,4 +67,5 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   }
 }
 
-export default (req) => handle(req);
+// context.waitUntil lets the Google sync run after the answer is sent.
+export default (req, context) => corsFor((r) => handle(r, context?.waitUntil ? { later: (p) => context.waitUntil(p) } : {}))(req);

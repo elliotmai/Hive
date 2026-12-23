@@ -6,6 +6,7 @@
 import { contextFor } from '../lib/actions/index.mjs';
 import { load } from '../lib/hiveFolks.mjs';
 import { applyBirthdays, birthdaysFromVcf, syncBirthdays } from '../lib/folksBirthdays.mjs';
+import { corsFor } from '../lib/appCors.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 import { todayIn } from '../../src/hive/folksModel.js';
@@ -35,4 +36,4 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   }
 }
 
-export default (req) => handle(req);
+export default corsFor((req) => handle(req));

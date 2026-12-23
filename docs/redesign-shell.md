@@ -2,7 +2,7 @@
 
 The shared frame for every redesigned Hive app (Calendar, Tasks, Notes, Folks,
 Finances, Job Search, Land, Brain, Workshop, Insights, Settings). Fridge Board
-is not redesigned. Mockups: project files `hive-app-redesign/world.html` and
+is not redesigned. Folks has moved to its own repo (elliotmai/hive-folks), which keeps a copy of this shell; change the shell here and carry it over. Mockups: project files `hive-app-redesign/world.html` and
 `details.html`.
 
 Import everything from `src/hive/shell`:

@@ -19,6 +19,7 @@ import { useBrainBadge } from './brainBadge';
 import { rememberJoinCode } from './joinCode';
 import { announce, listenForBusy, listenForChrome, listenForClose, listenForUsage, startBridge } from './bridge';
 import { ContextMenu } from './Menu';
+import { FrameAsk } from './FrameAsk';
 import { ArrowClockwise, ArrowRight, ArrowSquareOut, House, SquareSplitHorizontal, X } from '@phosphor-icons/react';
 import { forwardBatch, hiveScreen, trackHive } from './usage';
 import { isBusy, markBusy } from './busy';
@@ -35,12 +36,6 @@ import { Spotlight } from './Spotlight';
 import { DevBadge } from './DevBadge';
 import { WidgetActions } from './live';
 import { WIDGETS, signals, useLiveBoard, widgetIds } from './widgets';
-import { islandSoon, todayIn } from './folksModel';
-
-/** Folks' island line from the copy Folks keeps on this device (a count only; Folks itself is private). */
-const folksSoonLine = (now) => {
-  try { return islandSoon(JSON.parse(localStorage.getItem('hive.folks.cache') || 'null'), todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, now)); } catch { return null; }
-};
 import { homeView, showView, viewIn } from './nav';
 import { TABLET_QUERY } from './device';
 import { useFaceSwitch } from './useFaceSwitch';
@@ -78,15 +73,10 @@ const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Setti
 const Brain = lazy(() => import('./Brain').then((m) => ({ default: m.Brain })));
 const Insights = lazy(() => import('./Insights').then((m) => ({ default: m.Insights })));
 const Finances = lazy(() => import('./Finances').then((m) => ({ default: m.Finances })));
-const Jobs = lazy(() => import('./Jobs').then((m) => ({ default: m.Jobs })));
 const Workshop = lazy(() => import('./Workshop').then((m) => ({ default: m.Workshop })));
 const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calendar })));
-const Notes = lazy(() => import('./Notes').then((m) => ({ default: m.Notes })));
-const Folks = lazy(() => import('./Folks').then((m) => ({ default: m.Folks })));
-const Land = lazy(() => import('./Land').then((m) => ({ default: m.Land })));
 const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
 const Auctions = lazy(() => import('./Auctions').then((m) => ({ default: m.Auctions })));
-const Tasks = lazy(() => import('./Tasks').then((m) => ({ default: m.Tasks })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
 const viewFromHash = () => viewIn(window.location, isView);
@@ -226,7 +216,7 @@ export function Hive() {
   const faces = useFaceSwitch(data?.screen?.people || null, { hold: teaching });
   const now = new Date(useTick(30000));
   const minute = Math.floor(now.getTime() / 60000);
-  const sig = useMemo(() => ({ ...signals(data, now), folksSoon: folksSoonLine(now) }), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sig = useMemo(() => ({ ...signals(data, now), folksSoon: null }), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Badges: what's waiting in each app, from the same feed as the widgets.
   const brainWaiting = useBrainBadge(accountsOn && user?.verified ? user.uid : null);
@@ -493,6 +483,7 @@ export function Hive() {
       )}
       <FacePill faces={faces} />
       <DevBadge app={view} />
+      <FrameAsk />
       {boardOpened && (
         <div className={`hive-view board-view${paneOf('board') ? ` pane-${paneOf('board')}` : ''}`} data-app-view="board" hidden={!onBoard && side !== 'board'}>
           {phone
@@ -520,37 +511,9 @@ export function Hive() {
         </div>
       )}
 
-      {(view === 'jobs' || side === 'jobs') && (
-        // data-private: usage tracking never names anything tapped in here (public/hive-track.js).
-        <div className={`hive-view jobs-view${paneOf('jobs') ? ` pane-${paneOf('jobs')}` : ''}`} data-app-view="jobs" data-private="">
-          <Suspense fallback={null}><Jobs onHome={toolHome('jobs')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
       {(view === 'workshop' || side === 'workshop') && (
         <div className={`hive-view workshop-view${paneOf('workshop') ? ` pane-${paneOf('workshop')}` : ''}`} data-app-view="workshop">
           <Suspense fallback={null}><Workshop onHome={toolHome('workshop')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'notes' || side === 'notes') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); notes are personal.
-        <div className={`hive-view notes-view${paneOf('notes') ? ` pane-${paneOf('notes')}` : ''}`} data-app-view="notes" data-private="">
-          <Suspense fallback={null}><Notes onHome={toolHome('notes')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'folks' || side === 'folks') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); people and gift ideas are personal.
-        <div className={`hive-view folks-view${paneOf('folks') ? ` pane-${paneOf('folks')}` : ''}`} data-app-view="folks" data-private="">
-          <Suspense fallback={null}><Folks onHome={toolHome('folks')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'land' || side === 'land') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); searches and places are personal.
-        <div className={`hive-view land-view${paneOf('land') ? ` pane-${paneOf('land')}` : ''}`} data-app-view="land" data-private="">
-          <Suspense fallback={null}><Land onHome={toolHome('land')} signedIn={!!user} /></Suspense>
         </div>
       )}
 
@@ -565,13 +528,6 @@ export function Hive() {
         // data-private: usage tracking never names what's tapped in here (public/hive-track.js); what you watch for is personal.
         <div className={`hive-view auctions-view${paneOf('auctions') ? ` pane-${paneOf('auctions')}` : ''}`} data-app-view="auctions" data-private="">
           <Suspense fallback={null}><Auctions onHome={toolHome('auctions')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'hivetasks' || side === 'hivetasks') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); task titles are personal.
-        <div className={`hive-view tasks-view${paneOf('hivetasks') ? ` pane-${paneOf('hivetasks')}` : ''}`} data-app-view="hivetasks" data-private="">
-          <Suspense fallback={null}><Tasks onHome={toolHome('hivetasks')} signedIn={!!user} loginEmail={user?.email || ''} /></Suspense>
         </div>
       )}
 
