@@ -22,6 +22,11 @@ export function FrameAsk() {
         if (g?.dataset.app && e.origin === originOf(g.dataset.app) && e.data.page === 'gaccounts') window.dispatchEvent(new CustomEvent(OPEN_ACCOUNT, { detail: { page: 'gaccounts' } }));
         return;
       }
+      if (e.data?.type === 'hive:open-url') { // a framed app sends the person to Google's consent screen (it can't be framed)
+        const g = frames().find((x) => x.contentWindow === e.source);
+        if (g?.dataset.app && e.origin === originOf(g.dataset.app) && typeof e.data.url === 'string' && e.data.url.startsWith('https://accounts.google.com/')) window.location.assign(e.data.url);
+        return;
+      }
       if (e.data?.type !== 'hive:ask-open') return;
       const f = frames().find((x) => x.contentWindow === e.source);
       const app = f?.dataset.app;
