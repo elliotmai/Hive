@@ -11,6 +11,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { mergeTodos } from '@/lib/agenda';
 import { useIsDesk, useIsPhone } from '@/hooks/useMedia';
 import { useStored } from '@/hooks/useStored';
+import { useMadeApps } from './madeApps';
 import { useTick } from '@/hooks/useTick';
 import { accountsOn, USER_CHANGED, useHiveUser } from './account';
 import { connectGoogle } from './googleConnect';
@@ -87,7 +88,10 @@ export function Hive() {
   const [resting, setResting] = useState(() => s.start === 'clock' && !viewFromHash());
 
   const [stored, setStored] = useStored('hive.layout', null);
-  const layout = useMemo(() => normalize(stored ?? defaultLayout(), appIds, widgetIds), [stored]);
+  // Apps made in Live Canvas join the catalog as they go live; `made` changes when they do, and the layout takes them in.
+  const { user, ready, recovering } = useHiveUser();
+  const made = useMadeApps(user?.uid, ready);
+  const layout = useMemo(() => normalize(stored ?? defaultLayout(), appIds, widgetIds), [stored, made]); // eslint-disable-line react-hooks/exhaustive-deps
   const setLayout = useCallback((next) => setStored(typeof next === 'function' ? next(layout) : next), [layout, setStored]);
 
   const [view, setView] = useState(() => viewFromHash() ?? (s.start === 'board' ? 'board' : null));
@@ -136,8 +140,7 @@ export function Hive() {
   // The fridge tablet (opens to the board, or drifts back to it) keeps the icon home unless someone picks the map.
   const mapHome = homeStyle(look, s.start === 'board' || idle === 'board') === 'map';
 
-  // One Hive sign-in, handed to apps in frames as short passes (bridge.js).
-  const { user, ready, recovering } = useHiveUser();
+  // One Hive sign-in (`user`, above), handed to apps in frames as short passes (bridge.js).
   // Back from a reset-password link: go home and ask for the new password.
   useEffect(() => { if (recovering) { setView(null); setSheet('account'); } }, [recovering]);
   const signedIn = useRef(null);
@@ -320,6 +323,12 @@ export function Hive() {
     return () => window.removeEventListener(ASK_EVENT, on);
   }, [leaveApp, desk]);
 
+  // An app made in Live Canvas was archived while it was open here: go home rather than show nothing.
+  useEffect(() => {
+    if (sideRef.current && !CATALOG[sideRef.current]) setSide(null);
+    if (viewRef.current && !CATALOG[viewRef.current]) leaveApp();
+  }, [made, leaveApp]);
+
   // "Connect Google" and the like, from a widget or the board: Hive → Account.
   useEffect(() => {
     const on = (e) => { if (viewRef.current) leaveApp(); setFolder(null); setSheet(accountsOn ? (['email', 'gaccounts'].includes(e?.detail?.page) ? e.detail.page : 'google') : 'settings'); };
@@ -485,7 +494,7 @@ export function Hive() {
         </div>
       )}
 
-      {[...new Set([...recent, side].filter(Boolean))].filter((id) => !CATALOG[id]?.native).map((id) => (
+      {[...new Set([...recent, side].filter(Boolean))].filter((id) => CATALOG[id] && !CATALOG[id].native).map((id) => (
         <AppFrame key={id} id={id} visible={view === id || side === id} onHome={goHome} path={paths[id]} ownBar={!!owned[id]} reload={reloads[id] || 0}
           desk={desk} custom={layout.custom} pane={paneOf(id)}
           onPath={(p) => setPaths((x) => ({ ...x, [id]: { path: p, n: (x[id]?.n || 0) + 1 } }))}

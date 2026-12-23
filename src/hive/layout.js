@@ -433,5 +433,9 @@ export function normalize(stored, appIds, widgetIds) {
   for (const [id, c] of Object.entries(stored.custom && typeof stored.custom === 'object' ? stored.custom : {})) {
     if (appIds.includes(id) && c && typeof c === 'object') custom[id] = c;
   }
-  return tidy({ v: 3, grid, dock, custom, known: [...appIds] });
+  // Apps made in Live Canvas come from the database, so one can be missing for a moment (signed out, offline).
+  // One you removed stays removed when it's back; one that was on your home screen goes back on it.
+  const placed = new Set([...stored.grid, ...stored.dock].flatMap((i) => (i?.k === 'app' ? [i.key] : i?.apps || [])));
+  const removed = known.filter((id) => String(id).startsWith('made:') && !appIds.includes(id) && !placed.has(id));
+  return tidy({ v: 3, grid, dock, custom, known: [...appIds, ...removed] });
 }
