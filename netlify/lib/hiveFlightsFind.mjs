@@ -9,7 +9,7 @@
  * It never books or buys anything. Outside calls take `f`/`claude` for tests.
  */
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { addDays, airlineCodes, fitTrip, flightsLink, isDay, planLine, proposeTimes, searchStatus, watchSearchable, weekendWindows } from '../../src/hive/flightsModel.js';
+import { addDays, airlineCodes, applyVerdicts, conflictKey, fitTrip, flightsLink, isDay, planLine, proposeTimes, searchStatus, watchSearchable, weekendWindows } from '../../src/hive/flightsModel.js';
 import { denFor, hiveUrl } from './finances.mjs';
 import { load as loadCalendar, MAX_DAYS } from './googleCalendar.mjs';
 import { loadTrips } from './actions/wander.mjs';
@@ -181,6 +181,37 @@ async function calendarFor(ctx, today, days, { loadCal = loadCalendar, members =
   }
 }
 
+const JUDGE_MODEL = 'claude-haiku-5-5';
+const JUDGE_TOOL = {
+  name: 'judge_clashes',
+  description: 'For each calendar event, say whether the trip must be called off because of it (strict) or can be worked around (workable).',
+  input_schema: {
+    type: 'object',
+    properties: { verdicts: { type: 'array', items: { type: 'object', properties: {
+      id: { type: 'string', description: 'The id given.' }, strict: { type: 'boolean' }, reason: { type: 'string', description: 'One short sentence a person would say.' },
+    }, required: ['id', 'strict', 'reason'] } } },
+    required: ['verdicts'],
+  },
+};
+
+/**
+ * Claude's call on events the rules could not settle. One request for the whole look.
+ * Returns { [conflictKey]: { strict, reason } }; any trouble returns {} and the rules stand.
+ */
+export async function judgeClashes(items, { claude }) {
+  const list = [...new Map(items.map((c) => [conflictKey(c), c])).entries()].slice(0, 30);
+  if (!claude || !list.length) return {};
+  const lines = list.map(([id, c]) => `${JSON.stringify(id)}: ${c.role === 'host' ? 'the person being visited' : 'the traveler'} ${c.who} has "${clipS(c.title, 120)}" (${c.allDay ? 'all day' : `${c.hours} hours`})`);
+  const system = 'A traveler is considering a short visit. You judge calendar events that overlap it. Strict means the visit is a bad idea because of this event: the host would be away from home or unable to host, or the traveler has an obligation that cannot move. Workable means it can be worked around: a dinner, a lunch, a meeting, an appointment, a routine or flexible block. When the title alone is unclear, lean workable and say so. Never treat a trip, travel or being out of town as workable. Call judge_clashes once with every id.';
+  try {
+    const r = await claude.messages.create({ model: JUDGE_MODEL, max_tokens: 1500, system, tools: [JUDGE_TOOL], tool_choice: { type: 'tool', name: 'judge_clashes' }, messages: [{ role: 'user', content: lines.join('\n') }] });
+    const use = (r.content || []).find((b) => b.type === 'tool_use' && b.name === 'judge_clashes');
+    const out = {};
+    for (const v of use?.input?.verdicts || []) if (list.some(([id]) => id === v?.id) && typeof v.strict === 'boolean') out[v.id] = { strict: v.strict, reason: clipS(v.reason, 160) };
+    return out;
+  } catch (e) { console.warn('[flights] clash judgment skipped:', e.message); return {}; }
+}
+
 /** The per-offer rows kept for each search run: the cheapest ten. */
 const KEEP_OFFERS = 10;
 
@@ -275,6 +306,10 @@ export async function runFlights(ctx, scanId, { claude, f = fetch, now = new Dat
         }
       } else if (eventSearch && w.interests && !claude) counts.notes.push('Event search needs the Claude key.');
     }
+
+    // Events the rules could not settle go to Claude once; its verdicts replace the rules' guess.
+    const verdicts = await judgeClashes(found.flatMap(({ row }) => row.fit.conflicts.filter((c) => c.ambiguous)), { claude });
+    for (const { row } of found) row.fit = applyVerdicts(row.fit, verdicts);
 
     // Save: new ones are inserted; ones already seen only refresh while still open.
     const fresh = [];

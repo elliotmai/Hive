@@ -149,6 +149,25 @@ test('a look: visiting someone checks their calendar and trips; dinner works, a 
   } finally { delete process.env.SERPAPI_KEY; }
 });
 
+test('a look: Claude judges the in-between clashes, and the rules stand if it fails', async () => {
+  process.env.SERPAPI_KEY = 'k';
+  try {
+    const watches = [{ id: 'w1', name: 'Visit', from_airports: ['DFW'], to_airports: [], airlines: [], who: ['Nate'], host: 'me', interests: 'airshows', max_price: 400, min_nights: 1, max_nights: 3, days_ahead: 60 }];
+    const calendar = async () => ({ ok: true, trips: [], events: [{ title: 'Pottery', start: '2026-12-26T23:30:00Z', end: '2026-12-27T01:30:00Z', owner: 'Eli Mai', mine: true }] });
+    const f = async (u) => ({ ok: true, json: async () => JSON.parse(JSON.stringify(SERP).replaceAll('2026-12-18', new URL(u).searchParams.get('outbound_date'))) });
+    const ev = { type: 'tool_use', name: 'report_events', input: { events: [{ name: 'Show', city: 'Fort Worth', airport: 'FTW', start_date: '2026-12-26', end_date: '2026-12-27' }] } };
+    const claudeWith = (strict) => ({ messages: { create: async (a) => (a.model === 'claude-haiku-5-5'
+      ? (strict === null ? { content: [] } : { content: [{ type: 'tool_use', name: 'judge_clashes', input: { verdicts: [{ id: 'host|pottery|2', strict, reason: 'Eli is teaching the class.' }] } }] })
+      : { stop_reason: 'tool_use', content: [ev] }) } });
+    for (const [strict, saved] of [[true, 0], [false, 1], [null, 1]]) {
+      const { ctx, log } = fakeCtx({ watches });
+      const out = await runFlights(ctx, 's', { claude: claudeWith(strict), f, calendar, now: new Date('2026-12-18T14:00:00Z') });
+      assert.equal(out.found.found, saved, `strict=${strict}`);
+      assert.equal(log.inserted.length, saved);
+    }
+  } finally { delete process.env.SERPAPI_KEY; }
+});
+
 test('with no price source, events still come with suggested times and a link', async () => {
   delete process.env.SERPAPI_KEY; delete process.env.FLIGHTS_SERPAPI_KEY;
   const watches = [{ id: 'w1', name: 'Events', from_airports: ['DFW'], to_airports: ['AUS'], airlines: [], who: [], interests: 'airshows', max_price: null, min_nights: 1, max_nights: 3, days_ahead: 60 }];
