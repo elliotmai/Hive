@@ -1,4 +1,5 @@
 import { returnQuery } from './frameReturn';
+import { isStuck } from './stuckFrame';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowClockwise, ArrowDown, ArrowSquareOut, ArrowUp, CaretLeft, Minus, SquareSplitHorizontal, X } from '@phosphor-icons/react';
 import { AUDIENCE, CATALOG, appIds, appLook, appUrl } from '@/config/catalog';
@@ -313,6 +314,20 @@ export function AppFrame({ id, visible, onHome, path, desk, pane, custom, onPath
   const [nonce, setNonce] = useState(0);
   const [back] = useState(() => returnQuery(id)); // the first load only: what Google handed back for this app
   const src = `${appUrl(id, path?.path)}${back}`;
+  // Has the app spoken to Hive since this load began? (It asks for the sign-in the moment it starts.)
+  const frameRef = useRef(null);
+  const [heard, setHeard] = useState(false);
+  const [openedAt, setOpenedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { setHeard(false); setOpenedAt(Date.now()); }, [id, nonce, reload, path?.n]);
+  useEffect(() => {
+    if (!a.session) return undefined;
+    const on = (e) => { if (e.source && e.source === frameRef.current?.contentWindow) setHeard(true); };
+    window.addEventListener('message', on);
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => { window.removeEventListener('message', on); clearInterval(tick); };
+  }, [a.session]);
+  const stuck = isStuck({ talks: Boolean(a.session && a.url), visible, heard, openedAt, now });
   // A fresh load (reload, or a shortcut to another page) isn't ready until it loads; an app not online yet is ready at once.
   useEffect(() => { if (a.url) forgetFrame(id); else markFrameReady(id); }, [id, nonce, reload, path?.n, a.url]);
   // On a laptop the sidebar is the way home, so the bar holds the app's own
@@ -361,9 +376,19 @@ export function AppFrame({ id, visible, onHome, path, desk, pane, custom, onPath
         {!ownBar && picker}
       </div>
       {a.url ? (
-        <iframe key={`${nonce + reload}:${path?.n || 0}`} className="frame" src={src} title={a.name} data-app={id}
+        <>
+        <iframe ref={frameRef} key={`${nonce + reload}:${path?.n || 0}`} className="frame" src={src} title={a.name} data-app={id}
           onLoad={() => markFrameReady(id)}
           allow="geolocation; camera; microphone; clipboard-read; clipboard-write; fullscreen; web-share" />
+        {stuck && (
+          <div className="frame-stuck" role="status">
+            <b>{a.name} isn’t loading.</b>
+            <span>A security check or a slow connection can hold it up.</span>
+            <button type="button" onClick={() => setNonce((n) => n + 1)}>Try again</button>
+            <a href={src} target="_blank" rel="noopener noreferrer">Open in its own tab</a>
+          </div>
+        )}
+        </>
       ) : (
         <div className="frame-missing">
           <AppIcon id={id} size={72} />

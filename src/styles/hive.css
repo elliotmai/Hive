@@ -708,3 +708,9 @@ div.add-row:hover { background: none; }
 .dev-ver.prod { color: var(--muted); font-weight: 600; }
 :root.dark .dev-ver.branch { color: #b9a0f0; }
 .dev-real { display: inline-block; margin: var(--s3) var(--s1) 0; font-weight: 700; color: var(--ahead); }
+
+/* A framed app that never spoke to Hive (a blocked or failed load): what happened and a way out. */
+.frame-stuck { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; width: min(92%, 520px); padding: var(--s3) var(--s4); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 8px 28px rgb(0 0 0 / 0.18); font-size: var(--t-sm); text-align: center; }
+.frame-stuck span { color: var(--muted); flex-basis: 100%; }
+.frame-stuck button, .frame-stuck a { min-height: 40px; padding: 0 var(--s4); display: inline-flex; align-items: center; border-radius: var(--r-sm); font-weight: 700; background: var(--ink); color: var(--surface); text-decoration: none; }
+.frame-stuck a { background: transparent; color: var(--ink); border: 1px solid var(--line); }
