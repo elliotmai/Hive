@@ -60,7 +60,7 @@ async function route(req, { verify, context, claude, turn, confirm, state, log }
       return json(200, await confirm(person, body.draft_id, { context }));
     }
     const app = String(body?.app || '');
-    if (!APPS[app]) return json(400, { error: 'Hive can\'t be asked from here yet.' });
+    if (!APPS[app] || APPS[app].autoSave) return json(400, { error: 'Hive can\'t be asked from here yet.' });
     const built = buildMessages(body);
     if (built.error) return json(400, { error: built.error });
     const ctx = context(person);
