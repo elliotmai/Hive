@@ -29,6 +29,7 @@ import { withHeadline } from './brainHeadline.mjs';
 import { ACTION_TOOLS, callAction, isActionTool } from './actions/index.mjs';
 import { BOARD_INSTRUCTIONS, BOARD_TOOLS, callBoard, isBoardTool } from './brainBoards.mjs';
 import { loadNeeds } from './brainNeeds.mjs';
+import { loadFloor } from './brainFloor.mjs';
 import { rpc as adminRpc } from './notifyCenter.mjs';
 import { adminRead } from './household.mjs';
 import { notify } from './notify.mjs';
@@ -397,6 +398,13 @@ export const TOOLS = [
     annotations: { title: 'What needs you', readOnlyHint: true, openWorldHint: false },
   },
   {
+    name: 'project_floor',
+    title: 'Who is working on what',
+    description: "Every thread, chat, helper and crawler of this person's, by the app it works on: what each is doing now in plain words, what waits on the person, and the latest news. For a page that draws the work live; to answer a question in a chat, activity and needs_you are shorter. Read-only.",
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { title: 'Who is working on what', readOnlyHint: true, openWorldHint: false },
+  },
+  {
     name: 'inbox',
     title: 'Messages for you',
     description: "Messages household members' Claudes have sent to this person, newest first. New ones are marked read once shown. Call it at the start of every conversation.",
@@ -714,6 +722,12 @@ export async function callTool(name, a, { call, h, headline = withHeadline }) {
     const lines = r.open.map((a) => `- ${a.title}${a.where ? ` (${a.where})` : ''}: ${a.line || 'waiting on you'}${a.link ? ` · ${a.link}` : ''}`);
     const summary = r.open.length ? `${r.open.length} thing${r.open.length > 1 ? 's' : ''} need you${r.held.length ? ` (${r.held.length} on hold)` : ''}:\n${lines.join('\n')}` : `Nothing needs you${r.held.length ? ` (${r.held.length} on hold)` : ''}.`;
     return { content: [{ type: 'text', text: JSON.stringify(out) }, { type: 'text', text: summary }], structuredContent: out };
+  }
+  if (name === 'project_floor') {
+    const r = await loadFloor(call, h);
+    if (r.status === 401) throw new Revoked();
+    if (r.status !== 200) return text("Hive Brain couldn't read the floor just now.", true);
+    return { content: [{ type: 'text', text: JSON.stringify(r.floor) }], structuredContent: r.floor };
   }
   if (name === 'inbox') {
     const rows = await rpc(call, 'key_inbox', { key_hash: h, all_too: a.all === true, max_rows: Number.isInteger(a.limit) ? a.limit : 20 });

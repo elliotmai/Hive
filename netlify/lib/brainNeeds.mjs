@@ -19,7 +19,7 @@ const QUIET = 'learned,tool,subagent_start,subagent_stop,end';
 const PAGE = 1000;
 
 /** Rows from a brain table as the service role, read on until a page comes back short. */
-async function rows(call, table, query, max = 5) {
+export async function rows(call, table, query, max = 5) {
   const out = [];
   for (let i = 0; i < max; i++) {
     const res = await call(`/rest/v1/${table}?${query}&limit=${PAGE}&offset=${i * PAGE}`, { headers: { 'accept-profile': 'brain' } });
@@ -80,22 +80,28 @@ export function needsFrom(nodes, events, me, now = Date.now()) {
   };
 }
 
-/** Read the key's person's rows and work out their Needs you list. */
-export async function loadNeeds(call, h, now = Date.now()) {
-  const who = await brainRpc(call, 'key_user', { key_hash: h });
-  if (who.status !== 200 || typeof who.body !== 'string') return { status: who.status === 401 ? 401 : 502 };
-  const me = who.body;
-  if (!/^[0-9a-f-]{36}$/i.test(me)) return { status: 502 };
+/** A person's nodes (with the planets they hang off) and events, as far back as their asks go. `more` adds event columns. */
+export async function readMine(call, me, now = Date.now(), more = '') {
   const asks = new Date(now - ASK_DAYS * DAY).toISOString();
   const recent = new Date(now - RECENT_DAYS * DAY).toISOString();
   const [mine, events] = await Promise.all([
     rows(call, 'nodes', `select=${NODE_COLS}&owner_id=eq.${me}&order=last_seen_at.desc`, 3),
-    rows(call, 'events', `select=${EVENT_COLS}&owner_id=eq.${me}&at=gte.${asks}` +
+    rows(call, 'events', `select=${EVENT_COLS}${more}&owner_id=eq.${me}&at=gte.${asks}` +
       `&or=(next_owner.not.is.null,and(at.gte.${recent},type.not.in.(${QUIET})))&order=at.desc,id.desc`, 6),
   ]);
   // The planets (repos, projects, apps) their work hangs off, which may be the household's.
   const have = new Set(mine.map((n) => n.id));
   const missing = [...new Set(mine.map((n) => n.parent_id).filter((p) => p && !have.has(p)))];
   const parents = missing.length ? await rows(call, 'nodes', `select=${NODE_COLS}&id=in.(${missing.slice(0, 300).join(',')})`, 1) : [];
-  return { status: 200, me, ...needsFrom([...mine, ...parents], events, me, now) };
+  return { nodes: [...mine, ...parents], events };
+}
+
+/** Read the key's person's rows and work out their Needs you list. */
+export async function loadNeeds(call, h, now = Date.now()) {
+  const who = await brainRpc(call, 'key_user', { key_hash: h });
+  if (who.status !== 200 || typeof who.body !== 'string') return { status: who.status === 401 ? 401 : 502 };
+  const me = who.body;
+  if (!/^[0-9a-f-]{36}$/i.test(me)) return { status: 502 };
+  const { nodes, events } = await readMine(call, me, now);
+  return { status: 200, me, ...needsFrom(nodes, events, me, now) };
 }
