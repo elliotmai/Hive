@@ -4,7 +4,7 @@ import '@/styles/calendar.css';
 import { callApi } from '@/data/api';
 import { OPEN_ACCOUNT } from '@/components/board/bits';
 import { iso, parseDate, startOf } from '@/lib/dates';
-import { AppShell, ASK_EVENT, DetailSheet, Module, Row, ShellButton, useListView } from './shell';
+import { AppShell, ASK_EVENT, DetailSheet, Module, Row, ShellButton, useListView, wantsAssistant } from './shell';
 import { Agenda, MonthGrid, TimeGrid } from './CalendarViews';
 import { DayDial } from './CalendarDial';
 import { folksEvents } from './folksModel';
@@ -178,6 +178,7 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
   const onAsk = (text) => {
     setNote(null);
     if (FIND_WORDS.test(text) && peopleIn(events).length > 1) { setFinder(true); setDraft(null); return; }
+    if (wantsAssistant(text)) return false; // a question: Ask Hive answers it
     const parsed = parseQuick(text, new Date());
     if (!parsed.title) { setSheet({ prefill: formFromQuick(parsed) }); return; }
     setDraft({ text, parsed });
@@ -235,7 +236,7 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
           <ShellButton icon={ArrowClockwise} label={state.loading ? 'Checking for changes' : 'Refresh'} onClick={load} />
         </>
       ) : null}
-      ask={canWrite ? { placeholder: 'Add: lunch Fri 12 with Mom', onAsk, busy: adding } : undefined}
+      ask={canWrite ? { placeholder: 'Add: lunch Fri 12 with Mom, or ask', onAsk, busy: adding, assist: true, onChanged: load } : undefined}
       fab={canWrite ? { icon: Plus, label: 'Add event', onClick: () => setSheet({ day: showsToday ? new Date() : anchor }) } : undefined}
     >
       {ready && (

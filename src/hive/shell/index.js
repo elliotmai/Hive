@@ -4,4 +4,5 @@
  */
 export { AppShell, AskBar, HiveButton, ListSwitch, ShellButton } from './AppShell';
 export { ASK_EVENT, useListView } from './state';
+export { wantsAssistant } from './askIntent';
 export { DetailSheet, Module, Row } from './DetailSheet';

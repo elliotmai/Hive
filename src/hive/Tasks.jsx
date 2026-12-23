@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { ArrowBendUpLeft, ArrowClockwise, ArrowLeft, ArrowUp, Check, CheckCircle, CheckSquare, Circle, FolderSimple, HandGrabbing, Kanban, PencilSimple, Plus, Stack, Tray, Trash, UsersThree, Warning, X } from '@phosphor-icons/react';
 import '@/styles/tasks.css';
 import { callApi } from '@/data/api';
-import { AppShell, DetailSheet, ShellButton, useListView } from './shell';
+import { AppShell, DetailSheet, ShellButton, useListView, wantsAssistant } from './shell';
 import { linkGoogle, loginToOffer } from './googleLink';
 import { colorOf } from './calendarModel';
 import { boardTasks, deckOf, dropChange, dueLabel, dueText, filterTasks, groupTasks, listTasks, nextDay, ownerChange, parseTaskBatch, statusLabel, statusOf, todayKey } from './tasksModel';
@@ -178,6 +178,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   };
   // The Ask bar adds straight away (Undo takes it back); the + sheet previews first.
   const quickAdd = async (text) => {
+    if (wantsAssistant(text)) return false; // a question or a change: Ask Hive answers it
     setAsking(true);
     const items = await readTyped(text);
     if (!live.current) return;
@@ -318,7 +319,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
           <ShellButton icon={state.loading ? Spin : ArrowClockwise} label="Refresh" onClick={() => load(true)} />
           <ShellButton icon={UsersThree} label={household ? 'Showing household tasks' : 'Show household tasks'} pressed={household} onClick={flip} />
         </>}
-        ask={signedIn && !picked ? { placeholder: view === 'backlog' ? 'Add to the backlog: order hay' : 'Add a task: buy hay tomorrow', onAsk: quickAdd, busy: asking } : false}
+        ask={signedIn && !picked ? { placeholder: view === 'backlog' ? 'Add to the backlog: order hay' : 'Add a task: buy hay tomorrow', onAsk: quickAdd, busy: asking, assist: true, onChanged: () => load(false) } : false}
         fab={signedIn && !picked ? { icon: Plus, label: 'Add tasks', onClick: () => setAdding({ text: '' }) } : undefined}>
         <div className={`tsk-body${wide ? ' is-wide' : ''}`}>
           {!signedIn && <div className="tsk-empty"><h2>Sign in to Hive to see your tasks</h2><p>Tasks follow you, so Hive needs to know it’s you.</p></div>}
