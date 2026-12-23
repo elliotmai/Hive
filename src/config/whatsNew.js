@@ -6,6 +6,14 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.3',
+    date: 'December 2026',
+    items: [
+      'Auction Watch matches the approved belt design now: a lane for each thing you want with a gavel dock, cardboard boxes with a site-colored tape and a shipping label on the corner, an orange “next to hit the gavel” ticket, a skip-ahead slider, and a full shipping label with a big countdown and barcode.',
+      'Picked locations, conditions and times in Auction Watch fill with the site color and a check mark, with a line saying exactly which locations are allowed. Your filters and “Not interested” follow you to every device, and new watches start with your filters.',
+    ],
+  },
+  {
     version: '2026.12.23.2',
     date: 'December 2026',
     items: [
