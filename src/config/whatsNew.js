@@ -6,6 +6,14 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.5',
+    date: 'December 2026',
+    items: [
+      'Ask bars can answer now. In Tasks, Calendar and Auction Watch, type a question (“what is due Friday”, “move the hay tasks to Monday”) and Hive opens a chat that looks things up and drafts changes for you to confirm. Plain adds still work instantly.',
+      'You can attach a screenshot, dictate, and tell Hive to remember things (“Mom is Linda”). The brain button in the chat shows what it remembers and lets you forget any of it.',
+    ],
+  },
+  {
     version: '2026.12.23.4',
     date: 'December 2026',
     items: [
