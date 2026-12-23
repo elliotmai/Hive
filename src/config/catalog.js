@@ -73,7 +73,7 @@ export const CATALOG = {
   // Tasks: Hive's own list, kept in step with Google Tasks on the accounts linked in Settings.
   hivetasks: { name: 'Tasks', color: '#b5473a', glyph: 'tasklist', audience: 'anyone', personal: true, native: true, blurb: 'Your to-dos, kept in step with Google Tasks on every account you linked. Type one to add it.' },
   // Notes: your own notes and checklists, private unless you share a note with the household.
-  notes: { name: 'Notes', url: 'https://hive-notes.vercel.app', session: true, color: '#2c7a54', glyph: 'note', audience: 'anyone', personal: true, blurb: 'Notes and checklists with labels and search. Private until you share one with the household.' },
+  notes: { name: 'Notes', url: 'https://hive-notes-bay.vercel.app', session: true, color: '#2c7a54', glyph: 'note', audience: 'anyone', personal: true, blurb: 'Notes and checklists with labels and search. Private until you share one with the household.' },
   // Folks: a private memory of the people who matter: dates, what they told you, gift ideas and what you gave.
   // Yours alone; reminders go out through Hive notifications.
   // Job Search: personal (each person sees only their own). Reads your job emails and company boards, scores roles,
