@@ -183,6 +183,9 @@ begin
 
   if act = 'board' then
     if bk !~ '^[a-z0-9][a-z0-9-]{0,39}$' then raise exception 'board must be a short lowercase name, like galaxyfarm' using errcode = bad; end if;
+    if exists (select 1 from brain.boards x where x.household_id = hid and x.key <> bk and x.prefix = coalesce(nullif(upper(btrim(p ->> 'prefix')), ''), upper(left(regexp_replace(bk, '[^a-z]', '', 'g') || 'xx', 3)))) then
+      raise exception 'another board already uses those letters; give a different prefix' using errcode = bad;
+    end if;
     insert into brain.boards (household_id, owner_id, key, name, prefix, repo)
     values (hid, me, bk, left(coalesce(nullif(btrim(p ->> 'name'), ''), initcap(replace(bk, '-', ' '))), 60),
             coalesce(nullif(upper(btrim(p ->> 'prefix')), ''), upper(left(regexp_replace(bk, '[^a-z]', '', 'g') || 'xx', 3))), nullif(p ->> 'repo', ''))
@@ -244,7 +247,7 @@ begin
       if t.updated_at > now() - interval '24 hours' then raise exception '% belongs to %, who is on it now; take another task', rf, t.agent using errcode = bad; end if;
       insert into brain.board_log (task_id, who, what) values (t.id, who, t.agent || ' went quiet for a day, so ' || who || ' took over');
     elsif t.col = 'backlog' then
-      raise exception '% is in the backlog. The person has to move it to to do first (board_move place, when they ask for it)', rf using errcode = bad;
+      raise exception '% is in the backlog. The person has to move it to to do first (board_answer place, with their words)', rf using errcode = bad;
     elsif t.col <> 'todo' then
       raise exception '% is already in %', rf, replace(t.col, '_', ' ') using errcode = bad;
     end if;

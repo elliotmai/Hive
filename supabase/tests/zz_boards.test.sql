@@ -32,6 +32,7 @@ create function pg_temp.ok(yes boolean, what text) returns void language plpgsql
 set role service_role;
 select pg_temp.go('{"do":"board","board":"galaxyfarm","name":"GalaxyFarm","prefix":"GF","repo":"elliotmai/GalaxyFarm"}');
 select pg_temp.go('{"do":"board","board":"hive","prefix":"HV"}');
+select pg_temp.no('{"do":"board","board":"garden","prefix":"GF"}', 'another board');
 -- An agent's idea lands in the backlog; only the person's words put it in to do.
 select pg_temp.ok(pg_temp.go('{"do":"add","board":"galaxyfarm","title":"Sort pens by size","by":"Moss"}') @> '{"ref":"GF-1","col":"backlog","added_by":"Moss"}', 'add');
 select pg_temp.ok(pg_temp.go('{"do":"add","board":"galaxyfarm","title":"sort pens by size"}') @> '{"ref":"GF-1","already":true}', 'same title is a retry');
