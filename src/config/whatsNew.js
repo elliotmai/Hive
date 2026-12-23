@@ -6,11 +6,18 @@
  */
 export const WHATS_NEW = [
   {
-    version: '2026.12.23',
+    version: '2026.12.23.2',
     date: 'December 2026',
     items: [
       'Folks brings in a big contacts file in small batches now, shows how far along it is, and says what went wrong if it stops. People already added are skipped when you try the file again.',
       'Each app can have a task board that Claude’s agents work from: they take the top task, say what they are doing, have to say how they checked it, and wait for your yes before anything goes live. Ask Claude “what’s on the board?” to see one.',
+    ],
+  },
+  {
+    version: '2026.12.23.1',
+    date: 'December 2026',
+    items: [
+      'Auction Watch lists the locations each site has lots in, and you pick which ones to allow, as many as you like. Your picks are saved on your watches too, so phone alerts only come for lots in places you allow.',
     ],
   },
   {
