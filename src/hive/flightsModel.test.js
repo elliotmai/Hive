@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { airlineCodes, airportCodes, dayTime, fitTrip, flightsLink, names, planLine, proposeTimes, weekendWindows, zoned } from './flightsModel.js';
+import { applyVerdicts, conflictKey, airlineCodes, airportCodes, dayTime, fitTrip, flightsLink, names, planLine, proposeTimes, weekendWindows, zoned } from './flightsModel.js';
 
 test('airlines are matched by name or code and unknown ones dropped', () => {
   assert.deepEqual(airlineCodes('American, southwest, DL, Nonexistent Air'), ['AA', 'WN', 'DL']);
@@ -109,4 +109,17 @@ test('fit: firm plans and events on the flight are strict, other meetings are wo
 test('the Google Flights link carries the route and dates', () => {
   const link = flightsLink({ origin: 'DFW', dest: 'FTW', depart_at: '2026-12-18T19:00', return_at: '2026-12-21T08:00' });
   assert.match(decodeURIComponent(link), /DFW to FTW on 2026-12-18 through 2026-12-21/);
+});
+
+test('fit: verdicts move only the in-between clashes', () => {
+  const events = [ev('Pottery', '2026-12-19T23:00:00Z', '2026-12-20T01:00:00Z', 'Eli Mai', true)];
+  const fit = fitTrip(Dec, ['Nate'], events, { meName: 'Eli Mai', host: 'me' });
+  assert.equal(fit.status, 'workable');
+  const key = conflictKey(fit.conflicts[0]);
+  const strict = applyVerdicts(fit, { [key]: { strict: true, reason: 'Eli teaches it.' } });
+  assert.equal(strict.status, 'busy');
+  assert.equal(strict.conflicts[0].reason, 'Eli teaches it.');
+  assert.equal(applyVerdicts(fit, {}).status, 'workable');
+  const trip = fitTrip(Dec, ['Nate'], [], { trips: [{ name: 'Colorado', start: '2026-12-20', end: '2026-12-22', names: ['nate'] }] });
+  assert.equal(applyVerdicts(trip, { x: { strict: false } }).status, 'busy'); // a trip always blocks
 });

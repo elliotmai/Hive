@@ -173,7 +173,7 @@ export function fitTrip({ depart_at: out, return_at: back }, who, events, { meNa
         conflicts.push({ ...base, kind: 'busy', severity: 'strict', reason: `${title} lands on a travel time.` });
       } else {
         const short = !e.allDay && f - s <= 4 * HOUR;
-        conflicts.push({ ...base, kind: 'busy', severity: 'workable', reason: role === 'host' ? `${label} has ${title}${short ? ', which fits around a visit' : ''}.` : `${title} is during the stay; it can be skipped or moved.` });
+        conflicts.push({ ...base, kind: 'busy', severity: 'workable', ambiguous: true, hours: e.allDay ? 24 : Math.round((f - s) / HOUR * 10) / 10, reason: role === 'host' ? `${label} has ${title}${short ? ', which fits around a visit' : ''}.` : `${title} is during the stay; it can be skipped or moved.` });
       }
     }
   }
@@ -181,6 +181,27 @@ export function fitTrip({ depart_at: out, return_at: back }, who, events, { meNa
   const status = strict.length ? 'busy' : conflicts.length ? 'workable' : unknown.length ? 'unknown' : 'free';
   const ordered = [...strict, ...conflicts.filter((c) => c.severity !== 'strict')];
   return { status, conflicts: ordered.slice(0, 6), unknown, checked, host: hostName };
+}
+
+/** One key for a clash, so Claude judges each distinct event once. */
+export const conflictKey = (c) => `${c.role}|${String(c.title).toLowerCase()}|${c.allDay ? 'day' : c.hours}`;
+
+/**
+ * Claude's verdicts on the in-between clashes: { [conflictKey]: { strict, reason } }. A verdict only
+ * moves a clash Hive could not settle by rule; trips, being away, firm plans and events on the
+ * flight stay as they were. Returns a fit with its status worked out again.
+ */
+export function applyVerdicts(fit, verdicts) {
+  if (!fit?.conflicts?.some((c) => c.ambiguous) || !verdicts) return fit;
+  const conflicts = fit.conflicts.map((c) => {
+    const v = c.ambiguous ? verdicts[conflictKey(c)] : null;
+    if (!v) return c;
+    return { ...c, ambiguous: false, severity: v.strict ? 'strict' : 'workable', reason: v.reason || c.reason, judged: true };
+  });
+  const strict = conflicts.some((c) => c.severity === 'strict');
+  const status = strict ? 'busy' : conflicts.length ? 'workable' : fit.unknown?.length ? 'unknown' : 'free';
+  conflicts.sort((a, b) => (a.severity === 'strict' ? 0 : 1) - (b.severity === 'strict' ? 0 : 1));
+  return { ...fit, status, conflicts };
 }
 
 /* ------------------------------------------------------------- display -- */
