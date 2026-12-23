@@ -3,7 +3,7 @@ import {
   ArrowSquareOut, ArrowsClockwise, Binoculars, Car, CaretLeft, CaretRight, Check, MapPin, PencilSimple, Plus, Question, Sliders, Trash, WarningCircle, X,
 } from '@phosphor-icons/react';
 import '@/styles/land.css';
-import { AppShell, DetailSheet, Module, useListView, ASK_EVENT } from './shell';
+import { AppShell, DetailSheet, Module, useListView, ASK_EVENT, wantsAssistant } from './shell';
 import { LandMap } from './LandMap';
 import { callApi } from '@/data/api';
 import {
@@ -181,7 +181,8 @@ export function Land({ onHome, signedIn }) {
   const firstCard = ranked[0]?.listing.id;
   useEffect(() => { if (tab === 'matches' && !list.on && firstCard) scrollToCard(selId || firstCard, false); }, [tab, list.on, firstCard]); // eslint-disable-line react-hooks/exhaustive-deps
   const askLand = (text) => {
-    if (/\$|\bacres?\b|\bac\b/i.test(text)) setSheet({ type: 'listing', paste: text });
+    if (/\$|\bacres?\b|\bac\b/i.test(text) && !wantsAssistant(text)) setSheet({ type: 'listing', paste: text });
+    else if (wantsAssistant(text)) return false; // a question: Ask Hive reads your places
     else window.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: { app: 'land', text } }));
   };
 
@@ -220,7 +221,7 @@ export function Land({ onHome, signedIn }) {
     <div className="ld">
       <AppShell app="land" onHome={onHome} className={`ld-shell${showMap ? ' is-map' : ''}`}
         list={ready && tab === 'matches' ? { ...list, objectLabel: 'Map' } : undefined}
-        ask={{ placeholder: 'Paste a listing, or ask about land', onAsk: askLand }}
+        ask={{ placeholder: 'Paste a listing, or ask about land', onAsk: askLand, assist: true }}
         fab={ready ? { icon: Plus, label: 'Add a place', onClick: () => setSheet({ type: 'listing' }) } : undefined}>
         {showMap ? (
           <div className="ld-mapview">

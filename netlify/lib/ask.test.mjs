@@ -94,3 +94,16 @@ test('money and job tools are for Ask in the app only, never the Brain connector
   }
   assert.deepEqual(toolsFor('finances').map((t) => t.name).sort(), ['ask_facts', 'ask_forget', 'ask_remember', 'finance_findings']);
 });
+
+test('brain and land assistants are read-only and the brain tools stay off the connector', async () => {
+  const { actions } = await import('./actions/brain.mjs');
+  const { actions: land, placeLine } = await import('./actions/land.mjs');
+  const { isActionTool } = await import('./actions/index.mjs');
+  assert.deepEqual(toolsFor('brain').map((t) => t.name).sort(), ['ask_facts', 'ask_forget', 'ask_remember', 'brain_search', 'decisions']);
+  assert.ok(toolsFor('land').some((t) => t.name === 'land_places') && toolsFor('hivetasks').some((t) => t.name === 'brain_search'));
+  assert.equal(isActionTool('brain_search'), false);
+  assert.equal(isActionTool('land_places'), false);
+  assert.ok(!actions[0].write && !land[0].write);
+  assert.match(await actions[0].run({ as: async () => [{ title: 'Chickens', body: 'Decided 12 hens', subject: 'decision.chickens', status: 'disputed', verified_at: '2026-12-01T00:00:00Z', who: 'Eli' }] }, { query: 'chickens' }), /\[DISPUTED\].*\n.*12 hens/);
+  assert.match(placeLine({ listing: { title: 'Smith', status: 'new', price: 250000, acres: 40 }, fit: false, score: 60, mustMiss: [], unknown: [] }, []), /Smith · new · does not fit \(60%\)/);
+});
