@@ -30,7 +30,8 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
     return json(200, await sync(ctx, { load, today: todayIn(ctx.tz) }));
   } catch (e) {
     console.error('[folks-sync]', e.message);
-    return json(502, { error: 'Hive couldn’t read your calendars just now. Try again.' });
+    const imp = new URL(req.url).pathname.endsWith('/import');
+    return json(502, { error: imp ? 'Hive couldn’t save those contacts just now.' : 'Hive couldn’t read your calendars just now. Try again.' });
   }
 }
 

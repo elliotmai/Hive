@@ -147,7 +147,7 @@ export async function syncBirthdays(ctx, { load, today, f = fetch, den } = {}) {
 
 /** Birthdays in a .vcf file (an iPhone or iCloud contacts export): [{ name, month, day }]. */
 export function birthdaysFromVcf(text) {
-  const lines = String(text || '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+  const lines = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
   const out = new Map();
   let card = null;
   const done = () => {
@@ -160,7 +160,7 @@ export function birthdaysFromVcf(text) {
   };
   for (const line of lines) {
     const [head, ...rest] = line.split(':');
-    const key = head.split(';')[0].toUpperCase();
+    const key = head.replace(/^[\w-]+\./, '').split(';')[0].toUpperCase();
     const val = rest.join(':').trim();
     if (key === 'BEGIN' && val.toUpperCase() === 'VCARD') card = {};
     else if (key === 'END' && val.toUpperCase() === 'VCARD') { done(); card = null; }

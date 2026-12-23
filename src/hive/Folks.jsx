@@ -8,6 +8,7 @@ import {
   dateName, dayLabel, filterPeople, initials, nextLine, nextOccurrence, todayIn, upcoming, whenLabel,
 } from './folksModel';
 import { CardFile } from './CardFile';
+import { vcfBatches } from './folksVcf';
 import { SORTS, orderPeople, pastelOf } from './folksCards';
 import { AppShell, DetailSheet, Module, Row, ShellButton, useListView } from './shell';
 
@@ -86,14 +87,26 @@ export function Folks({ onHome, signedIn }) {
   const importFile = useCallback(async (file) => {
     if (!file) return;
     setSyncing(true);
-    const r = await callApi('/api/folks/import', { method: 'POST', body: { vcf: await file.text() } });
-    if (!live.current) return;
+    let text = '';
+    try { text = await file.text(); } catch { setSyncing(false); setNote('Couldn’t open that file. Try again.'); return; }
+    const { batches, cards } = vcfBatches(text);
+    if (!cards) { setSyncing(false); setNote('No birthdays found in that file. Export your contacts as a .vcf and try again.'); return; }
+    const sum = { people: 0, dates: 0 };
+    for (let i = 0; i < batches.length; i += 1) {
+      setNote(`Importing contacts… ${i + 1} of ${batches.length}`);
+      const r = await callApi('/api/folks/import', { method: 'POST', body: { vcf: batches[i] } });
+      if (!live.current) return;
+      if (!r.ok) {
+        setSyncing(false); await load();
+        setNote(`${r.data?.error || 'Hive didn’t answer.'} ${sum.people + sum.dates ? 'What came through is saved. ' : ''}Try the file again; people already added are skipped.`);
+        return;
+      }
+      sum.people += r.data.addedPeople.length; sum.dates += r.data.addedDates.length;
+    }
     setSyncing(false);
-    if (!r.ok) { setNote(r.data?.error || 'Couldn’t read that file. Try again.'); return; }
-    const d = r.data;
     await load();
-    setNote(d.addedPeople.length + d.addedDates.length
-      ? `From your contacts: ${[d.addedPeople.length && `${d.addedPeople.length} new ${d.addedPeople.length === 1 ? 'person' : 'people'}`, d.addedDates.length && `${d.addedDates.length} birthday${d.addedDates.length === 1 ? '' : 's'} for people you had`].filter(Boolean).join(' and ')} added.`
+    setNote(sum.people + sum.dates
+      ? `From your contacts: ${[sum.people && `${sum.people} new ${sum.people === 1 ? 'person' : 'people'}`, sum.dates && `${sum.dates} birthday${sum.dates === 1 ? '' : 's'} for people you had`].filter(Boolean).join(' and ')} added.`
       : 'Everyone’s birthday from that file is in Folks already.');
   }, [load]);
   useEffect(() => {
