@@ -119,6 +119,16 @@ test('creating a task on an account reaches Google right away; a Hive-only one d
   assert.equal(f.state.seen.length, before);
 });
 
+test('with a later() host the answer does not wait for Google', async () => {
+  const f = google();
+  const ctx = store();
+  let work;
+  await createTask(ctx, { title: 'Call the vet', accountId: ACC.id }, { f, later: (p) => { work = p; } });
+  assert.ok(!f.state.tasks.some((t) => t.title === 'Call the vet'), 'not sent before the answer');
+  await work;
+  assert.ok(f.state.tasks.some((t) => t.title === 'Call the vet'), 'sent after');
+});
+
 test('deleting a task that is on Google removes it there and here', async () => {
   const f = google([{ id: 'g5', title: 'x', status: 'needsAction' }]);
   const ctx = store([{ id: 'z', title: 'x', google_id: 'g5', list_id: 'L1', synced_at: new Date(1), updated_at: new Date(1) }]);

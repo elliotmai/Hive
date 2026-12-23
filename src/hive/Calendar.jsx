@@ -13,6 +13,7 @@ import {
   accountsIn, colorOf, conflictsIn, fetchRange, fetchView, formFor, formFromQuick, freeTogether, minLabel, parseQuick, payloadOf,
   peopleIn, rangeFor, spanLabel, stepAnchor, toInput, viewTitle,
 } from './calendarModel';
+import { guessProject } from './tasksModel';
 
 /**
  * Calendar: every Google calendar from the accounts you linked in Settings,
@@ -189,11 +190,21 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
     if (!parsed?.title || adding) return;
     setAdding(true);
     const cals = await callApi('/api/calendar/calendars');
-    const a = cals.ok ? (cals.data.accounts || []).find((x) => x.calendars.length) : null;
+    const accts = cals.ok ? (cals.data.accounts || []).filter((x) => x.calendars.length) : [];
     const form = formFromQuick(parsed);
     if (!live.current) return;
-    if (!a) { setAdding(false); setDraft(null); setSheet({ prefill: form }); return; }
-    const cal = a.calendars.find((c) => c.primary) || a.calendars[0];
+    if (!accts.length) { setAdding(false); setDraft(null); setSheet({ prefill: form }); return; }
+    // File it in the calendar it belongs to ("GLXY show", "dentist" → Household): Claude's pick, else a name match, else the first primary.
+    const all = accts.flatMap((x) => x.calendars.map((c) => ({ id: `${x.id}|${c.id}`, name: c.name })));
+    let chosen = null;
+    if (all.length > 1) {
+      const r = await callApi('/api/smart-add', { method: 'POST', body: { kind: 'pick', text: draft.text, options: all } }).catch(() => null);
+      chosen = r?.ok && all.some((o) => o.id === r.data?.id) ? r.data.id : guessProject(parsed.title || draft.text, all);
+      if (!live.current) return;
+    }
+    const [pickA, pickC] = chosen ? chosen.split('|') : [];
+    const a = accts.find((x) => x.id === pickA) || accts[0];
+    const cal = a.calendars.find((c) => c.id === pickC) || a.calendars.find((c) => c.primary) || a.calendars[0];
     const r = await callApi('/api/calendar/events', { method: 'POST', body: { accountId: a.id, calendarId: cal.id, ...payloadOf(form, ZONE()) } });
     if (!live.current) return;
     setAdding(false);
@@ -203,7 +214,7 @@ export function Calendar({ onHome, signedIn, loginEmail = '' }) {
       await callApi('/api/calendar/events', { method: 'DELETE', body: { accountId: a.id, calendarId: cal.id, eventId: r.data.id } });
       setNote({ text: 'Removed.' }); load();
     };
-    setNote({ text: `Added “${form.title}” to ${a.email}.`, undo });
+    setNote({ text: `Added “${form.title}” to ${chosen ? cal.name : a.email}.`, undo });
     load();
   };
 

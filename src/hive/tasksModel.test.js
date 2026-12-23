@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dueLabel, groupTasks, parseTaskBatch, parseTaskLine, parseTaskSmart } from './tasksModel.js';
+import { dueLabel, groupTasks, guessProject, withProjects, parseTaskBatch, parseTaskLine, parseTaskSmart } from './tasksModel.js';
 
 const NOW = new Date(2026, 11, 4, 10, 0); // Friday Dec 4
 
@@ -142,4 +142,18 @@ test('dropping on a status or a person sets the change; a free task also becomes
   assert.deepEqual(dropChange(free, 'o:u2'), { owner: 'u2', status: 'todo' });
   assert.deepEqual(dropChange(mine, 'o:household'), { owner: 'household' });
   assert.deepEqual(dropChange(mine, 'o:backlog'), { owner: 'household', status: 'backlog' });
+});
+
+const PROJ = [{ id: 'f', name: 'Farm chores' }, { id: 'h', name: 'House' }, { id: 'k', name: 'Kitchen' }];
+
+test('our own project guess needs exactly one clear match', () => {
+  assert.equal(guessProject('clean the kitchen', PROJ), 'k');
+  assert.equal(guessProject('fix farm fence', PROJ), 'f');
+  assert.equal(guessProject('buy gas', PROJ), null);
+  assert.equal(guessProject('farm kitchen party', PROJ), null); // two matches is no guess
+});
+
+test('withProjects fills a missing project but keeps one that is set', () => {
+  const out = withProjects([{ title: 'wipe kitchen', due: null }, { title: 'wipe kitchen', due: null, project_id: 'h' }, { title: 'x', due: null }], [...PROJ, { id: 'z', name: 'Wipe', archived: true }]);
+  assert.deepEqual(out.map((t) => t.project_id), ['k', 'h', undefined]);
 });

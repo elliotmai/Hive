@@ -66,4 +66,5 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   }
 }
 
-export default (req) => handle(req);
+// context.waitUntil lets the Google sync run after the answer is sent.
+export default (req, context) => handle(req, context?.waitUntil ? { later: (p) => context.waitUntil(p) } : {});

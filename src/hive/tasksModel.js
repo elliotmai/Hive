@@ -238,3 +238,30 @@ export function dropChange(t, zone) {
   if (st === 'backlog' && v !== 'household') change.status = 'todo';
   return change;
 }
+
+const STOP = new Set(['the', 'and', 'for', 'our', 'house', 'home', 'task', 'tasks', 'misc', 'other', 'stuff', 'general']);
+const stem = (w) => w.toLowerCase().replace(/(ing|es|s)$/, '');
+
+/**
+ * Our own guess at which project a typed task belongs to, for when Claude
+ * can't be reached: the one project whose name (or any word in it) appears
+ * in the text. Two projects matching is no guess, so it returns null.
+ * `projects` is [{ id, name }].
+ */
+export function guessProject(text, projects) {
+  const words = new Set(String(text || '').toLowerCase().match(/[a-z0-9]+/g)?.map(stem) || []);
+  const hits = (projects || []).filter((p) => {
+    const parts = String(p.name || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+    return parts.some((w) => w.length >= 3 && !STOP.has(w) && words.has(stem(w)));
+  });
+  return hits.length === 1 ? hits[0].id : null;
+}
+
+/** Items from the add box with a project filled in (Claude's choice, else our guess). Never overwrites one already set. */
+export function withProjects(items, projects) {
+  const live = (projects || []).filter((p) => !p.archived);
+  return items.map((t) => (t.project_id ? t : { ...t, project_id: guessProject(t.title, live) || undefined }));
+}
+
+/** What the page tells the server so Claude can sort each task: the open projects. */
+export const projectOptions = (projects) => (projects || []).filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name }));
