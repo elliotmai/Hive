@@ -1,12 +1,13 @@
 /*
- * Folks is its own app (repo hive-folks, on Vercel) and calls Hive's /api/folks* from its own address with the Hive
- * sign-in. Adds the CORS headers for that address only, and answers its preflight.
+ * Hive apps that live in their own repo (hive-folks, hive-land... on Vercel) call Hive's /api from their own address with the
+ * Hive sign-in, until their server moves too. Adds the CORS headers for those addresses only, and answers their preflight.
+ * (hive-kit itself is not an app, and its address is not listed.)
  */
-const FOLKS_APP = /^https:\/\/hive-folks(-[a-z0-9-]+)?\.vercel\.app$/;
+const APP = /^https:\/\/hive-(folks|land|jobs|notes|tasks)(-[a-z0-9-]+)?\.vercel\.app$/;
 
 export function withCors(req, res) {
   const origin = req.headers.get('origin') || '';
-  if (!FOLKS_APP.test(origin)) return res;
+  if (!APP.test(origin)) return res;
   const out = new Response(res.body, res);
   out.headers.set('access-control-allow-origin', origin);
   out.headers.set('access-control-allow-headers', 'authorization, content-type');

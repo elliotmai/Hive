@@ -6,7 +6,7 @@
 import { contextFor } from '../lib/actions/index.mjs';
 import { load } from '../lib/hiveFolks.mjs';
 import { applyBirthdays, birthdaysFromVcf, syncBirthdays } from '../lib/folksBirthdays.mjs';
-import { corsFor } from '../lib/folksCors.mjs';
+import { corsFor } from '../lib/appCors.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 import { todayIn } from '../../src/hive/folksModel.js';

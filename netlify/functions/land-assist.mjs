@@ -11,6 +11,7 @@
 import { contextFor } from '../lib/actions/index.mjs';
 import { kickScan, startScan } from '../lib/hiveLandFind.mjs';
 import { LandUnavailable, enrichListing, geocodeAnchors, readListing } from '../lib/hiveLandAssist.mjs';
+import { corsFor } from '../lib/appCors.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
@@ -47,4 +48,4 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   }
 }
 
-export default (req) => handle(req);
+export default corsFor((req) => handle(req));
