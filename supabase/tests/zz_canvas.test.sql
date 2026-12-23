@@ -30,6 +30,8 @@ select pg_temp.ok(core.canvas_home() -> 0 @> '{"name":"Egg Count","url":"https:/
 -- Twelve free runs on real systems a month.
 do $$ begin for i in 1..12 loop perform core.canvas_engine('h1', '{"do":"devices"}'); end loop; end $$;
 select pg_temp.no($$select core.canvas_engine('h1', '{"do":"devices"}')$$, 'next month');
+select core.canvas_engine('h1', '{"do":"devices","back":true}');
+select pg_temp.ok(core.canvas_engine('h1', '{"do":"devices"}') ->> 'left' = '0', 'a run given back');
 -- What the app remembers.
 set role anon;
 select pg_temp.ok(core.canvas_store('s1', '{"do":"add","list":"eggs","data":{"n":3,"id":"mine"}}') @> '{"n":3}', 'add');

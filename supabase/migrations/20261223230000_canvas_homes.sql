@@ -120,7 +120,7 @@ begin
     end if;
     select coalesce(sum(x.device_runs), 0) into n from canvas.apps x where x.owner_id = a.owner_id and x.device_month = m;
     if n >= 12 then raise exception 'The free runs on real phones and computers are used up until next month.' using errcode = 'invalid_parameter_value'; end if;
-    update canvas.apps x set device_runs = case when x.device_month = m then x.device_runs else 0 end + 1, device_month = m where x.id = a.id;
+    update canvas.apps x set device_runs = case when x.device_month = m then x.device_runs else 0 end + 1, device_month = m, push_until = now() + interval '45 minutes' where x.id = a.id; -- real systems take a while
     return jsonb_build_object('left', 11 - n);
   elsif act = 'board' then
     if b ->> 'do' = 'list' then return coalesce(brain.key_boards(a.board_key, a.board) -> 0, '{"tasks": []}'); end if;
