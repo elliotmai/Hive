@@ -78,7 +78,7 @@ export const CATALOG = {
   // Yours alone; reminders go out through Hive notifications.
   // Job Search: personal (each person sees only their own). Reads your job emails and company boards, scores roles,
   // pings your phone, writes application packets, tracks status (netlify/lib/jobs.mjs). Never tracked by name, never in Hive Brain.
-  jobs: { name: 'Job Search', color: '#8c2f39', glyph: 'briefcase', audience: 'anyone', native: true, personal: true, blurb: 'Roles that fit you, found in your job emails and company boards, with every application tracked.' },
+  jobs: { name: 'Job Search', url: 'https://hive-jobs.vercel.app', session: true, color: '#8c2f39', glyph: 'briefcase', audience: 'anyone', personal: true, blurb: 'Roles that fit you, found in your job emails and company boards, with every application tracked.' },
   folks: { name: 'Folks', url: 'https://hive-folks.vercel.app', session: true, color: '#c8532a', glyph: 'people', audience: 'anyone', personal: true, blurb: 'Birthdays, what people told you, gift ideas, and a nudge to reach out. Private to you.' },
   // Land: look for land and homes against rules you set (acres, barns, price, how far from work or a job).
   // Yours alone. Listings are pasted in (listing sites forbid scraping); public maps add drive times and flood zones.
