@@ -216,18 +216,22 @@ export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
   };
   const reset = () => { setLocalDone([]); setLocalBought([]); setLocalTodos([]); setCleared([]); setExtra([]); toast('Cleared ticks and added items on this device'); };
   const saveKey = async (k) => { setKey(k); const d = await reload(); if (!d.locked) toast('Board unlocked'); return !d.locked; };
-  // To do: Hive Tasks + Google Tasks in one list (LearnLeaf has its own app and stays off the
-  // board). Ticks go to the app that owns the task; in sample mode they stay on this device.
-  const todos = mergeTodos({ google: shown.gtasks, hive: shown.hivetasks }, now);
-  const liveTodo = (t) => (t.source === 'google' ? data.status.gtasks : data.status.hivetasks).status === 'live';
+  // To do: Hive Tasks, Google Tasks and LearnLeaf in one list. What is due today or late shows
+  // with the farm chores; the rest waits under Coming up. Ticks go to the app that owns the task;
+  // in sample mode they stay on this device.
+  const todos = mergeTodos({ learnleaf: shown.tasks, subjects: shown.subjects, google: shown.gtasks, hive: shown.hivetasks }, now);
+  const dueNow = todos.filter((t) => t.n != null && t.n <= 0);
+  const comingTodos = todos.filter((t) => t.n == null || t.n > 0);
+  const todoStatus = (t) => (t.source === 'google' ? data.status.gtasks : t.source === 'learnleaf' ? data.status.tasks : data.status.hivetasks);
+  const liveTodo = (t) => todoStatus(t).status === 'live';
   const todoKey = (t) => `todo:${t.key}`;
   const todoDone = todos.filter((t) => (liveTodo(t) ? overrides[todoKey(t)] ?? false : localTodos.includes(t.key))).map((t) => t.key);
   const setTodo = (t, value) => {
     if (!liveTodo(t)) { setLocalTodos((d) => (value ? [...new Set([...d, t.key])] : d.filter((x) => x !== t.key))); return true; }
     const path = t.source === 'google'
       ? `/api/todos/google/${encodeURIComponent(t.list)}/${encodeURIComponent(t.id)}`
-      : `/api/todos/hive/${encodeURIComponent(t.id)}`;
-    return sendLive(todoKey(t), path, { done: value }, `Couldn't update ${t.name} in ${t.source === 'google' ? 'Google Tasks' : 'Hive Tasks'}`);
+      : `/api/todos/${t.source === 'learnleaf' ? 'learnleaf' : 'hive'}/${encodeURIComponent(t.id)}`;
+    return sendLive(todoKey(t), path, { done: value }, `Couldn't update ${t.name} in ${t.source === 'google' ? 'Google Tasks' : t.source === 'learnleaf' ? 'LearnLeaf' : 'Hive Tasks'}`);
   };
   const toggleTodo = async (t) => {
     const was = todoDone.includes(t.key);
@@ -238,7 +242,7 @@ export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
   // Coming up: tasks, calendar, trips and breeding in one list by day. Calendar
   // events that are really a Wander trip show once, as the trip.
   const { shown: calEvents, hidden: tripEvents } = dedupeEvents(shown.events, shown.trips);
-  const tl = timeline({ todos, events: calEvents, trips: ts.all, breeding }, now, { horizon: 14 });
+  const tl = timeline({ todos: comingTodos, events: calEvents, trips: ts.all, breeding }, now, { horizon: 14 });
 
   const peekMeal = peek != null && data.meals.find((m) => m.d === peek && m.type === 'Dinner');
 
@@ -250,7 +254,7 @@ export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
       {data.locked && <LockBanner reason={data.locked} onSave={saveKey} signedIn={data.signedIn} onScreenCode={onScreenCode} />}
       <AwayBanner trip={ts.away} sitter={sitter} onTurnOff={toggleSitter} />
       <main className={`board ${sitter ? 'sitter' : ''}`}>
-        <Farm chores={data.chores} done={done} onToggle={toggleChore} now={now} folds={folds} onFold={fold} phone={phone} sitter={sitter} status={data.status.chores} />
+        <Farm chores={data.chores} done={done} onToggle={toggleChore} todos={sitter ? [] : dueNow} todoDone={todoDone} onToggleTodo={toggleTodo} now={now} folds={folds} onFold={fold} phone={phone} sitter={sitter} status={data.status.chores} />
         {sitter ? (
           <SitterGuide sitter={data.sitter} phone={phone} status={data.status.sitter} />
         ) : (
