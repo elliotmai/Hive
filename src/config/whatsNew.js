@@ -6,6 +6,14 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.8',
+    date: 'December 2026',
+    items: [
+      'New tasks sort themselves into your projects. Type “fix the chicken waterer” and it lands in the right one; you see the project in the preview before you add. New calendar events from the Ask bar go into the calendar they belong to.',
+      'Adding a task is much faster. Hive no longer waits on Google before it says “added”, and the + sheet adds what you see without a second press.',
+    ],
+  },
+  {
     version: '2026.12.23.7',
     date: 'December 2026',
     items: [

@@ -5,7 +5,7 @@ import { callApi } from '@/data/api';
 import { AppShell, DetailSheet, ShellButton, useListView, wantsAssistant } from './shell';
 import { linkGoogle, loginToOffer } from './googleLink';
 import { colorOf } from './calendarModel';
-import { boardTasks, deckOf, dropChange, dueLabel, dueText, filterTasks, groupTasks, listTasks, nextDay, ownerChange, parseTaskBatch, statusLabel, statusOf, todayKey } from './tasksModel';
+import { boardTasks, deckOf, projectOptions, withProjects, dropChange, dueLabel, dueText, filterTasks, groupTasks, listTasks, nextDay, ownerChange, parseTaskBatch, statusLabel, statusOf, todayKey } from './tasksModel';
 import { Backlog, Board, BulkBar, Chooser, Dock, Filters, Motes, ProjectsSheet, Pulse, TaskSheet, applyLocal, ownerOptions, revertOf, send } from './TaskBoard';
 import { useSmartAdd } from './useSmartAdd';
 
@@ -46,9 +46,9 @@ const soft = (l) => (/^(Today|Tomorrow|Yesterday)$/.test(l) ? l.toLowerCase() : 
 const Spin = (p) => <ArrowClockwise {...p} className="tsk-spin" />;
 
 /** Claude's reading of typed tasks, or our own rules when Claude can't be reached. */
-async function readTyped(text) {
-  const r = await callApi('/api/smart-add', { method: 'POST', body: { kind: 'tasks', text, today: todayKey() } }).catch(() => null);
-  return r?.ok && Array.isArray(r.data?.items) && r.data.items.length ? r.data.items : parseTaskBatch(text, new Date());
+async function readTyped(text, projects = []) {
+  const r = await callApi('/api/smart-add', { method: 'POST', body: { kind: 'tasks', text, today: todayKey(), projects: projectOptions(projects) } }).catch(() => null);
+  return withProjects(r?.ok && Array.isArray(r.data?.items) && r.data.items.length ? r.data.items : parseTaskBatch(text, new Date()), projects);
 }
 
 export function Tasks({ onHome, signedIn, loginEmail = '' }) {
@@ -159,7 +159,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   const addList = async (items, accountId) => {
     const extra = extraFor();
     const shared = Boolean(extra.owner) || Boolean(data.projects.find((p) => p.id === extra.project_id)?.household_id);
-    const r = await callApi('/api/tasks', { method: 'POST', body: { items: items.map((t) => ({ title: t.title, due: t.due, ...extra })), accountId: shared ? undefined : (accountId || undefined) } });
+    const r = await callApi('/api/tasks', { method: 'POST', body: { items: items.map((t) => ({ title: t.title, due: t.due, ...(t.project_id ? { project_id: t.project_id } : {}), ...extra })), accountId: shared ? undefined : (accountId || undefined) } });
     if (!live.current) return null;
     if (!r.ok) { setNote({ text: r.data?.error || 'Couldn’t add that. Try again.', bad: true }); return null; }
     load(false);
@@ -180,7 +180,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
   const quickAdd = async (text) => {
     if (wantsAssistant(text)) return false; // a question or a change: Ask Hive answers it
     setAsking(true);
-    const items = await readTyped(text);
+    const items = await readTyped(text, data.projects);
     if (!live.current) return;
     setAsking(false);
     if (!items.length) { setAdding({ text }); return; }
@@ -400,7 +400,7 @@ export function Tasks({ onHome, signedIn, loginEmail = '' }) {
       {projectsOpen && <ProjectsSheet data={data} counts={counts} reload={() => load(false)} setUndo={setUndo} onClose={() => setProjectsOpen(false)} />}
       {adding && (
         <DetailSheet app="hivetasks" title="Add tasks" status="One task, or a few: “today: gas, CVS”" onClose={() => setAdding(null)}>
-          <AddForm initial={adding.text} accounts={accounts} whereId={whereId} onWhere={pick}
+          <AddForm initial={adding.text} projects={data.projects} accounts={accounts} whereId={whereId} onWhere={pick}
             onAdd={async (items) => { const ids = await addList(items, whereId); if (ids) { setAdding(null); added(items, ids); } return !!ids; }} />
         </DetailSheet>
       )}
@@ -594,14 +594,14 @@ function TaskList({ groups, today, loading, showDone, onShowDone, onTick, onOpen
 }
 
 /** Type one task or a few; Claude reads the days; pick where they live; Add. */
-function AddForm({ initial, accounts, whereId, onWhere, onAdd }) {
+function AddForm({ initial, projects, accounts, whereId, onWhere, onAdd }) {
   const [text, setText] = useState(initial || '');
   const [busy, setBusy] = useState(false);
   const field = useRef(null);
   const going = useRef(false);
   const rules = useMemo(() => (text.trim() ? parseTaskBatch(text, new Date()) : []), [text]);
-  const smart = useSmartAdd('tasks', text, rules);
-  const parsed = text.trim() ? smart.items : null;
+  const smart = useSmartAdd('tasks', text, rules, { projects: projectOptions(projects) });
+  const parsed = useMemo(() => (text.trim() ? withProjects(smart.items, projects) : null), [text, smart.items, projects]);
   useEffect(() => { const el = field.current; if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); } }, []);
   useEffect(() => { const el = field.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 200)}px`; } }, [text]);
   // Enter adds on a computer; on a phone it starts a new line (the Add button adds). Shift+Enter is a new line everywhere.
@@ -613,8 +613,8 @@ function AddForm({ initial, accounts, whereId, onWhere, onAdd }) {
     if (!text.trim() || going.current) return; // a ref, not state: two quick presses must not both get through
     going.current = true;
     setBusy(true);
-    if (smart.pending) { await smart.refresh(); going.current = false; setBusy(false); return; } // show Claude's reading first
-    const items = await smart.settle();
+    // Add saves what the preview shows right now; waiting on Claude's reading is what made saving slow.
+    const items = parsed;
     const ok = items.length ? await onAdd(items) : false;
     going.current = false;
     setBusy(false);
@@ -628,7 +628,7 @@ function AddForm({ initial, accounts, whereId, onWhere, onAdd }) {
       </label>
       {parsed && (parsed.length > 0
         ? <ul className="tsk-preview hs-card" aria-live="polite" aria-label="Tasks to add">
-          {parsed.map((t, i) => <li key={i}><span>{t.title}</span><b>{dueText(t.due)}</b></li>)}
+          {parsed.map((t, i) => { const pr = projects?.find((p) => p.id === t.project_id); return <li key={i}><span>{t.title}{pr && <em className="tsk-proj"> · {pr.name}</em>}</span><b>{dueText(t.due)}</b></li>; })}
         </ul>
         : <p className="tsk-hint">Add a name</p>)}
       {parsed?.length > 0 && <p className="tsk-hint" aria-live="polite">{smart.pending ? 'Claude is reading this…' : smart.claude ? 'Read by Claude. Check the days, then Add.' : ''}</p>}
@@ -639,7 +639,7 @@ function AddForm({ initial, accounts, whereId, onWhere, onAdd }) {
         </select>
       </label>
       <div className="tsk-formfoot">
-        <button type="submit" className="hs-btn" disabled={!parsed?.length || busy}>{busy ? 'Reading…' : parsed?.length > 1 ? `Add ${parsed.length} tasks` : 'Add'}</button>
+        <button type="submit" className="hs-btn" disabled={!parsed?.length || busy}>{busy ? 'Saving…' : parsed?.length > 1 ? `Add ${parsed.length} tasks` : 'Add'}</button>
         {!parsed?.length && <span className="tsk-hint">Type a task to add it.</span>}
       </div>
     </form>

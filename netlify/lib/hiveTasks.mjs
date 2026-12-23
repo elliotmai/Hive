@@ -278,7 +278,7 @@ export async function createTask(ctx, input, deps = {}) {
     ids.push(row.id);
     if (at.household_id && at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title, deps);
   }
-  if (account) await trySync(ctx, account.id, deps);
+  if (account) await afterSave(deps, trySync(ctx, account.id, deps));
   return many ? { ids } : { id: ids[0] };
 }
 
@@ -327,7 +327,7 @@ export async function changeTask(ctx, input, deps = {}) {
     await logEvent(ctx, id, 'owner', at.assignee_id || 'household');
     if (at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title ?? cur.title, deps);
   }
-  if (cur.account_id) await trySync(ctx, cur.account_id, deps);
+  if (cur.account_id) await afterSave(deps, trySync(ctx, cur.account_id, deps));
   return { ok: true };
 }
 
@@ -352,7 +352,7 @@ export async function deleteTask(ctx, input, deps = {}) {
   if (!cur) return { ok: true };
   if (cur.account_id) {
     await ctx.as((tx) => tx`update tasks.items set deleted = true, updated_at = now() where id = ${id}`);
-    await trySync(ctx, cur.account_id, deps);
+    await afterSave(deps, trySync(ctx, cur.account_id, deps));
   } else {
     await ctx.as((tx) => tx`update tasks.items set deleted = true, deleted_at = now(), updated_at = now() where id = ${id}`);
   }
@@ -509,6 +509,16 @@ export async function syncAccount(ctx, account, { f = fetch, den } = {}) {
   } finally {
     await ctx.as((tx) => tx`update google.accounts set tasks_syncing_at = null where id = ${account.id}`).catch(() => {});
   }
+}
+
+/**
+ * Let the Google sync finish after the answer is sent (`deps.later` is the
+ * host's waitUntil), so saving never waits on Google. Without one (tests,
+ * scripts) it is awaited, as before. The promise never rejects: trySync catches.
+ */
+async function afterSave(deps, work) {
+  if (typeof deps.later === 'function') { deps.later(work); return; }
+  await work;
 }
 
 /** Right after a change: best effort. If another sync is running, try again shortly; a failure leaves the change waiting for the next sync. */
