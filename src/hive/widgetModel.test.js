@@ -81,3 +81,13 @@ test('house sensors: Fahrenheit, switched-off and impossible readings left out, 
   assert.equal(sensorRows({ ...live, unix_timestamp: now / 1000 - 3 * 3600 }, cfg, now).quiet, true);
   assert.deepEqual(sensorRows(null), { rows: [], quiet: true, mins: null });
 });
+
+test('combined list: Google Tasks join once, tickable by key, skipping ones Hive Tasks already holds', () => {
+  const rows = combinedList({
+    today: '2026-12-05',
+    tasks: [{ id: 1, title: 'Order hay', due: '2026-12-05' }],
+    google: [{ id: 'a', list: 'L', title: 'order hay', due: '2026-12-05' }, { id: 'b', list: 'L', title: 'Call vet', due: '2026-12-04' }, { id: 'c', list: 'L', title: 'No date' }],
+    googleDone: ['g:L:b'],
+  });
+  assert.deepEqual(rows.map((r) => [r.title, r.kind, r.done]), [['Order hay', 'task', false], ['Call vet', 'google', true]]);
+});

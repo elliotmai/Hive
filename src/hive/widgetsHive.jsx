@@ -157,8 +157,13 @@ export const makeTasks = ({ Scroll, Empty, Check }) => ({
       chores: data?.chores || [],
       school: mergeTodos({ learnleaf: data?.tasks, subjects: data?.subjects, google: [] }, now).filter((t) => t.source === 'learnleaf'),
       schoolDone: data?.todosDone || [],
+      google: data?.gtasks || [],
+      googleDone: data?.todosDone || [],
     });
-    const toggle = (r) => (r.kind === 'chore' ? act.chore(r.item) : r.kind === 'school' ? act.todo(r.item, r.done) : tick(r.item));
+    const toggle = (r) => (r.kind === 'chore' ? act.chore(r.item)
+      : r.kind === 'school' ? act.todo(r.item, r.done)
+      : r.kind === 'google' ? act.todo({ key: `g:${r.item.list}:${r.item.id}`, source: 'google', id: r.item.id, list: r.item.list, name: r.item.title }, r.done)
+      : tick(r.item));
     const left = rows.filter((r) => !r.done), late = left.filter((r) => r.late).length;
     if (!rows.length) return <Empty big="All clear" sub="No tasks, chores or schoolwork due" />;
     return (

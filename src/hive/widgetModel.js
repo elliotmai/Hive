@@ -66,8 +66,8 @@ export function spendBar(spend) {
   return { label: `${f(spend.today)} of ${f(spend.target)}`, pct: Math.min(100, Math.round((spend.today / Math.max(0.01, spend.target)) * 100)), over: spend.today > spend.target, cap: f(spend.cap) };
 }
 
-const KIND_ORDER = { chore: 0, task: 1, school: 2 };
-const KIND_LABEL = { chore: 'Farm', task: 'Task', school: 'School' };
+const KIND_ORDER = { chore: 0, task: 1, google: 1, school: 2 };
+const KIND_LABEL = { chore: 'Farm', task: 'Task', google: 'Google Task', school: 'School' };
 
 /**
  * One list of what is due: Hive tasks, farm chores and LearnLeaf work.
@@ -75,8 +75,18 @@ const KIND_LABEL = { chore: 'Farm', task: 'Task', school: 'School' };
  * today (negative: late). Open rows first, late ones on top, then by day, then
  * chores, tasks, school; finished rows last.
  */
-export function combinedList({ tasks = [], chores = [], school = [], schoolDone = [], today }) {
+export function combinedList({ tasks = [], chores = [], school = [], schoolDone = [], google = [], googleDone = [], today }) {
   const rows = [];
+  // Google Tasks that Hive Tasks doesn't already hold (same title and day): shown once.
+  const same = (t) => `${String(t.title ?? '').trim().toLowerCase()}|${String(t.due || '').slice(0, 10)}`;
+  const have = new Set(tasks.map(same));
+  for (const t of google) {
+    if (have.has(same(t)) || !t.due) continue;
+    const n = Math.round((parseDate(t.due) - parseDate(today)) / 864e5);
+    if (n > 7) continue;
+    const done = googleDone.includes(`g:${t.list}:${t.id}`);
+    rows.push({ key: `google:${t.list}:${t.id}`, kind: 'google', title: t.title, n, done, late: n < 0 && !done, item: t });
+  }
   for (const t of focusTasks(tasks, today).list) {
     const n = Math.round((parseDate(t.due) - parseDate(today)) / 864e5);
     rows.push({ key: `task:${t.id}`, kind: 'task', title: t.title, n, done: false, late: n < 0, item: t });
