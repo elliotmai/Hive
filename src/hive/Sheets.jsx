@@ -1,3 +1,4 @@
+import { returnQuery } from './frameReturn';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowClockwise, ArrowDown, ArrowSquareOut, ArrowUp, CaretLeft, Minus, SquareSplitHorizontal, X } from '@phosphor-icons/react';
 import { AUDIENCE, CATALOG, appIds, appLook, appUrl } from '@/config/catalog';
@@ -310,7 +311,8 @@ export function StackSheet({ stack, layout, setLayout, onClose }) {
 export function AppFrame({ id, visible, onHome, path, desk, pane, custom, onPath, onBeside, onClosePane, picker, ownBar, reload = 0 }) {
   const a = CATALOG[id];
   const [nonce, setNonce] = useState(0);
-  const src = appUrl(id, path?.path);
+  const [back] = useState(() => returnQuery(id)); // the first load only: what Google handed back for this app
+  const src = `${appUrl(id, path?.path)}${back}`;
   // A fresh load (reload, or a shortcut to another page) isn't ready until it loads; an app not online yet is ready at once.
   useEffect(() => { if (a.url) forgetFrame(id); else markFrameReady(id); }, [id, nonce, reload, path?.n, a.url]);
   // On a laptop the sidebar is the way home, so the bar holds the app's own
