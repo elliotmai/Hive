@@ -87,6 +87,12 @@ export function startBridge(isSignedIn) {
       if (f && e.origin === originOf(f.dataset.app)) { if (CATALOG[f.dataset.app].session) follow(); sendSession(f); }
       return;
     }
+    if (e.data?.type === 'hive:edge') {
+      // The app's color along its bottom edge, so the strip Hive keeps clear for the home bar matches it.
+      const f = frameFor(e.source);
+      if (f && e.origin === originOf(f.dataset.app) && /^rgb\(\d{1,3},\d{1,3},\d{1,3}\)$/.test(e.data.color)) f.closest('.frame-view')?.style.setProperty('--edge', e.data.color);
+      return;
+    }
     if (e.data?.type !== 'hive:hello') return;
     const frame = frameFor(e.source);
     if (frame?.dataset.app) markFrameReady(frame.dataset.app); // it's up: the open can reveal it
