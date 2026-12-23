@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.9',
+    date: 'December 2026',
+    items: [
+      'Tasks can remind you. Open a task or a project, pick a time under “Remind me” (in an hour, tonight at 9, tomorrow at 8, or any time), and your phone buzzes then, even in quiet hours. Tasks with a reminder show a bell.',
+    ],
+  },
+  {
     version: '2026.12.23.8',
     date: 'December 2026',
     items: [

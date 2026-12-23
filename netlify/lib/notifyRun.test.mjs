@@ -100,8 +100,8 @@ test('morning checks run once, just before the batch', async () => {
   assert.equal(await morningSlot('x', new Date('2026-12-02T14:50:00Z'), { once }), '2026-12-02'); // 8:50 Chicago
   assert.equal(await morningSlot('x', new Date('2026-12-02T14:52:00Z'), { once }), false); // already ran
   assert.equal(await morningSlot('x', new Date('2026-12-02T18:00:00Z'), { once }), false); // noon
-  const out = await runAll(new Date('2026-12-02T18:00:00Z'), { once, runEvents: async () => ({ events: 0 }), runReminders: async () => ({ sent: 0 }), runDue: async () => { throw new Error('db down'); } });
-  assert.deepEqual(out, { events: { events: 0 }, reminders: { sent: 0 }, due: { error: 'db down' } });
+  const out = await runAll(new Date('2026-12-02T18:00:00Z'), { once, runEvents: async () => ({ events: 0 }), runReminders: async () => ({ sent: 0 }), runTaskReminders: async () => ({}), runDue: async () => { throw new Error('db down'); } });
+  assert.deepEqual(out, { events: { events: 0 }, reminders: { sent: 0 }, taskReminders: {}, due: { error: 'db down' } });
 });
 
 test('a held batch ntfy refuses is held again, a few times, not lost', async () => {
@@ -116,7 +116,7 @@ test('a morning check that fails gives its day back so the next run retries', as
   const forgot = [];
   const out = await runAll(new Date('2026-12-02T14:50:00Z'), {
     once: async () => true, forget: async (job, day) => forgot.push([job, day]),
-    runEvents: async () => ({}), runDue: async () => ({}), runLearnleaf: async () => ({ ok: 1 }), runFreeze: async () => { throw new Error('open-meteo timeout'); }, runHolds: async () => 0, runBriefing: async () => ({}), runReminders: async () => ({}),
+    runEvents: async () => ({}), runDue: async () => ({}), runLearnleaf: async () => ({ ok: 1 }), runFreeze: async () => { throw new Error('open-meteo timeout'); }, runHolds: async () => 0, runBriefing: async () => ({}), runReminders: async () => ({}), runTaskReminders: async () => ({}),
   });
   assert.deepEqual(out.freeze, { error: 'open-meteo timeout' });
   assert.deepEqual(forgot, [['pool-freeze', '2026-12-02']]);
