@@ -10,6 +10,7 @@ export const WHATS_NEW = [
     date: 'December 2026',
     items: [
       'Flight Watch has an Ask button. Ask which watches are on, or tell it “watch Denver to Tampa in March under $250” and confirm the draft. It never books anything.',
+      'Finances and Job Search can be asked too. Ask where you could pay less, or what needs a follow-up and have it draft one. These only read; nothing is changed or sent.',
     ],
   },
   {

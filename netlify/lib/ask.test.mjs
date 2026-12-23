@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACTION_TOOLS } from './actions/index.mjs';
+import { ACTION_TOOLS, ASK_TOOLS, isActionTool } from './actions/index.mjs';
 import { actions as factActions, commitFacts } from './actions/facts.mjs';
 import { APPS, DAILY_CAP, askTurn, statusFor, systemPrompt, toolsFor } from './ask.mjs';
 import { handle } from '../functions/ask.mjs';
@@ -13,7 +13,7 @@ const said = (text) => ({ stop_reason: 'end_turn', content: [{ type: 'text', tex
 const answer = (t) => ({ content: [{ type: 'text', text: t }] });
 
 test('every app only lists tools that exist, and none can confirm', () => {
-  const all = new Set(ACTION_TOOLS.map((t) => t.name));
+  const all = new Set(ASK_TOOLS.map((t) => t.name));
   for (const [app, def] of Object.entries(APPS)) {
     for (const n of def.tools) assert.ok(all.has(n), `${app}: ${n} is not a tool`);
     assert.ok(!def.tools.includes('confirm'), `${app} can confirm`);
@@ -84,4 +84,13 @@ test('confirm needs a draft id and CORS stays closed to strangers', async () => 
   assert.equal(c.status, 200);
   assert.equal(c.headers.get('access-control-allow-origin'), null);
   assert.equal((await handle(post('/api/ask/confirm', { draft_id: 'x' }), base)).status, 400);
+});
+
+test('money and job tools are for Ask in the app only, never the Brain connector', () => {
+  for (const n of ['finance_findings', 'jobs_pipeline']) {
+    assert.ok(ASK_TOOLS.some((t) => t.name === n));
+    assert.ok(!ACTION_TOOLS.some((t) => t.name === n));
+    assert.ok(!isActionTool(n));
+  }
+  assert.deepEqual(toolsFor('finances').map((t) => t.name).sort(), ['ask_facts', 'ask_forget', 'ask_remember', 'finance_findings']);
 });

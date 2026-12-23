@@ -153,7 +153,7 @@ export function Finances({ onHome, signedIn }) {
         <ShellButton icon={ArrowsClockwise} label={scanning ? 'Scanning your email' : 'Scan my email now'} onClick={scan}
           disabled={!!busy || scanning} why={scanning ? 'A scan is already running.' : 'Starting a scan…'} />
       )}
-      ask={{ placeholder: 'Where could I pay less?' }}
+      ask={{ placeholder: 'Where could I pay less?', assist: true }}
       fab={{ icon: Plus, label: 'Add an email account', onClick: () => setTab('accounts'), disabled: !signedIn }}>
       <div className="fin-page">
         <nav className="fin-tabs" aria-label="Finances sections">

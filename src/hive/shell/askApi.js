@@ -14,6 +14,8 @@ const EXAMPLES = {
   calendar: ['What is on Friday?', 'When are we both free next week?', 'Remember Mom is Linda'],
   folks: ['Whose birthday is this month?', 'What gift ideas do I have for Mom?'],
   flights: ['Watch Denver to Tampa in March under $250', 'Which watches are on?'],
+  finances: ['Where could I pay less?', 'What do I pay for streaming?'],
+  jobs: ['Where do things stand?', 'What needs a follow-up?', 'Draft a follow-up for my newest application'],
   auctions: ['Watch for a gooseneck trailer under $4,000', 'What am I watching for?'],
 };
 
