@@ -7,6 +7,7 @@
  * the items as a preview and saves them through /api/tasks or /api/notes.
  * 503 means Claude isn't available; the page then uses its own rules.
  */
+import { corsFor } from '../lib/appCors.mjs';
 import { json } from '../lib/shared.mjs';
 import { SmartUnavailable, pickOption, smartItems } from '../lib/smartAdd.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
@@ -32,4 +33,4 @@ export async function handle(req, { verify = verifySupabaseToken, ...deps } = {}
   }
 }
 
-export default (req) => handle(req);
+export default corsFor((req) => handle(req));
