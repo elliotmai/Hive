@@ -10,6 +10,7 @@ export const WHATS_NEW = [
     date: 'December 2026',
     items: [
       'Ask bars can answer now. In Tasks, Calendar and Auction Watch, type a question (“what is due Friday”, “move the hay tasks to Monday”) and Hive opens a chat that looks things up and drafts changes for you to confirm. Plain adds still work instantly.',
+      'GalaxyFarm’s Ask box can hand a question to Hive (“Ask Hive about this”), which looks up the farm and drafts changes for you to confirm.',
       'You can attach a screenshot, dictate, and tell Hive to remember things (“Mom is Linda”). The brain button in the chat shows what it remembers and lets you forget any of it.',
     ],
   },
