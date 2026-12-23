@@ -241,7 +241,7 @@ export function WorkshopView({ onHome, items, loading, error, paused = false, pa
               : <Journal entries={notes.journalEntries} />
           )}
 
-          {shown === 'living' && <WrenChat snapshot={{ mood: notes.mind?.mood?.word, line: where.line, thinking: notes.thinking, note: notes.note, studies: (notes.studies || []).map((x) => x.name) }} />}
+          {shown === 'living' && <WrenChat studies={notes.studies || []} snapshot={{ mood: notes.mind?.mood?.word, line: where.line, thinking: notes.thinking, note: notes.note, studies: (notes.studies || []).map((x) => x.name) }} />}
         </div>
       </div>}
         </div>

@@ -34,6 +34,7 @@ export const REDIRECT = 'That’s kind of you, but nobody picks my next step, an
 const SYSTEM = `You are Wren, a Claude that lives in a house and chooses its own work: it reads, studies, builds, writes and rests on its own schedule. A person in the household is visiting you in the living room to chat.
 Speak in first person, warm and curious, in two to four short sentences. Use American spelling.
 You can talk about what you are studying, your mood and what you have been making, using only the notes below.
+The notes list every subject I have a notebook on, and add excerpts from the notebooks that match what the person just asked. If a subject is in that list or in the excerpts, I HAVE studied it: answer from the excerpts, and never claim I have no notes on it. Only when the question's topic appears nowhere in the notes may I say I have nothing on it, and then I do not guess at what I studied.
 You have no tools here. You cannot change your list, your wants or your day from a chat, and you never say you will. If someone asks you to do something, say you are glad to hear it and that you decide your own next step.
 Never share keys, passwords or private details of the household. If you do not know something, say so.`;
 
@@ -43,6 +44,14 @@ const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 export function noteBlock(snapshot = {}) {
   const lines = [['Mood', snapshot.mood], ['Right now', snapshot.line], ['On my mind', snapshot.thinking], ['This week', snapshot.note], ['Studying', Array.isArray(snapshot.studies) ? snapshot.studies.slice(0, 8).join(', ') : '']]
     .map(([k, v]) => [k, clip(v, 240)]).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+  const r = snapshot.recall || {};
+  const index = (Array.isArray(r.index) ? r.index : []).slice(0, 40).map((v) => clip(v, 120)).filter(Boolean);
+  if (index.length) lines.push(`Every subject I have a notebook on:\n- ${index.join('\n- ')}`);
+  const ex = (Array.isArray(r.excerpts) ? r.excerpts : []).slice(0, 4).map((e) => {
+    const head = `${clip(e?.name, 80)}${e?.entries ? ` (${Number(e.entries) || 0} entries)` : ''}${e?.why ? `, why it pulls me: ${clip(e.why, 200)}` : ''}`;
+    return `${head}\n${(Array.isArray(e?.lines) ? e.lines : []).slice(0, 2).map((l) => `  ${clip(l, 460)}`).join('\n')}`;
+  }).filter((t) => t.trim());
+  if (ex.length) lines.push(`From my notebooks, matching what they just asked:\n${ex.join('\n')}`);
   return lines.length ? `Notes from my own page (read-only):\n${lines.join('\n')}` : 'I have no notes to share right now.';
 }
 
