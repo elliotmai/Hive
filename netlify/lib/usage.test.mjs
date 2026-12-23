@@ -140,16 +140,14 @@ test('a household screen has no settings or insights', async () => {
   assert.equal(r.status, 403);
 });
 
-test('Hive’s own batch files a built-in app’s events under that app, and cleans a personal one as personal', () => {
+test('Hive’s own batch files a built-in app’s events under that app', () => {
   const rows = cleanBatch({ app: 'hive', session: 's1', events: [
-    { kind: 'tap', screen: 'app/calendar', target: 'Groceries for Saturday' },
-    { kind: 'tap', screen: 'app/finances', target: 'Netflix 15.99' },
+    { kind: 'tap', screen: 'app/settings', target: 'Open' },
+    { kind: 'tap', screen: 'app/board', target: 'Add' },
     { kind: 'tap', screen: 'app/kitchenhub', target: 'Open' },
     { kind: 'screen', screen: 'home' },
   ] }, { user_id: 'u', household_id: 'h' }, NOW);
-  assert.deepEqual(rows.map((r) => r.app), ['calendar', 'finances', 'hive', 'hive']);
-  assert.equal(rows[0].target, null); // a note's words never survive
-  assert.equal(rows[1].target, null);
+  assert.deepEqual(rows.map((r) => r.app), ['settings', 'board', 'hive', 'hive']);
   assert.equal(rows[2].target, 'Open');
 });
 

@@ -36,6 +36,7 @@
  *                     its own as HIVE_NOTIFY_KEY. Secret.
  *   NTFY_TOPIC_SECRET, NTFY_SERVER, NTFY_TOKEN: see netlify/lib/notify.mjs.
  */
+import { corsFor } from '../lib/appCors.mjs';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { NotifyError, notify, subscription, topicSecret } from '../lib/notify.mjs';
 import { APPS, WREN_KINDS, cleanPrefs, isApp, prefsFor, savePrefs } from '../lib/notifyCenter.mjs';
@@ -205,4 +206,4 @@ async function sentMessage(id, from) {
   return a ? notifyMessage(brainCaller(a), id, { from }) : false;
 }
 
-export default (req) => handle(req);
+export default corsFor((req) => handle(req));

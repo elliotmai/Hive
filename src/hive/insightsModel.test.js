@@ -6,7 +6,7 @@ test('ghostSrc opens Hive, its built-in apps in Hive, and others at a plain path
   assert.equal(ghostSrc('hive', 'home'), '/?ghost=1');
   assert.equal(ghostSrc('hive', 'app/kitchenhub'), '/?ghost=1#kitchenhub');
   assert.equal(ghostSrc('hive', 'app/nope'), '/?ghost=1');
-  assert.equal(ghostSrc('calendar', 'app/calendar'), '/?ghost=1#calendar');
+  assert.equal(ghostSrc('settings', 'app/settings'), '/?ghost=1#settings');
   assert.match(ghostSrc('sidequest', '/games'), /^https:\/\/sidequest\.flyingdoublemranch\.com\/games$/);
   assert.equal(ghostSrc('sidequest', '/games/:id'), 'https://sidequest.flyingdoublemranch.com/');
   assert.equal(ghostSrc('sidequest', '//evil.example/x'), 'https://sidequest.flyingdoublemranch.com/');

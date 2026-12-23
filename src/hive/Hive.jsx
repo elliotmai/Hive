@@ -70,13 +70,6 @@ const idleOf = (s) => s.idle ?? (s.idleToBoard ? 'board' : 'off');
 // The Brain app loads only when it's opened: most screens never open it.
 // Settings is a big screen most visits never open.
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
-const Brain = lazy(() => import('./Brain').then((m) => ({ default: m.Brain })));
-const Insights = lazy(() => import('./Insights').then((m) => ({ default: m.Insights })));
-const Finances = lazy(() => import('./Finances').then((m) => ({ default: m.Finances })));
-const Workshop = lazy(() => import('./Workshop').then((m) => ({ default: m.Workshop })));
-const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calendar })));
-const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
-const Auctions = lazy(() => import('./Auctions').then((m) => ({ default: m.Auctions })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
 const viewFromHash = () => viewIn(window.location, isView);
@@ -489,52 +482,6 @@ export function Hive() {
           {phone
             ? <><PullToRefresh><Board onHome={goHome} faces={faces} onTeaching={setTeaching} onScreenCode={() => toSheet('settings')} /></PullToRefresh><Footer /></>
             : <Board onHome={toolHome('board')} faces={faces} onTeaching={setTeaching} onScreenCode={() => toSheet('settings')} />}
-        </div>
-      )}
-
-      {(view === 'brain' || side === 'brain') && (
-        <div className={`hive-view brain-view${paneOf('brain') ? ` pane-${paneOf('brain')}` : ''}`} data-app-view="brain">
-          <Suspense fallback={null}><Brain onHome={toolHome('brain')} signedIn={!!user} me={user?.uid} myName={user?.name} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'insights' || side === 'insights') && (
-        <div className={`hive-view insights-view${paneOf('insights') ? ` pane-${paneOf('insights')}` : ''}`} data-app-view="insights">
-          <Suspense fallback={null}><Insights onHome={toolHome('insights')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'finances' || side === 'finances') && (
-        // data-private: usage tracking never names anything tapped in here (public/hive-track.js).
-        <div className={`hive-view finances-view${paneOf('finances') ? ` pane-${paneOf('finances')}` : ''}`} data-app-view="finances" data-private="">
-          <Suspense fallback={null}><Finances onHome={toolHome('finances')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'workshop' || side === 'workshop') && (
-        <div className={`hive-view workshop-view${paneOf('workshop') ? ` pane-${paneOf('workshop')}` : ''}`} data-app-view="workshop">
-          <Suspense fallback={null}><Workshop onHome={toolHome('workshop')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'flights' || side === 'flights') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); routes, events and travelers are personal.
-        <div className={`hive-view flights-view${paneOf('flights') ? ` pane-${paneOf('flights')}` : ''}`} data-app-view="flights" data-private="">
-          <Suspense fallback={null}><Flights onHome={toolHome('flights')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'auctions' || side === 'auctions') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); what you watch for is personal.
-        <div className={`hive-view auctions-view${paneOf('auctions') ? ` pane-${paneOf('auctions')}` : ''}`} data-app-view="auctions" data-private="">
-          <Suspense fallback={null}><Auctions onHome={toolHome('auctions')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'calendar' || side === 'calendar') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); event titles are personal.
-        <div className={`hive-view calendar-view${paneOf('calendar') ? ` pane-${paneOf('calendar')}` : ''}`} data-app-view="calendar" data-private="">
-          <Suspense fallback={null}><Calendar onHome={toolHome('calendar')} signedIn={!!user} loginEmail={user?.email || ''} /></Suspense>
         </div>
       )}
 
