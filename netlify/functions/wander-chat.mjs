@@ -11,6 +11,7 @@
 import { callAction, contextFor } from '../lib/actions/index.mjs';
 import { isAppOrigin, json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
+import { askState, askTurn } from '../lib/ask.mjs';
 import { buildMessages, chatTurn, confirmDraft, newClaude } from '../lib/wanderChat.mjs';
 
 export const config = { path: ['/api/wander/chat', '/api/wander/chat/confirm'] };
@@ -46,7 +47,12 @@ async function run(req, { verify, context, claude, turn, confirm }) {
     if (built.error) return json(400, { error: built.error });
     const ctx = context(person);
     const run = (name, input) => callAction(name, input, { person, context: () => ctx });
-    return json(200, await turn(built.messages, person, { claude: claude || newClaude(), run }));
+    // Wander's own endpoint now runs on Ask Hive (the same assistant, with the person's facts).
+    const facts = turn === chatTurn ? (await askState(ctx).catch(() => ({ facts: [] }))).facts : [];
+    const out = turn === chatTurn
+      ? await askTurn('wander', built.messages, person, { claude: claude || newClaude(), run, facts })
+      : await turn(built.messages, person, { claude: claude || newClaude(), run });
+    return json(200, { reply: out.reply, drafts: out.drafts });
   } catch (e) {
     console.error('[wander-chat]', e.message);
     return json(500, { error: 'The assistant couldn\'t finish that. Try again in a moment.' });
