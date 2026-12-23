@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { channelOf, resolveApp, isPreviewOriginOf, APP_SITES } from './channel.js';
+import { channelOf, resolveApp, isPreviewOriginOf, APP_SITES, APP_PREVIEWS } from './channel.js';
 
 test('the channel comes from the address', () => {
   assert.equal(channelOf('hive.flyingdoublemranch.com'), 'prod');
@@ -17,6 +17,11 @@ test('apps open their branch deploy on a dev Hive, and stay put on the real one'
   assert.deepEqual(resolveApp('learnleaf', 'https://learnleaf.flyingdoublemranch.com', 'dev'), { url: 'https://dev--learnleaf-organizer.netlify.app', version: 'dev' });
   assert.deepEqual(resolveApp('letseat', 'https://kitchen.flyingdoublemranch.com/events', 'sandbox'), { url: 'https://sandbox--mykitchenhub.netlify.app/events', version: 'sandbox' });
   assert.deepEqual(resolveApp('feedback', 'https://tickets.flyingdoublemranch.com/', 'dev'), { url: 'https://dev--ticketbooth.netlify.app', version: 'dev' });
+});
+
+test('an app hosted elsewhere opens its own development address on a preview Hive', () => {
+  assert.deepEqual(resolveApp('canvas', 'https://live-canvas-eta.vercel.app', 'prod'), { url: 'https://live-canvas-eta.vercel.app', version: 'prod' });
+  for (const c of ['dev', 'sandbox']) assert.deepEqual(resolveApp('canvas', 'https://live-canvas-eta.vercel.app', c), { url: APP_PREVIEWS.canvas, version: 'dev' });
 });
 
 test('an app with no branch deploy keeps its production address', () => {

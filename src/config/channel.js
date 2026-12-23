@@ -36,6 +36,11 @@ export const APP_SITES = {
   // aerologger: GitHub Pages, one version only. stimultrack: no dev deploy.
 };
 
+/** Apps not on Netlify that still have a development version. Both preview Hives open that one: they share its database. */
+export const APP_PREVIEWS = {
+  canvas: 'https://live-canvas-git-dev-elliotmais-projects.vercel.app',
+};
+
 /** 'dev', 'sandbox' or 'prod', from a host name. */
 export function channelOf(host = typeof location === 'undefined' ? '' : location.hostname) {
   const m = new RegExp(`^(dev|sandbox)--${HIVE_SITE}\\.netlify\\.app$`).exec(host || '');
@@ -69,6 +74,7 @@ export const HIVE_PREVIEW_ORIGINS = ['dev', 'sandbox'].map((c) => branchOrigin(c
 export function resolveApp(id, prodUrl, channel = CHANNEL) {
   const site = APP_SITES[id];
   if (channel === 'prod' || !prodUrl) return { url: prodUrl, version: 'prod' };
+  if (APP_PREVIEWS[id]) return { url: APP_PREVIEWS[id], version: 'dev' };
   if (!site) return { url: prodUrl, version: 'prod' };
   try {
     const u = new URL(prodUrl);

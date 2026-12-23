@@ -13,7 +13,7 @@ export const REGIONS = [
 const IN_REGION = new Set(REGIONS.flatMap((r) => r.apps));
 
 /** Shorter names where the catalog's full name won't fit under an island (a name the person gave an app wins). */
-const SHORT = { board: 'Board', jobs: 'Jobs', flights: 'Flights', auctions: 'Auctions', cattlegraph: 'Cattle', property: 'Property', stimultrack: 'Stimul', alcohol: 'Drinks', aerologger: 'AeroLogger', galaxyfarm: 'GalaxyFarm', journal: 'Journal', pool: 'Sensors' };
+const SHORT = { board: 'Board', jobs: 'Jobs', flights: 'Flights', auctions: 'Auctions', cattlegraph: 'Cattle', property: 'Property', stimultrack: 'Stimul', alcohol: 'Drinks', aerologger: 'AeroLogger', galaxyfarm: 'GalaxyFarm', journal: 'Journal', pool: 'Sensors', canvas: 'Canvas' };
 export const islandName = (id, look, custom = {}) => (custom[id]?.name ? look.name : SHORT[id] || look.name);
 
 /**

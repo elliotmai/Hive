@@ -5,7 +5,7 @@ import {
   AddressBook, AirplaneTilt, Gavel, ArrowUpRight, Barn, Binoculars, BookOpen, CalendarBlank, CaretRight, ListChecks, Note, ChartBar, Check, Circle, Coffee, CookingPot, Cow,
   DiceFive, Flask, Folder, ForkKnife, Gear, Graph, Heart, House, Kanban, Leaf, Lightning, MagnifyingGlass, MinusCircle,
   MoonStars, MusicNotes, Palette, PencilSimple, Planet, Plus, PlusSquare, Pulse, SquaresFour, Layout, Star, Thermometer, Ticket,
-  Briefcase, MapTrifold, Wallet, Waves, Wine, Wrench,
+  Briefcase, CursorClick, MapTrifold, Wallet, Waves, Wine, Wrench,
   Bell, Camera, Car, ChatCircle, Compass, Drop, Envelope, Fire, Gift, GameController, Globe, Lightbulb, Package, PawPrint, Plant, ShoppingCart, Sun, Tree, Users, Bird,
 } from '@phosphor-icons/react';
 
@@ -42,6 +42,7 @@ export const GLYPHS = {
   people: G(AddressBook),
   map: G(MapTrifold),
   flask: G(Flask),
+  cursor: G(CursorClick),
   gear: G(Gear),
   star: G(Star),
   heart: G(Heart),

@@ -17,7 +17,8 @@ import { sessionValue, withoutRefresh } from './sessionShare';
  *                                                  board" (KitchenHub's cook mode; repeated
  *                                                  every minute, busy: false when it ends)
  *
- *   app → Hive   { type: 'hive:session?' }       dev/sandbox Hive only: "I'm a dev deploy, send me the sign-in"
+ *   app → Hive   { type: 'hive:session?' }       "send me the sign-in": a dev deploy on the dev/sandbox Hive, or an app
+ *                                                 the catalog marks `session` (Live Canvas), on any Hive
  *   Hive → app   { type: 'hive:session', value }  the session cookie value, no refresh token (sessionShare.js)
  *
  * Hive answers only a frame it opened, only from that app's own address, and
@@ -46,14 +47,22 @@ async function answer(frame, signedIn) {
 
 const PREVIEW_APP = /^https:\/\/(dev|sandbox)--[a-z0-9-]+\.netlify\.app$/;
 
-/** Dev/sandbox Hive only: give a framed preview app this Hive's sign-in (see sessionShare.js). */
+/** Give a framed app that can't see Hive's cookie this Hive's sign-in, without its refresh token (see sessionShare.js). */
 function pushSession(frame) {
+  const app = CATALOG[frame.dataset.app];
   const origin = originOf(frame.dataset.app);
-  if (!isPreview || !origin || !PREVIEW_APP.test(origin) || !frame.contentWindow) return;
+  if (!origin || !frame.contentWindow || !(app.session || (isPreview && PREVIEW_APP.test(origin)))) return;
   const value = withoutRefresh(sessionValue(document.cookie));
   if (value) frame.contentWindow.postMessage({ type: 'hive:session', v: 1, value }, origin);
+  else if (app.session) frame.contentWindow.postMessage({ type: 'hive:signed-out', v: 1 }, origin);
 }
 const pushAll = () => document.querySelectorAll('iframe[data-app]').forEach(pushSession);
+
+/** An app asked: renew a sign-in that has run out before handing it over (Hive may have been asleep for hours). */
+async function sendSession(frame) {
+  try { await (await supabase()).auth.getSession(); } catch { /* offline: send what there is */ }
+  pushSession(frame);
+}
 
 /**
  * Listen for apps saying hello. `isSignedIn()` is true, false, or null while
@@ -61,17 +70,21 @@ const pushAll = () => document.querySelectorAll('iframe[data-app]').forEach(push
  */
 export function startBridge(isSignedIn) {
   let off = () => {};
-  if (isPreview) {
-    // Whenever this Hive's own session changes (sign-in, hourly refresh), hand it to the open dev apps.
+  let following = false;
+  // Whenever this Hive's own session changes (sign-in, hourly refresh), hand it to the open apps that need it.
+  const follow = () => {
+    if (following) return;
+    following = true;
     supabase().then((sb) => {
       const { data } = sb.auth.onAuthStateChange(() => setTimeout(pushAll, 100));
       off = () => data.subscription.unsubscribe();
-    }).catch(() => {});
-  }
+    }).catch(() => { following = false; });
+  };
+  if (isPreview) follow();
   const onMessage = (e) => {
     if (e.data?.type === 'hive:session?') {
       const f = frameFor(e.source);
-      if (f && e.origin === originOf(f.dataset.app)) pushSession(f);
+      if (f && e.origin === originOf(f.dataset.app)) { if (CATALOG[f.dataset.app].session) follow(); sendSession(f); }
       return;
     }
     if (e.data?.type !== 'hive:hello') return;

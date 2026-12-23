@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.4',
+    date: 'December 2026',
+    items: [
+      'Live Canvas is on the home screen. Say what you want built and a team of agents builds it on the real running app while you watch, point and comment. Hold the icon for the factory floor, where every app’s team works at its own station. Being signed in to Hive signs you in there.',
+    ],
+  },
+  {
     version: '2026.12.23.3',
     date: 'December 2026',
     items: [
