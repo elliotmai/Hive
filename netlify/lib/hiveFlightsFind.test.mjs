@@ -16,7 +16,7 @@ const SERP = {
 test('offers are cheapest first, free ones dropped, and the airline filter checks every leg', () => {
   assert.deepEqual(parseOffers(SERP).map((o) => o.price), [99, 150, 189]);
   assert.deepEqual(parseOffers(SERP, { airlines: ['AA'] }).map((o) => o.price), [189]);
-  assert.deepEqual(parseOffers(SERP, { airlines: ['AA', 'WN'] })[1], { price: 150, airline: 'American', number: 'AA 1', from: 'DFW', to: 'FTW', depart_at: '2026-12-18T07:00', arrive_at: '2026-12-18T12:00', stops: 1, token: '' });
+  assert.deepEqual(parseOffers(SERP, { airlines: ['AA', 'WN'] })[1], { price: 150, airline: 'American', number: 'AA 1 + WN 2', from: 'DFW', to: 'FTW', depart_at: '2026-12-18T07:00', arrive_at: '2026-12-18T12:00', stops: 1, token: '' });
   assert.deepEqual(parseOffers({}), []);
 });
 

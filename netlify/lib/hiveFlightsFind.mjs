@@ -41,7 +41,8 @@ export function parseOffers(body, { airlines = [] } = {}) {
     out.push({
       price: Math.round(price),
       airline: String(first.airline || '').slice(0, 60),
-      number: String(first.flight_number || '').slice(0, 20),
+      // Every flight of the trip, so a one-stop shows both numbers: "F9 1405 + F9 2188".
+      number: segs.map((x) => String(x.flight_number || '').trim()).filter(Boolean).join(' + ').slice(0, 20),
       from: first.departure_airport?.id || '',
       to: last.arrival_airport?.id || '',
       depart_at: stamp(first.departure_airport?.time),
