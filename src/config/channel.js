@@ -39,6 +39,7 @@ export const APP_SITES = {
 /** Apps not on Netlify that still have a development version. Both preview Hives open that one: they share its database. */
 export const APP_PREVIEWS = {
   canvas: 'https://live-canvas-git-dev-elliotmais-projects.vercel.app',
+  hivetasks: 'https://hive-tasks-git-dev-elliotmais-projects.vercel.app',
 };
 
 /** 'dev', 'sandbox' or 'prod', from a host name. */
