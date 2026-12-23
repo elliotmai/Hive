@@ -13,6 +13,7 @@ import '@/styles/ask.css';
  *   facts() / forget(id)                → what Hive remembers about the person (optional)
  *
  * Claude only drafts. A draft is saved when the person taps Confirm here.
+ * `framed`: fill the page (an app in another repo opens /ask in an iframe).
  */
 const MAX_IMAGES = 3;
 const MAX_SIDE = 1600;
@@ -43,7 +44,7 @@ const toHistory = (messages) => messages.filter((m) => m.text).map((m) => {
   return { role: m.role, content: [m.text, ...saved].join('\n') };
 });
 
-export function AskPanel({ app, title = 'Ask Hive', color, examples = [], initialText = '', ask, confirm, facts, forget, onChanged, onClose }) {
+export function AskPanel({ app, title = 'Ask Hive', color, examples = [], initialText = '', ask, confirm, facts, forget, onChanged, onClose, framed = false }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [images, setImages] = useState([]);
@@ -127,9 +128,9 @@ export function AskPanel({ app, title = 'Ask Hive', color, examples = [], initia
   }
 
   const empty = messages.length === 0 && !busy;
-  return createPortal(
-    <div className="ask-layer" style={color ? { '--ask': color } : undefined}>
-      <div className="ask-scrim" onClick={onClose} />
+  const layer = (
+    <div className={`ask-layer${framed ? ' is-framed' : ''}`} style={color ? { '--ask': color } : undefined}>
+      {!framed && <div className="ask-scrim" onClick={onClose} />}
       <div className="ask-sheet" role="dialog" aria-modal="true" aria-label={title} ref={panelRef} data-ask-app={app}>
         <header className="ask-head">
           <Sparkle size={22} weight="fill" className="ask-mark" aria-hidden="true" />
@@ -205,7 +206,8 @@ export function AskPanel({ app, title = 'Ask Hive', color, examples = [], initia
           </div>
         </form>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  // In its own frame (another app opens it in an iframe) it fills the frame; otherwise it rises over the app.
+  return framed ? layer : createPortal(layer, document.body);
 }

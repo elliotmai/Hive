@@ -55,3 +55,7 @@
 @keyframes ask-rise { from { transform: translateY(40px); opacity: 0; } }
 @keyframes ask-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ask-sheet, .ask-scrim, .ask-spin { animation: none; } }
+
+/* Alone in a frame (/ask, opened by apps that are not part of Hive's own bundle). */
+.ask-layer.is-framed { position: static; height: 100dvh; background: color-mix(in oklch, var(--ask) 4%, var(--bg, #fff)); }
+.ask-layer.is-framed .ask-sheet { max-width: none; height: 100%; border-radius: 0; box-shadow: none; animation: none; }
