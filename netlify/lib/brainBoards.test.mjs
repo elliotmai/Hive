@@ -5,6 +5,7 @@ import { boardsText, callBoard, stepFrom, taskText } from './brainBoards.mjs';
 test('each tool sends its step, and only what was given', () => {
   assert.deepEqual(stepFrom('board_take', { board: 'galaxyfarm', agent: 'Moss', format: 'json' }), { do: 'take', board: 'galaxyfarm', agent: 'Moss' });
   assert.deepEqual(stepFrom('board_move', { ref: 'GF-1', agent: 'Moss', step: 'test' }), { do: 'test', ref: 'GF-1', agent: 'Moss' });
+  assert.deepEqual(stepFrom('board_move', { ref: 'GF-1', agent: 'Moss', step: 'start' }), { do: 'start', ref: 'GF-1', agent: 'Moss' });
   assert.deepEqual(stepFrom('board_set', { board: 'hive', paused: false }), { do: 'board', board: 'hive', paused: false });
 });
 
@@ -31,5 +32,6 @@ test('a page gets JSON; a refused rule reaches the agent in its own words', asyn
   assert.equal((await callBoard('board_list', { format: 'json' }, { rpc, h: 'H', text })).t, '[]');
   assert.deepEqual(calls[0], ['key_boards', { key_hash: 'H', only_board: null }]);
   assert.match((await callBoard('board_take', { ref: 'GF-1', agent: 'Moss' }, { rpc, h: 'H', text })).t, /GF-1 A: Doing, Moss\nNext: build it/);
-  assert.match(taskText({ none: true, name: 'Hive', backlog: 3 }), /only the person/);
+  assert.match(taskText({ none: true, name: 'Hive', backlog: 0 }), /Nothing in the backlog of Hive/);
+  assert.match(taskText({ ref: 'GF-1', title: 'A', col: 'todo', agent: 'Moss' }), /To do, Moss\nYou claimed it/);
 });

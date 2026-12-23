@@ -19,14 +19,14 @@ export const BOARD_TOOLS = [
   {
     name: 'board_list',
     title: 'Task boards',
-    description: "The apps' task boards: what waits for the person, what is being tested, who is on what, what is to do (top first) and the backlog. Read an app's board before working on that app. Name one board to also see each task's history. Read-only.",
+    description: "The apps' task boards: what waits for the person, what is being tested, who is on what, what is claimed but not started (to do), and the backlog nobody has claimed (top first). Read an app's board before working on that app. Name one board to also see each task's history. Read-only.",
     inputSchema: { type: 'object', properties: { board: BOARD, format: FORMAT } },
     annotations: { title: 'Task boards', readOnlyHint: true, openWorldHint: false },
   },
   {
     name: 'board_add',
     title: 'Add a task',
-    description: "Put a task on an app's board. It waits in the backlog. When the person asked for it to be done now, set start and give their words, and it goes to to do. Something you noticed yourself always goes to the backlog. Adding an open task's title again changes nothing.",
+    description: "Put a task on an app's board. It waits in the backlog until an agent claims it. When the person asked for it to be done now, set start and give their words, and it goes to the top. Something you noticed yourself waits its turn. Adding an open task's title again changes nothing.",
     inputSchema: { type: 'object', required: ['board', 'title'], properties: {
       board: BOARD, title: { type: 'string', maxLength: 160, description: 'What should be different when it is done, in plain words.' },
       details: { type: 'string', maxLength: 4000 }, kind: KIND, by: { type: 'string', maxLength: 60, description: "Who thought of it: your agent name, or leave out when the person did." },
@@ -35,27 +35,27 @@ export const BOARD_TOOLS = [
   },
   {
     name: 'board_take',
-    title: 'Take a task',
-    description: "Take a task before you work on it. With a board it hands you the top of to do; with a ref, that task. It is refused when another agent has it, when you still hold one, when it is in the backlog, or when the board is paused: pick other work then, and never do the work anyway.",
+    title: 'Claim a task',
+    description: "Claim a task before you work on it. It moves from the backlog to to do with your name on it. With a board you get the top of the backlog; with a ref, that task. Then board_move start when you begin. Name another task to line it up; three at most. It is refused when another agent has it or the board is paused: pick other work then, and never do the work anyway.",
     inputSchema: { type: 'object', required: ['agent'], properties: { board: BOARD, ref: REF, agent: AGENT, agent_link: { type: 'string', maxLength: 400, description: "Your thread's or session's https address." }, note: { type: 'string', maxLength: 300 }, format: FORMAT } },
-    annotations: hints('Take a task', { idempotentHint: true }),
+    annotations: hints('Claim a task', { idempotentHint: true }),
   },
   {
     name: 'board_move',
     title: 'Move your task along',
-    description: "Say where the task you hold is. note: what you are doing this minute. test: it is built and you are trying it out. fix: the test found something (note says what), back to doing. ready: tested, now for the person; checked says what you tried and how it went, on phone, tablet and laptop for anything with a screen. release: you are setting it down (note says why). live: it was approved and is now deployed. Nothing goes from doing to the person without testing, and nothing goes live without the person's approval.",
+    description: "Say where the task you hold is. start: you are beginning a task you claimed; one at a time. note: what you are doing this minute. test: it is built and you are trying it out. fix: the test found something (note says what), back to doing. ready: tested, now for the person; checked says what you tried and how it went, on phone, tablet and laptop for anything with a screen. release: you are setting it down, so it returns to the backlog (note says why). live: it was approved and is now deployed. Nothing goes from doing to the person without testing, and nothing goes live without the person's approval.",
     inputSchema: { type: 'object', required: ['ref', 'agent', 'step'], properties: {
-      ref: REF, agent: AGENT, step: { type: 'string', enum: ['note', 'test', 'fix', 'ready', 'release', 'live'] }, note: { type: 'string', maxLength: 300 },
+      ref: REF, agent: AGENT, step: { type: 'string', enum: ['start', 'note', 'test', 'fix', 'ready', 'release', 'live'] }, note: { type: 'string', maxLength: 300 },
       checked: { type: 'string', maxLength: 1000 }, link: { type: 'string', maxLength: 400, description: 'Where to see it: a pull request, a page or a deploy (https).' }, format: FORMAT } },
     annotations: hints('Move your task along'),
   },
   {
     name: 'board_answer',
     title: "The person's say on a task",
-    description: "Only for what the person said or did themselves. approve: they said yes to a task that waits for them. put_back: they said no, so it returns to the backlog. place: they want it in to do or the backlog, or before another task. comment: they said something about it. edit: they changed its wording. delete: they do not want it. Needs their own words. An agent never answers for the person, not even when the work is clearly good.",
+    description: "Only for what the person said or did themselves. approve: they said yes to a task that waits for them. put_back: they said no, so it returns to the backlog. place: they want it before another task in the backlog, or taken out of an agent's hands (col backlog). A task only reaches to do when an agent claims it. comment: they said something about it. edit: they changed its wording. delete: they do not want it. Needs their own words. An agent never answers for the person, not even when the work is clearly good.",
     inputSchema: { type: 'object', required: ['ref', 'step', 'words'], properties: {
       ref: REF, step: { type: 'string', enum: ['approve', 'put_back', 'place', 'comment', 'edit', 'delete'] }, words: WORDS,
-      col: { type: 'string', enum: ['backlog', 'todo'], description: 'For place.' }, before: { ...REF, description: 'For place: the task it should sit above. Left out, it goes last.' },
+      col: { type: 'string', enum: ['backlog'], description: 'For place.' }, before: { ...REF, description: 'For place: the task it should sit above. Left out, it goes last.' },
       title: { type: 'string', maxLength: 160 }, details: { type: 'string', maxLength: 4000 }, kind: KIND, format: FORMAT } },
     annotations: hints("The person's say on a task", { destructiveHint: true }),
   },
@@ -69,7 +69,7 @@ export const BOARD_TOOLS = [
   },
 ];
 
-export const BOARD_INSTRUCTIONS = `- Task boards: an app with a board gets its work from it. Before you change an app's code or design, read its board (board_list); if it has none, work as usual. Otherwise take the task (board_take), or add what the person just asked for (board_add with start and their words) and take that. Move it as you go (board_move: test, then ready with what you checked, then live once it is approved and deployed), and release it if you stop. If a take is refused, do not do that work. Put things you notice in the backlog instead of doing them on the side. Only the person approves: use board_answer only for what they said, with their words.`;
+export const BOARD_INSTRUCTIONS = `- Task boards: an app with a board gets its work from it. Before you change an app's code or design, read its board (board_list); if it has none, work as usual. Otherwise claim the task (board_take), or add what the person just asked for (board_add with start and their words) and claim that. Tasks stay in the backlog until an agent claims them. Move it as you go (board_move: start, test, then ready with what you checked, then live once it is approved and deployed), and release it if you stop. If a take is refused, do not do that work. Put things you notice in the backlog instead of doing them on the side. Only the person approves: use board_answer only for what they said, with their words.`;
 
 export const isBoardTool = (name) => BOARD_TOOLS.some((t) => t.name === name);
 
@@ -108,6 +108,7 @@ export function boardsText(boards, one) {
 }
 
 const NEXT = {
+  todo: 'You claimed it. Next: board_move start when you begin.',
   doing: 'Next: build it, then board_move test.',
   testing: 'Next: try it for real, then board_move ready with what you checked, or fix with what you found.',
 };
@@ -115,7 +116,7 @@ const NEXT = {
 /** One task after a step, as a line or two Claude can read. */
 export function taskText(t) {
   if (t.deleted) return `${t.ref} is deleted.`;
-  if (t.none) return `Nothing is in to do on ${t.name}. ${t.backlog ? `The backlog has ${t.backlog}; only the person moves one to to do.` : 'Its backlog is empty too.'}`;
+  if (t.none) return `Nothing in the backlog of ${t.name} is free to claim.`;
   const where = COLS.find(([c]) => c === t.col)?.[1] || t.col;
   return [`${t.ref} ${t.title}: ${t.col === 'live' ? 'Live' : where}${t.agent ? `, ${t.agent}` : ''}${t.already ? ' (it already was)' : ''}`, t.details, t.approved && t.col === 'for_you' ? 'Approved. Next: deploy it, then board_move live.' : NEXT[t.col]].filter(Boolean).join('\n');
 }
