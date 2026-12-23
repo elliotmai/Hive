@@ -8,7 +8,7 @@ import { orbitWorld } from './orbitModel';
 import { Live, Log } from './Live';
 import { Honeycomb } from './Honeycomb';
 import { SessionCard } from './SessionCard';
-import { AppShell, DetailSheet, Module, Row, useListView } from './shell';
+import { AppShell, DetailSheet, Module, Row, useListView, wantsAssistant } from './shell';
 import { CaretDown, CaretRight } from '@phosphor-icons/react';
 
 /**
@@ -51,13 +51,13 @@ export function Brain({ onHome, signedIn, me }) {
   const stream = useStream(useMemo(() => lives.flatMap((s) => s.ids), [lives]), me, view === 'comb' && lives.length > 0, 600);
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
-  const onAsk = (text) => { setQuery(text); pick('brain'); };
+  const onAsk = (text) => { if (wantsAssistant(text)) return false; setQuery(text); pick('brain'); }; // a question opens Ask Hive; plain words filter the brain
   const onComb = view === 'comb' && !list.on;
 
   return (
     <AppShell app="brain" onHome={onHome} tone="ink" className={`brain${onComb ? ' ob-dark' : ''}`}
       list={view === 'comb' ? { ...list, objectLabel: 'Honeycomb' } : undefined}
-      ask={{ placeholder: 'Ask what the brain knows', onAsk }}>
+      ask={{ placeholder: 'Ask what the brain knows', onAsk, assist: true }}>
       <div className="ob-views">
         <nav className="ob-tabs-row" role="tablist" aria-label="Brain sections">
           {VIEWS.map((v) => (
