@@ -85,6 +85,7 @@
 .fl .fl-pass { display: grid; gap: 8px; background: var(--fl-graphite); border: 1px solid var(--fl-line); border-left: 4px solid var(--fl-line); border-radius: 12px; padding: 12px 14px; }
 .fl .fl-pass.is-free { border-left-color: var(--fl-verd); }
 .fl .fl-pass.is-busy { border-left-color: var(--fl-clay); }
+.fl .fl-pass.is-workable { border-left-color: var(--fl-verd); }
 .fl .fl-pass.is-passed { opacity: .6; }
 .fl .fl-pass.is-best { border-color: var(--fl-verd); border-left-color: var(--fl-verd); }
 .fl .fl-verdict { margin: 0; font-size: 14px; line-height: 1.4; color: var(--fl-mute); }
@@ -101,6 +102,7 @@
 .fl .fl-fit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 700; font-size: 14px; }
 .fl .fl-fit.is-free { color: var(--fl-verd); }
 .fl .fl-fit.is-busy { color: var(--fl-clay); }
+.fl .fl-fit.is-workable { color: var(--fl-bone); }
 .fl .fl-fit.is-unknown { color: var(--fl-mute); }
 .fl .fl-fit small { flex-basis: 100%; font-weight: 400; }
 .fl .fl-acts, .fl .fl-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
