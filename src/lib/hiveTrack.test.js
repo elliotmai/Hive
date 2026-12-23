@@ -31,7 +31,7 @@ function browser({ framed = true } = {}) {
 }
 
 const button = (attrs) => {
-  const el = { tagName: 'BUTTON', getAttribute: (k) => attrs[k] ?? null, closest: (s) => (s.includes('data-private') ? null : el) };
+  const el = { tagName: 'BUTTON', getAttribute: (k) => attrs[k] ?? null, closest: (s) => (s.includes('data-private') || (s.includes('data-counter') && attrs['data-counter'] == null) ? null : el) };
   return el;
 };
 
@@ -90,6 +90,15 @@ test('three fast taps in one spot are a rage tap', () => {
   assert.equal(b.events().filter((e) => e.kind === 'rage_tap').length, 1);
 });
 
+test('counter buttons can be tapped fast without being a rage tap', () => {
+  const b = browser();
+  b.t.start({ app: 'kitchenhub' });
+  const plus = button({ 'data-counter': '' });
+  for (let i = 0; i < 4; i++) b.fire('click', { target: plus, clientX: 100, clientY: 100 });
+  b.t.stop();
+  assert.equal(b.events().filter((e) => e.kind === 'rage_tap').length, 0);
+});
+
 test('screens carry where they came from and how long', () => {
   const b = browser();
   b.t.start({ app: 'kitchenhub' });
@@ -122,7 +131,7 @@ test('a tap is named by its first text, never a badge, blurb or menu choices run
   const b = browser();
   b.t.start({ app: 'kitchenhub' });
   const tap = (kids) => {
-    const el = { ...node('BUTTON', kids), closest: (s) => (s.includes('data-private') ? null : el) };
+    const el = { ...node('BUTTON', kids), closest: (s) => (s.includes('data-private') || s.includes('data-counter') ? null : el) };
     b.fire('click', { target: el, clientX: 10, clientY: 10 });
   };
   tap([node('svg', [text('icon')]), text('  '), node('SPAN', [text('Needs you')]), node('SPAN', [text('7')])]);
