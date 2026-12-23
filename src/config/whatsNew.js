@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.10',
+    date: 'December 2026',
+    items: [
+      'Apps you make in Live Canvas show up in Hive by themselves. When one goes live it gets its own icon on your home screen, and it opens inside Hive like the rest.',
+    ],
+  },
+  {
     version: '2026.12.23.9',
     date: 'December 2026',
     items: [

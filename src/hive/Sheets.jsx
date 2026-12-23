@@ -304,6 +304,9 @@ export function StackSheet({ stack, layout, setLayout, onClose }) {
   );
 }
 
+/** What an app made in Live Canvas may do in its frame: everything it needs, but never move Hive itself to another page. */
+const MADE_MAY = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads';
+
 /**
  * A non-native app, full screen inside Hive. The top bar has Home, Reload and
  * Open in its own tab. (No swipe-up home bar at the bottom: it fought the
@@ -377,7 +380,7 @@ export function AppFrame({ id, visible, onHome, path, desk, pane, custom, onPath
       </div>
       {a.url ? (
         <>
-        <iframe ref={frameRef} key={`${nonce + reload}:${path?.n || 0}`} className="frame" src={src} title={a.name} data-app={id}
+        <iframe sandbox={a.made ? MADE_MAY : undefined} ref={frameRef} key={`${nonce + reload}:${path?.n || 0}`} className="frame" src={src} title={a.name} data-app={id}
           onLoad={() => markFrameReady(id)}
           allow="geolocation; camera; microphone; clipboard-read; clipboard-write; fullscreen; web-share" />
         {stuck && (

@@ -31,7 +31,7 @@ const originOf = (id) => { try { return new URL(CATALOG[id].url).origin; } catch
 async function answer(frame, signedIn) {
   const id = frame.dataset.app;
   const origin = originOf(id);
-  if (!origin || !frame.contentWindow) return;
+  if (!origin || !frame.contentWindow || CATALOG[id].made) return; // an app made in Live Canvas gets no pass
   let msg = { type: 'hive:signed-out', v: 1 };
   if (signedIn) {
     try {
@@ -51,7 +51,7 @@ const PREVIEW_APP = /^https:\/\/(dev|sandbox)--[a-z0-9-]+\.netlify\.app$/;
 function pushSession(frame) {
   const app = CATALOG[frame.dataset.app];
   const origin = originOf(frame.dataset.app);
-  if (!origin || !frame.contentWindow || !(app.session || (isPreview && PREVIEW_APP.test(origin)))) return;
+  if (!origin || !frame.contentWindow || app.made || !(app.session || (isPreview && PREVIEW_APP.test(origin)))) return;
   const value = withoutRefresh(sessionValue(document.cookie));
   if (value) frame.contentWindow.postMessage({ type: 'hive:session', v: 1, value }, origin);
   else if (app.session) frame.contentWindow.postMessage({ type: 'hive:signed-out', v: 1 }, origin);

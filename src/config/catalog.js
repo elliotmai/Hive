@@ -1,5 +1,6 @@
 import { APPS } from './apps.js';
 import { resolveApp } from './channel.js';
+import { isMade, madeEntries } from './made.js';
 
 /**
  * Every app Hive can put on the home screen.
@@ -28,6 +29,9 @@ import { resolveApp } from './channel.js';
  *   frame     false = always opens in its own tab: for an app that refuses
  *             to be shown inside another site. None do today; each app's
  *             frame-ancestors lists Hive (checked 2026-11-25).
+ *
+ *   made      true = made in Live Canvas and read from the database (made.js), never
+ *             written here. It gets no pass and no sign-in from Hive.
  *
  * Apps with no `frame` key open inside Hive, with "Open in its own tab" always
  * one tap away. Each app's own sign-in still applies until the shared Hive
@@ -132,7 +136,24 @@ export const GROUPS = {
   Plan: ['calendar', 'hivetasks', 'notes', 'folks', 'land', 'auctions'],
   School: ['learnleaf'],
   Tools: ['brain', 'workshop', 'insights', 'canvas', 'muster', 'feedback', 'settings'],
+  'Made here': [], // apps made in Live Canvas (setMadeApps)
 };
+
+/**
+ * Put the apps made in Live Canvas in the catalog, replacing the ones there
+ * before. Everything reads CATALOG and appIds when it draws, so whoever calls
+ * this draws again after. True when something changed.
+ */
+export function setMadeApps(rows) {
+  const next = madeEntries(rows);
+  const now = Object.fromEntries(Object.entries(CATALOG).filter(([id]) => isMade(id)));
+  if (JSON.stringify(now) === JSON.stringify(next)) return false;
+  Object.keys(now).forEach((id) => delete CATALOG[id]);
+  Object.assign(CATALOG, next);
+  appIds.splice(0, appIds.length, ...Object.keys(CATALOG));
+  GROUPS['Made here'].splice(0, Infinity, ...Object.keys(next));
+  return true;
+}
 
 export function folderName(a, b) {
   return Object.entries(GROUPS).find(([, ids]) => ids.includes(a) && ids.includes(b))?.[0] ?? 'Folder';
