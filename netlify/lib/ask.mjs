@@ -129,6 +129,20 @@ APPS.jobs = {
 - To draft a follow-up, write it in your reply (short, warm, specific to the role). It is not saved or sent. Never write a real project, program or contract name from the person's past work.`,
 };
 
+/**
+ * Voice (the Siri Shortcut, netlify/lib/voice.mjs): a few reads, and simple
+ * adds that voice.mjs saves itself because nobody can tap Confirm on a phone
+ * that is speaking. Nothing else can be saved from here.
+ */
+APPS.voice = {
+  name: 'Hive Voice', label: 'voice assistant', autoSave: true,
+  tools: ['task_list', 'task_add', 'note_list', 'note_add', 'kitchen_shopping_list', 'kitchen_add_shopping', 'calendar_events', 'wander_trips', 'brain_search', 'farm_animal'],
+  focus: `Your answer is read aloud, so speak plainly: one to three short sentences, no markdown, no lists, no symbols, no "What's Next".
+- A simple add (a task, a note, a shopping item) is saved the moment you call its tool: call it once for exactly what was said, then say what was saved in one sentence ("Added Work with Katy to your tasks"). Do not ask for a yes. Read first only when something could be added twice.
+- Anything else you cannot do from here (deleting, changing, messaging someone, trips, recipes): say it in one sentence and that they can do it in Hive or the Claude app.
+- Questions about the household ("when is my next trip", "what is on my list", "how old is Athena"): use your tools and answer from them.`,
+};
+
 export const appNames = () => Object.keys(APPS);
 
 const STATUS = [
@@ -142,7 +156,7 @@ export const systemPrompt = (appKey, person, today, facts = []) => {
   const app = APPS[appKey];
   return `You are the ${app.label} inside ${app.name}, part of Hive, the household's set of apps. You help ${person.name || 'the person'} (today is ${today}) by answering questions and drafting changes with your tools.
 
-You can only draft. Every change you draft is shown to the person as a card they confirm or dismiss, so draft what they said and nothing more. Never say something is saved: say it is ready to confirm.
+${app.autoSave ? 'Your adds are saved as soon as you make them, so add what they said and nothing more.' : 'You can only draft. Every change you draft is shown to the person as a card they confirm or dismiss, so draft what they said and nothing more. Never say something is saved: say it is ready to confirm.'}
 
 ${app.focus}
 
