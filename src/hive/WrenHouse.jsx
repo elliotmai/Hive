@@ -3,6 +3,7 @@ import { ArrowUp, Cube, ShieldCheck, Warning, LockSimple, Graph, Moon, Books, Pe
 import { callApi } from '@/data/api';
 import { ORDER, ROOMS } from './wrenHouseArt';
 import { loadPictures } from './wrenGallery';
+import { recall } from './wrenRecall';
 import '@/styles/wren-house.css';
 
 const ROOM_ICON = { attic: Graph, bed: Moon, lib: Books, study: PencilLine, hall: Door, living: Couch, kit: Pulse, gar: Wrench, porch: Envelope };
@@ -77,7 +78,7 @@ export function Pictures({ cadOnly = false }) {
 const HELLO = 'Hi! I’m in the living room. Ask me anything, or tell me about your day.';
 
 /** Talk to Wren. Guests can talk, not give orders: the server has no write tools, and Wren’s list never changes from here. */
-export function WrenChat({ snapshot }) {
+export function WrenChat({ snapshot, studies = [] }) {
   const [msgs, setMsgs] = useState([{ from: 'wren', text: HELLO }]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -92,7 +93,7 @@ export function WrenChat({ snapshot }) {
     setText(''); setBusy(true);
     setMsgs((m) => [...m, { from: 'me', text: t }]);
     const history = msgs.slice(-8).map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text }));
-    const r = await callApi('/api/wren/chat', { method: 'POST', body: { message: t, history, snapshot, session: visit.current } });
+    const r = await callApi('/api/wren/chat', { method: 'POST', body: { message: t, history, snapshot: { ...snapshot, recall: recall(t, studies) }, session: visit.current } });
     setBusy(false);
     if (r.ok) setMsgs((m) => [...m, { from: 'wren', text: r.data.reply, redirected: !!r.data.redirected }]);
     else if (r.data?.off) setOff(true);
