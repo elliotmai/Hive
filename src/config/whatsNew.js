@@ -11,6 +11,7 @@ export const WHATS_NEW = [
     items: [
       'Chores are in one list everywhere. The Fridge Board and the chore and to-do widgets now show farm chores, Hive Tasks and LearnLeaf work together, and you can tick any of them right there.',
       'When the fridge recognizes who is looking, it says so once, in the greeting, instead of twice.',
+      'Tasks can remind you. Open a task or a project, pick a time under “Remind me” (in an hour, tonight at 9, tomorrow at 8, or any time), and your phone buzzes then, even in quiet hours. Tasks with a reminder show a bell.',
     ],
   },
   {

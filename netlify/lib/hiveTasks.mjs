@@ -67,6 +67,7 @@ export function taskFields(input, { partial = false } = {}) {
     out.due = input.due || null;
   }
   if ('done' in input) out.done = Boolean(input.done);
+  if ('remind_at' in input) out.remind_at = remindAt(input.remind_at);
   if ('shared' in input) out.shared = Boolean(input.shared);
   if ('status' in input) {
     if (!STATUSES.includes(input.status)) throw new TaskError(400, 'Pick a status: backlog, to do, doing or done.');
@@ -82,6 +83,14 @@ export function taskFields(input, { partial = false } = {}) {
     out.owner = input.owner;
   }
   return out;
+}
+
+/** A reminder time from the page: an ISO moment, or empty to clear it. */
+export function remindAt(v) {
+  if (v === null || v === '' || v === undefined) return null;
+  const ms = Date.parse(v);
+  if (!Number.isFinite(ms)) throw new TaskError(400, 'Pick the reminder time again.');
+  return new Date(ms).toISOString();
 }
 
 const toGoogle = (t) => ({
@@ -101,13 +110,13 @@ const iso = (d) => new Date(d).toISOString();
 /** One person's private tasks. `only` keeps what the household may see. */
 export async function readOwner(ctx, owner, { only = false } = {}) {
   const rows = await ctx.as((tx) => (only
-    ? tx`select i.id, i.title, i.notes, i.due, i.done, i.done_at, i.shared, i.status, i.project_id, i.assignee_id, i.household_id, i.account_id, i.google_id, i.updated_at,
+    ? tx`select i.id, i.title, i.notes, i.due, i.done, i.done_at, i.shared, i.status, i.project_id, i.assignee_id, i.household_id, i.account_id, i.google_id, i.updated_at, i.remind_at,
            a.email as account, a.color as color, false as pending
          from tasks.items i left join google.accounts a on a.id = i.account_id
          where not i.deleted and i.household_id is null and (i.done = false or i.done_at > now() - interval '14 days')
            and ((i.account_id is not null and a.share_household) or (i.account_id is null and i.shared))
          order by i.done, i.due nulls last, i.created_at limit 1000`
-    : tx`select i.id, i.title, i.notes, i.due, i.done, i.done_at, i.shared, i.status, i.project_id, i.assignee_id, i.household_id, i.account_id, i.google_id, i.updated_at,
+    : tx`select i.id, i.title, i.notes, i.due, i.done, i.done_at, i.shared, i.status, i.project_id, i.assignee_id, i.household_id, i.account_id, i.google_id, i.updated_at, i.remind_at,
            a.email as account, a.color as color, (i.synced_at is null or i.updated_at > i.synced_at) as pending
          from tasks.items i left join google.accounts a on a.id = i.account_id
          where not i.deleted and i.household_id is null and (i.done = false or i.done_at > now() - interval '14 days')
@@ -118,7 +127,7 @@ export async function readOwner(ctx, owner, { only = false } = {}) {
 /** The household's tasks (everyone can change them). `people` maps a member id to a name. */
 export async function readPool(ctx, people = new Map()) {
   const me = ctx.person.uid;
-  const rows = await ctx.as((tx) => tx`select i.id, i.title, i.notes, i.due, i.done, i.done_at, i.shared, i.status, i.project_id, i.assignee_id, i.household_id, i.account_id, i.google_id, i.updated_at, i.user_id
+  const rows = await ctx.as((tx) => tx`select i.id, i.title, i.notes, i.due, i.done, i.done_at, i.shared, i.status, i.project_id, i.assignee_id, i.household_id, i.account_id, i.google_id, i.updated_at, i.remind_at, i.user_id
     from tasks.items i
     where not i.deleted and i.household_id is not null and (i.done = false or i.done_at > now() - interval '14 days')
     order by i.done, i.due nulls last, i.created_at limit 1000`);
@@ -151,7 +160,7 @@ export async function load(ctx, { household = false } = {}, { members, contextOf
 
 /** Projects this person can use: the household's and their own private ones. */
 export async function listProjects(ctx, { archived = false } = {}) {
-  return ctx.as((tx) => tx`select id, name, color, icon, household_id, archived, sort, user_id
+  return ctx.as((tx) => tx`select id, name, color, icon, household_id, archived, sort, user_id, remind_at
     from tasks.projects where (archived = false or ${archived}) order by archived, sort, created_at`);
 }
 
@@ -292,8 +301,8 @@ export async function createTask(ctx, input, deps = {}) {
   const rows = await ctx.as(async (tx) => {
     const made = [];
     for (const [t, at] of placed) {
-      const [row] = await tx`insert into tasks.items (title, notes, due, shared, account_id, status, done, done_at, project_id, household_id, assignee_id)
-        values (${t.title}, ${t.notes || ''}, ${t.due ?? null}, ${t.shared ?? false}, ${account?.id ?? null}, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}) returning id`;
+      const [row] = await tx`insert into tasks.items (title, notes, due, shared, account_id, status, done, done_at, project_id, household_id, assignee_id, remind_at)
+        values (${t.title}, ${t.notes || ''}, ${t.due ?? null}, ${t.shared ?? false}, ${account?.id ?? null}, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}, ${t.remind_at ?? null}) returning id`;
       made.push(row.id);
     }
     return made;
@@ -345,15 +354,15 @@ export async function changeTask(ctx, input, deps = {}) {
   const id = input.id;
   if (!id) throw new TaskError(400, 'Which task?');
   const t = taskFields(input, { partial: true });
-  const [cur] = await ctx.as((tx) => tx`select id, title, notes, due, done, account_id, google_id, household_id, assignee_id, project_id, status, shared
+  const [cur] = await ctx.as((tx) => tx`select id, title, notes, due, done, account_id, google_id, household_id, assignee_id, project_id, status, shared, remind_at
     from tasks.items where id = ${id} and not deleted`);
   if (!cur) throw new TaskError(404, 'That task is gone.');
   const at = await place(ctx, cur, t, deps);
   const going = at.household_id && !cur.household_id;
   if (going && cur.account_id) {
     // A Google task can't be shared: make a household copy and take the original off Google.
-    const [copy] = await ctx.as((tx) => tx`insert into tasks.items (title, notes, due, shared, status, done, done_at, project_id, household_id, assignee_id)
-      values (${t.title ?? cur.title}, ${t.notes ?? cur.notes ?? ''}, ${'due' in t ? t.due : dayOf(cur.due)}, false, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}) returning id`);
+    const [copy] = await ctx.as((tx) => tx`insert into tasks.items (title, notes, due, shared, status, done, done_at, project_id, household_id, assignee_id, remind_at)
+      values (${t.title ?? cur.title}, ${t.notes ?? cur.notes ?? ''}, ${'due' in t ? t.due : dayOf(cur.due)}, false, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}, ${'remind_at' in t ? t.remind_at : cur.remind_at ?? null}) returning id`);
     await deleteTask(ctx, { id }, deps);
     await logEvent(ctx, copy.id, 'created', 'Moved from Google Tasks');
     if (at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title ?? cur.title, deps);
@@ -370,6 +379,8 @@ export async function changeTask(ctx, input, deps = {}) {
       household_id = ${at.household_id},
       assignee_id = ${at.assignee_id},
       shared = coalesce(${t.shared ?? null}, shared),
+      remind_at = case when ${'remind_at' in t} then ${t.remind_at ?? null}::timestamptz else remind_at end,
+      reminded_at = case when ${'remind_at' in t} then null else reminded_at end,
       updated_at = now()
     where id = ${id}`);
   if (at.status !== cur.status) await logEvent(ctx, id, 'status', at.status);
@@ -444,6 +455,7 @@ function projectFields(input, { partial = false } = {}) {
     out.icon = input.icon;
   }
   if ('archived' in input) out.archived = Boolean(input.archived);
+  if ('remind_at' in input) out.remind_at = remindAt(input.remind_at);
   if ('sort' in input) out.sort = Math.max(0, Math.min(999, Number(input.sort) | 0));
   return out;
 }
@@ -454,8 +466,8 @@ export async function createProject(ctx, input, { hid = householdOf } = {}) {
   const home = input.shared === false ? null : await Promise.resolve(hid(ctx.person.uid)).catch(() => null);
   if (input.shared !== false && !home) throw new TaskError(400, 'Join a household in Settings to share a project.');
   try {
-    const [row] = await ctx.as((tx) => tx`insert into tasks.projects (name, color, icon, household_id)
-      values (${f.name}, ${f.color || '#b5473a'}, ${f.icon || 'folder'}, ${home}) returning id`);
+    const [row] = await ctx.as((tx) => tx`insert into tasks.projects (name, color, icon, household_id, remind_at)
+      values (${f.name}, ${f.color || '#b5473a'}, ${f.icon || 'folder'}, ${home}, ${f.remind_at ?? null}) returning id`);
     return { id: row.id };
   } catch (e) {
     if (/duplicate|unique/i.test(e.message)) throw new TaskError(400, 'The household already has a project with that name.');
@@ -468,7 +480,9 @@ export async function changeProject(ctx, input) {
   const f = projectFields(input, { partial: true });
   const rows = await ctx.as((tx) => tx`update tasks.projects set
       name = coalesce(${f.name ?? null}, name), color = coalesce(${f.color ?? null}, color), icon = coalesce(${f.icon ?? null}, icon),
-      archived = coalesce(${f.archived ?? null}, archived), sort = coalesce(${f.sort ?? null}, sort)
+      archived = coalesce(${f.archived ?? null}, archived), sort = coalesce(${f.sort ?? null}, sort),
+      remind_at = case when ${'remind_at' in f} then ${f.remind_at ?? null}::timestamptz else remind_at end,
+      reminded_at = case when ${'remind_at' in f} then null else reminded_at end
     where id = ${input.id} returning id`);
   if (!rows.length) throw new TaskError(404, 'That project is gone.');
   return { ok: true };
