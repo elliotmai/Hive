@@ -19,6 +19,7 @@ import { useBrainBadge } from './brainBadge';
 import { rememberJoinCode } from './joinCode';
 import { announce, listenForBusy, listenForChrome, listenForClose, listenForUsage, startBridge } from './bridge';
 import { ContextMenu } from './Menu';
+import { FrameAsk } from './FrameAsk';
 import { ArrowClockwise, ArrowRight, ArrowSquareOut, House, SquareSplitHorizontal, X } from '@phosphor-icons/react';
 import { forwardBatch, hiveScreen, trackHive } from './usage';
 import { isBusy, markBusy } from './busy';
@@ -486,6 +487,7 @@ export function Hive() {
       )}
       <FacePill faces={faces} />
       <DevBadge app={view} />
+      <FrameAsk />
       {boardOpened && (
         <div className={`hive-view board-view${paneOf('board') ? ` pane-${paneOf('board')}` : ''}`} data-app-view="board" hidden={!onBoard && side !== 'board'}>
           {phone
