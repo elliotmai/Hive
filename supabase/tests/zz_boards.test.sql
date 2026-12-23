@@ -33,22 +33,40 @@ set role service_role;
 select pg_temp.go('{"do":"board","board":"galaxyfarm","name":"GalaxyFarm","prefix":"GF","repo":"elliotmai/GalaxyFarm"}');
 select pg_temp.go('{"do":"board","board":"hive","prefix":"HV"}');
 select pg_temp.no('{"do":"board","board":"garden","prefix":"GF"}', 'another board');
--- An agent's idea lands in the backlog; only the person's words put it in to do.
+-- Everything waits in the backlog; the person's words only put it first.
 select pg_temp.ok(pg_temp.go('{"do":"add","board":"galaxyfarm","title":"Sort pens by size","by":"Moss"}') @> '{"ref":"GF-1","col":"backlog","added_by":"Moss"}', 'add');
 select pg_temp.ok(pg_temp.go('{"do":"add","board":"galaxyfarm","title":"sort pens by size"}') @> '{"ref":"GF-1","already":true}', 'same title is a retry');
 select pg_temp.no('{"do":"add","board":"galaxyfarm","title":"Sneak in","start":true}', 'only the person');
-select pg_temp.no('{"do":"place","ref":"GF-1","col":"todo"}', 'only the person');
-select pg_temp.no('{"do":"take","ref":"GF-1","agent":"Moss"}', 'backlog');
-select pg_temp.go('{"do":"place","ref":"GF-1","col":"todo","words":"yes do that one"}');
-select pg_temp.go('{"do":"add","board":"elliotmai/galaxyfarm","title":"Fix the scale","kind":"fix","start":true,"words":"fix the scale"}');
-select pg_temp.go('{"do":"place","ref":"GF-2","before":"GF-1"}');
--- One agent, one task; one task, one agent.
+select pg_temp.ok(pg_temp.go('{"do":"add","board":"elliotmai/galaxyfarm","title":"Fix the scale","kind":"fix","start":true,"words":"fix the scale"}') @> '{"ref":"GF-2","col":"backlog","agent":null}', 'asked for now, still unclaimed');
+-- Nobody moves a task to to do by hand, not even with words: only a claim does.
+select pg_temp.no('{"do":"place","ref":"GF-1","col":"todo"}', 'when an agent claims it');
+select pg_temp.no('{"do":"place","ref":"GF-1","col":"todo","words":"yes do that one"}', 'when an agent claims it');
+select pg_temp.no('{"do":"start","ref":"GF-1","agent":"Moss"}', 'take it first');
+-- One task, one agent. A claim is to do; starting it is a step of its own.
 select pg_temp.no('{"do":"take","board":"galaxyfarm"}', 'which agent');
-select pg_temp.ok(pg_temp.go('{"do":"take","board":"galaxyfarm","agent":"Moss"}') @> '{"ref":"GF-2","col":"doing","agent":"Moss"}', 'top of to do first');
-select pg_temp.ok(pg_temp.go('{"do":"take","ref":"GF-2","agent":"moss"}') @> '{"already":true}', 'taking it again is a retry');
-select pg_temp.no('{"do":"take","board":"galaxyfarm","agent":"Moss"}', 'still has GF-2');
+select pg_temp.ok(pg_temp.go('{"do":"take","board":"galaxyfarm","agent":"Moss"}') @> '{"ref":"GF-2","col":"todo","agent":"Moss","started_at":null}', 'top of the backlog first, claimed');
+select pg_temp.ok(pg_temp.go('{"do":"take","ref":"GF-2","agent":"moss"}') @> '{"already":true,"col":"todo"}', 'claiming it again is a retry');
 select pg_temp.no('{"do":"take","ref":"GF-2","agent":"Pike"}', 'belongs to Moss');
+select pg_temp.no('{"do":"start","ref":"GF-2","agent":"Pike"}', 'belongs to Moss');
+select pg_temp.no('{"do":"test","ref":"GF-2","agent":"Moss"}', 'not started');
+select pg_temp.no('{"do":"ready","ref":"GF-2","agent":"Moss","checked":"phone, tablet, laptop all fine"}', 'not started');
+select pg_temp.ok(pg_temp.go('{"do":"start","ref":"GF-2","agent":"Moss"}') @> '{"col":"doing"}', 'start');
+select pg_temp.ok(pg_temp.go('{"do":"start","ref":"GF-2","agent":"Moss"}') @> '{"already":true}', 'starting again is a retry');
+-- It can line up the next one, but not start it.
+select pg_temp.ok(pg_temp.go('{"do":"take","ref":"GF-1","agent":"Moss"}') @> '{"col":"todo","agent":"Moss"}', 'line up');
+select pg_temp.no('{"do":"start","ref":"GF-1","agent":"Moss"}', 'still has GF-2');
+select pg_temp.no('{"do":"note","ref":"GF-1","agent":"Moss","note":"Looking"}', 'still has GF-2');
+-- The person can take it out of an agent's hands.
+select pg_temp.ok(pg_temp.go('{"do":"place","ref":"GF-1","col":"backlog","words":"not yet"}') @> '{"col":"backlog","agent":null}', 'unclaimed');
 select pg_temp.no('{"do":"test","ref":"GF-2","agent":"Pike"}', 'belongs to Moss');
+-- Three lined up is the most.
+select pg_temp.go(jsonb_build_object('do', 'add', 'board', 'hive', 'title', 'Hive ' || n)) from generate_series(1, 4) n;
+select pg_temp.ok(pg_temp.go('{"do":"take","board":"hive","agent":"Tansy"}') @> '{"ref":"HV-1"}', 'claim');
+select pg_temp.ok(pg_temp.go('{"do":"take","board":"hive","agent":"Tansy"}') @> '{"ref":"HV-1","already":true}', 'asking the board again is a retry');
+select pg_temp.go(jsonb_build_object('do', 'take', 'ref', 'HV-' || n, 'agent', 'Tansy')) from generate_series(2, 3) n;
+select pg_temp.no('{"do":"take","ref":"HV-4","agent":"Tansy"}', 'three tasks lined up');
+select pg_temp.go(jsonb_build_object('do', 'release', 'ref', 'HV-' || n, 'agent', 'Tansy')) from generate_series(1, 3) n;
+select pg_temp.go(jsonb_build_object('do', 'delete', 'ref', 'HV-' || n)) from generate_series(1, 4) n;
 -- Nothing skips testing, and ready says what was checked.
 select pg_temp.no('{"do":"ready","ref":"GF-2","agent":"Moss","checked":"phone, tablet, laptop all fine"}', 'has not been tested');
 select pg_temp.go('{"do":"test","ref":"GF-2","agent":"Moss"}');
@@ -65,18 +83,24 @@ select pg_temp.go('{"do":"approve","ref":"GF-2","words":"love it"}');
 select pg_temp.ok(pg_temp.go('{"do":"live","ref":"GF-2","agent":"Moss"}') @> '{"col":"live","sent_back":1}', 'live');
 -- Set down, put back, paused.
 select pg_temp.go('{"do":"take","board":"galaxyfarm","agent":"Pike"}');
-select pg_temp.ok(pg_temp.go('{"do":"release","ref":"GF-1","agent":"Pike","note":"Needs the barn list first"}') @> '{"col":"todo","agent":null}', 'release');
+select pg_temp.ok(pg_temp.go('{"do":"release","ref":"GF-1","agent":"Pike","note":"Needs the barn list first"}') @> '{"col":"backlog","agent":null}', 'release');
 select pg_temp.go('{"do":"board","board":"galaxyfarm","paused":true}');
 select pg_temp.no('{"do":"take","board":"galaxyfarm","agent":"Pike"}', 'paused');
 select pg_temp.go('{"do":"board","board":"galaxyfarm","paused":false}');
 select pg_temp.go('{"do":"take","board":"galaxyfarm","agent":"Pike"}');
+select pg_temp.go('{"do":"board","board":"galaxyfarm","paused":true}');
+select pg_temp.no('{"do":"start","ref":"GF-1","agent":"Pike"}', 'paused');
+select pg_temp.go('{"do":"board","board":"galaxyfarm","paused":false}');
+-- Saying what you are doing starts a claimed task.
+select pg_temp.ok(pg_temp.go('{"do":"note","ref":"GF-1","agent":"Pike","note":"Reading the pen list"}') @> '{"col":"doing","note":"Reading the pen list"}', 'note starts it');
 -- A day of silence frees a task.
 reset role; update brain.board_tasks set updated_at = now() - interval '25 hours' where number = 1; set role service_role;
-select pg_temp.ok(pg_temp.go('{"do":"take","ref":"GF-1","agent":"Moss"}') @> '{"agent":"Moss"}', 'quiet task taken over');
+select pg_temp.ok(pg_temp.go('{"do":"take","ref":"GF-1","agent":"Moss"}') @> '{"agent":"Moss","col":"todo"}', 'quiet task claimed by another');
+select pg_temp.go('{"do":"start","ref":"GF-1","agent":"Moss"}');
 select pg_temp.go('{"do":"test","ref":"GF-1","agent":"Moss"}');
 select pg_temp.go('{"do":"ready","ref":"GF-1","agent":"Moss","checked":"Phone, tablet and laptop all pass"}');
 select pg_temp.ok(pg_temp.go('{"do":"put_back","ref":"GF-1","words":"too small"}') @> '{"col":"backlog","agent":null,"approved":false}', 'put back');
-select pg_temp.ok(pg_temp.go('{"do":"take","board":"galaxyfarm","agent":"Moss"}') @> '{"none":true,"backlog":1}', 'nothing in to do');
+select pg_temp.ok(pg_temp.go('{"do":"take","board":"hive","agent":"Moss"}') @> '{"none":true,"backlog":0}', 'nothing to claim');
 select pg_temp.no('{"do":"delete","ref":"GF-2"}', 'nobody has worked on');
 -- Reading, with the numbers.
 create temp table seen as select brain.key_boards((select hash from bhash where who = 'ana')) as j;
@@ -90,6 +114,10 @@ reset role;
 do $$ begin
   update brain.board_tasks set col = 'live', live_at = now() where number = 1;
   raise exception 'went live unapproved';
+exception when check_violation then null; end $$;
+do $$ begin
+  update brain.board_tasks set col = 'todo' where number = 1;
+  raise exception 'in to do with nobody on it';
 exception when check_violation then null; end $$;
 -- Signed-in people read by household and cannot write around the rules.
 set role authenticated;
