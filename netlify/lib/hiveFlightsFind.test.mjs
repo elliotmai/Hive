@@ -16,7 +16,7 @@ const SERP = {
 test('offers are cheapest first, free ones dropped, and the airline filter checks every leg', () => {
   assert.deepEqual(parseOffers(SERP).map((o) => o.price), [99, 150, 189]);
   assert.deepEqual(parseOffers(SERP, { airlines: ['AA'] }).map((o) => o.price), [189]);
-  assert.deepEqual(parseOffers(SERP, { airlines: ['AA', 'WN'] })[1], { price: 150, airline: 'American', number: 'AA 1', from: 'DFW', to: 'FTW', depart_at: '2026-12-18T07:00', arrive_at: '2026-12-18T12:00', stops: 1 });
+  assert.deepEqual(parseOffers(SERP, { airlines: ['AA', 'WN'] })[1], { price: 150, airline: 'American', number: 'AA 1', from: 'DFW', to: 'FTW', depart_at: '2026-12-18T07:00', arrive_at: '2026-12-18T12:00', stops: 1, token: '' });
   assert.deepEqual(parseOffers({}), []);
 });
 
@@ -137,4 +137,33 @@ test('with no price source, events still come with suggested times and a link', 
 test('a look with no watches says so', async () => {
   const { ctx } = fakeCtx({ watches: [] });
   assert.match((await runFlights(ctx, 's', {})).error, /watch/);
+});
+
+test('a fare with a return: the outbound is searched, then its return flights, and the round-trip price wins', async () => {
+  process.env.SERPAPI_KEY = 'k';
+  try {
+    const watches = [{ id: 'w1', name: 'Denver', from_airports: ['DFW'], to_airports: ['DEN'], airlines: [], who: [], interests: '', max_price: 300, min_nights: 2, max_nights: 3, days_ahead: 60 }];
+    const urls = [];
+    const f = async (u) => {
+      urls.push(u);
+      const q = new URL(u).searchParams;
+      if (q.get('departure_token')) {
+        return { ok: true, json: async () => ({ best_flights: [{ price: 241, flights: [seg('F9 3791', 'DEN', 'DFW', `${q.get('return_date')} 17:30`, `${q.get('return_date')} 20:40`, 'Frontier')] }] }) };
+      }
+      return { ok: true, json: async () => ({ best_flights: [{ price: 118, departure_token: 'tok-1', flights: [seg('F9 3790', 'DFW', 'DEN', `${q.get('outbound_date')} 12:05`, `${q.get('outbound_date')} 14:29`, 'Frontier')] }] }) };
+    };
+    const { ctx, log } = fakeCtx({ watches });
+    const out = await runFlights(ctx, 's', { f, calendar: async () => ({ ok: true, events: [] }), now: new Date('2026-12-18T14:00:00Z') });
+    assert.equal(out.ok, true);
+    assert.equal(out.found.searches, 4); // two weekends, each an outbound search and a return search
+    assert.ok(urls.some((u) => /departure_token=tok-1/.test(u)));
+    const [row] = log.inserted;
+    const legs = row.find((v) => Array.isArray(v) && v[0]?.kind === 'real');
+    assert.deepEqual(legs.map((l) => [l.number, l.from, l.to]), [['F9 3790', 'DFW', 'DEN'], ['F9 3791', 'DEN', 'DFW']]);
+    assert.ok(row.includes(241), 'the round-trip price is kept');
+  } finally { delete process.env.SERPAPI_KEY; }
+});
+
+test('offers carry the token that asks for the return flights', () => {
+  assert.equal(parseOffers({ best_flights: [{ price: 118, departure_token: 'abc', flights: [seg('F9 1', 'DFW', 'DEN', '2026-12-18 12:05', '2026-12-18 14:29')] }] })[0].token, 'abc');
 });
