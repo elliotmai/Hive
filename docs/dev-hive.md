@@ -6,6 +6,8 @@ Open **https://dev--fridge-board-7u23.netlify.app** (Netlify's free branch deplo
 
 `src/config/channel.js` reads the address the page is on: `dev--fridge-board-7u23.netlify.app` is the dev Hive, `sandbox--…` the sandbox one, anything else (hive.flyingdoublemranch.com, localhost) is the real Hive. No env var, no build flag, so a release is just merging `dev` into `main` and nothing changes on the real Hive. `APP_SITES` there maps each app to its Netlify site name; the catalog and `appLink` swap the address from it. To try it on a laptop: `npm run dev`, then open `http://localhost:5173/?channel=dev` (sticks for the tab).
 
+**Live Canvas** is on Vercel: both preview Hives open its `dev` address (`APP_PREVIEWS`), which uses the same dev database. It isn't under flyingdoublemranch.com, so on every Hive, the real one too, it gets the sign-in through its frame (`session: true` in the catalog, `hive:session` in `bridge.js`).
+
 An app with no branch deploy keeps its production address and says so: **AeroLogger** (GitHub Pages, one version) and **StimulTrack**.
 
 ## What you see

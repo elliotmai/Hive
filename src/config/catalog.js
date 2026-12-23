@@ -15,6 +15,9 @@ import { resolveApp } from './channel.js';
  *   native    built into Hive itself instead of opened in a frame.
  *   shortcuts quick actions in the long-press menu: [{ label, path }], opened
  *             at that path inside the app.
+ *   session   true = the app lives outside flyingdoublemranch.com, where Hive's sign-in
+ *             cookie can't reach, but uses the same accounts: Hive hands its frame the
+ *             sign-in (bridge.js, `hive:session`). Only for an app of ours at a fixed address.
  *   personal  true = only data-track names are recorded for it, never labels (Insights:
  *             journal, drinks, notes, anything holding someone's own content). The usage
  *             server reads this, so a new personal app is one flag.
@@ -89,6 +92,9 @@ export const CATALOG = {
   // Workshop: Claude's side projects and ideas (brain.workshop), logged by Claude sessions through the Hive Brain connector.
   // You answer with taps. Also shown on the Hive TV.
   workshop: { name: 'Workshop', color: '#4b43b8', glyph: 'flask', audience: 'household', native: true, blurb: 'Wren’s house: a room for its interests, journal, mood, projects, mind map and asks, with its pictures on the wall and a chat in the living room.' },
+  // Live Canvas: Eli and a team of AI agents build apps together on the real running app (repo live-canvas, on Vercel).
+  canvas: { name: 'Live Canvas', noTrack: 'it shows other apps while they are being built', url: 'https://live-canvas-eta.vercel.app', session: true, color: '#0f4f55', glyph: 'cursor', audience: 'owner', blurb: 'Build apps with a team of agents, on the real running app, and watch every team on the factory floor.',
+    shortcuts: [{ label: 'Factory floor', path: '/watch' }] },
   muster: { name: 'Muster', noTrack: 'its own test forbids outside scripts', url: 'https://muster.flyingdoublemranch.com', color: '#24292f', glyph: 'pulse', audience: 'owner', blurb: 'Every project you have going, and what Claude is waiting on.' },
   // Ticket Booth's form: report a bug or ask for a feature in any app. Each
   // ticket then shows in Hive Brain as a session (there is no admin page).
@@ -125,7 +131,7 @@ export const GROUPS = {
   Money: ['finances', 'jobs'],
   Plan: ['calendar', 'hivetasks', 'notes', 'folks', 'land', 'auctions'],
   School: ['learnleaf'],
-  Tools: ['brain', 'workshop', 'insights', 'muster', 'feedback', 'settings'],
+  Tools: ['brain', 'workshop', 'insights', 'canvas', 'muster', 'feedback', 'settings'],
 };
 
 export function folderName(a, b) {
