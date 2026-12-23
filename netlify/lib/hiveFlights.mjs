@@ -28,6 +28,7 @@ const WATCH = {
   to_airports: (v) => { const a = airportCodes(v); if (a.length > 12) throw new FlightError(400, 'Up to twelve destination airports.'); return a; },
   airlines: (v) => airlineCodes(v),
   who: (v) => names(v).slice(0, 8),
+  host: (v) => clip(v, 40).trim().replace(/^(me|myself|i|us|here)$/i, 'me'),
   interests: (v) => clip(v, 300).trim(),
   max_price: num(1, 100000, 'Top price'),
   min_nights: (v) => num(0, 30, 'Fewest nights')(v) ?? 1,
@@ -60,7 +61,7 @@ export const searchKey = () => env('FLIGHTS_SERPAPI_KEY') || env('SERPAPI_KEY') 
 
 export async function load(ctx) {
   const [watches, sightings, scans, used] = await ctx.as((tx) => Promise.all([
-    tx`select id, name, from_airports, to_airports, airlines, who, interests, max_price, min_nights, max_nights, days_ahead, watch, archived, created_at from flights.watches order by created_at limit 50`,
+    tx`select id, name, from_airports, to_airports, airlines, who, host, interests, max_price, min_nights, max_nights, days_ahead, watch, archived, created_at from flights.watches order by created_at limit 50`,
     tx`select id, watch_id, kind, dedupe, title, place, origin, dest, depart_at, return_at, legs, price, airline, link, event, who, fit, status, wander_trip_id, found_at
        from flights.sightings where status <> 'dismissed' or found_at > now() - interval '14 days' order by depart_at, found_at desc limit 300`,
     tx`select status, started_at, finished_at, result, error from flights.scans order by started_at desc limit 1`,

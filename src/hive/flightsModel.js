@@ -104,37 +104,83 @@ export function zoned(local, tz = 'America/Chicago') {
   return first - (shown(first) - guess);
 }
 
+/* Words that mean someone is out of town, or that a plan cannot move. */
+const AWAY_RE = /\b(trip|travel(?:ing|ling)?|vacation|holiday|out of town|ooo|out of office|away|conference|cruise|camping|road ?trip|retreat|honeymoon|mission|deployment|tdy|flight to|fly(?:ing)? to|visiting)\b/i;
+const FIRM_RE = /\b(wedding|funeral|memorial|surgery|procedure|interview|exam|graduation|court|hearing|closing|recital|ceremony|birth|due date|deadline)\b/i;
+const HOUR = 3600e3;
+const DAY_MS = 24 * HOUR;
+
+/** The day (YYYY-MM-DD) of a "YYYY-MM-DDTHH:mm" local time. */
+const dayOf = (local) => String(local || '').slice(0, 10);
+
 /**
- * Is everyone free for the whole trip? `events` are Hive Calendar events
- * ({ title, start, end, allDay, owner, mine, declined }); `who` are the first
- * names flying ("me" or an empty list means the person asking; `meName` is
- * theirs). A person with no events at all in view is "unknown": their
- * calendar may not be shared, so Hive says so rather than calling them free.
- * Returns { status: 'free' | 'busy' | 'unknown', conflicts, unknown, checked }.
+ * Is everyone free for the whole trip, and if not, can it be worked around?
+ *
+ * `events` are Hive Calendar events ({ title, start, end, allDay, owner, mine, declined }),
+ * `who` are the first names flying ("me" or an empty list means the person asking; `meName`
+ * is theirs). `host` is who is being visited: "" for nobody, "me", or a first name; their
+ * calendar is checked too. `trips` are Wander trips ({ name, start, end, names }) that anyone
+ * could be away on.
+ *
+ * Every clash is judged. A trip, or time out of town on the calendar, is strict for anyone
+ * involved (a traveler is away, or a host is not home). A firm plan (a wedding, an interview)
+ * is strict. A traveler's event that falls on the flight itself is strict. Anything else, like
+ * dinner on the host's calendar or a meeting mid-stay, is workable: it is shown with a reason.
+ *
+ * A person with no events at all in view is "unknown": their calendar may not be shared, so
+ * Hive says so rather than calling them free.
+ * Returns { status: 'free' | 'workable' | 'busy' | 'unknown', conflicts, unknown, checked, host }.
  */
-export function fitTrip({ depart_at: out, return_at: back }, who, events, { meName = '', tz = 'America/Chicago' } = {}) {
-  const people = who?.length ? who : ['me'];
+export function fitTrip({ depart_at: out, return_at: back }, who, events, { meName = '', tz = 'America/Chicago', host = '', trips = [] } = {}) {
+  const travelers = who?.length ? who : ['me'];
+  const hostName = String(host || '').trim();
+  const isMeName = (p) => p.toLowerCase() === 'me' || (meName && firstName(p) === firstName(meName));
+  const sameAs = (a, b) => (isMeName(a) && isMeName(b)) || (!isMeName(a) && !isMeName(b) && firstName(a) === firstName(b));
+  const people = travelers.map((name) => ({ name, role: 'traveler' }));
+  if (hostName && !travelers.some((t) => sameAs(t, hostName))) people.push({ name: hostName, role: 'host' });
   const from = zoned(out, tz);
   const to = zoned(back, tz);
+  const outDay = dayOf(out);
+  const backDay = dayOf(back);
   const conflicts = [];
   const unknown = [];
   const checked = [];
-  for (const p of people) {
-    const isMe = p.toLowerCase() === 'me' || (meName && firstName(p) === firstName(meName));
+  for (const { name: p, role } of people) {
+    const isMe = isMeName(p);
+    const label = isMe ? (meName ? firstName(meName).replace(/^./, (c) => c.toUpperCase()) : 'You') : p.replace(/^./, (c) => c.toUpperCase());
     const mine = (events || []).filter((e) => (isMe ? e.mine : !e.mine && firstName(e.owner) === firstName(p)));
-    const label = isMe ? (meName ? firstName(meName).replace(/^./, (c) => c.toUpperCase()) : 'You') : p;
-    if (!mine.length) { unknown.push(label); continue; }
+    const away = role === 'host' ? 'is out of town' : 'has a trip';
+    // Wander trips count even when no calendar is shared.
+    const tripsHere = (trips || []).filter((t) => t.start && (t.end || t.start) >= outDay && t.start <= backDay
+      && (t.names || []).some((n) => (isMe ? (meName && firstName(n) === firstName(meName)) || n === 'me' : firstName(n) === firstName(p))));
+    for (const t of tripsHere) conflicts.push({ who: label, role, title: t.name || 'A trip', start: t.start, allDay: true, kind: 'trip', severity: 'strict', reason: `${label} ${away}: ${t.name || 'a trip'}.` });
+    if (!mine.length) { if (!tripsHere.length) unknown.push(label); else checked.push(label); continue; }
     checked.push(label);
     for (const e of mine) {
       if (e.declined) continue;
       let s; let f;
       if (e.allDay) { s = zoned(`${e.start}T00:00`, tz); f = zoned(`${e.end}T00:00`, tz); } else { s = Date.parse(e.start); f = Date.parse(e.end); }
       if (!(f > s) || !Number.isFinite(s)) continue;
-      if (s < to && f > from) conflicts.push({ who: label, title: e.title || '(No title)', start: e.start, allDay: Boolean(e.allDay) });
+      if (!(s < to && f > from)) continue;
+      const title = e.title || '(No title)';
+      const long = e.allDay ? f - s >= 2 * DAY_MS : f - s >= DAY_MS;
+      const base = { who: label, role, title, start: e.start, allDay: Boolean(e.allDay) };
+      if (long || AWAY_RE.test(title)) {
+        conflicts.push({ ...base, kind: 'away', severity: 'strict', reason: `${label} ${away}: ${title}.` });
+      } else if (FIRM_RE.test(title)) {
+        conflicts.push({ ...base, kind: 'busy', severity: 'strict', reason: `${title} can’t move.` });
+      } else if (role === 'traveler' && !e.allDay && ((s < from + 3 * HOUR && f > from - 3 * HOUR) || (s < to + 3 * HOUR && f > to - 3 * HOUR))) {
+        conflicts.push({ ...base, kind: 'busy', severity: 'strict', reason: `${title} lands on a travel time.` });
+      } else {
+        const short = !e.allDay && f - s <= 4 * HOUR;
+        conflicts.push({ ...base, kind: 'busy', severity: 'workable', reason: role === 'host' ? `${label} has ${title}${short ? ', which fits around a visit' : ''}.` : `${title} is during the stay; it can be skipped or moved.` });
+      }
     }
   }
-  const status = conflicts.length ? 'busy' : unknown.length === people.length ? 'unknown' : 'free';
-  return { status, conflicts: conflicts.slice(0, 6), unknown, checked };
+  const strict = conflicts.filter((c) => c.severity === 'strict');
+  const status = strict.length ? 'busy' : conflicts.length ? 'workable' : unknown.length ? 'unknown' : 'free';
+  const ordered = [...strict, ...conflicts.filter((c) => c.severity !== 'strict')];
+  return { status, conflicts: ordered.slice(0, 6), unknown, checked, host: hostName };
 }
 
 /* ------------------------------------------------------------- display -- */
@@ -172,7 +218,7 @@ export function flightsLink({ origin, dest, depart_at: out, return_at: back }) {
   return `https://www.google.com/travel/flights?q=${encodeURIComponent(q)}`;
 }
 
-export const FIT_LABEL = { free: 'Everyone is free', busy: 'Calendar conflict', unknown: 'Calendar not checked' };
+export const FIT_LABEL = { free: 'Everyone is free', workable: 'Works around a plan', busy: 'Calendar conflict', unknown: 'Calendar not checked' };
 export const STATUSES = [['new', 'New'], ['saved', 'Saved'], ['approved', 'Trip made'], ['dismissed', 'Passed']];
 
 /* ------------------------------------------------- prices and offers -- */

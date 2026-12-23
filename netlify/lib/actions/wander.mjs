@@ -17,7 +17,7 @@ const ts = (now) => ({ $ts: now });
 
 /* ---------------------------------------------------------------- reads -- */
 
-async function loadTrips(tx) {
+export async function loadTrips(tx) {
   // Row security leaves only the trips this person travels on or follows.
   const trips = await tx`select id, data from wander.docs where collection = 'trips'`;
   if (!trips.length) return [];
