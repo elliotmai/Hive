@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.23.7',
+    date: 'December 2026',
+    items: [
+      'Notes can be asked too. Type a question in the Notes bar (“what was the gate code”, “tick milk on my grocery list”) and Hive reads your cards and drafts the change for you to confirm. Typing a plain note still adds a card.',
+    ],
+  },
+  {
     version: '2026.12.23.6',
     date: 'December 2026',
     items: [

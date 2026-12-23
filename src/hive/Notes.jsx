@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Archive, ArrowCounterClockwise, ArrowSquareOut, CaretDown, CaretUp, Check, GridFour, ListChecks, MagnifyingGlass, Palette, Paperclip, Plus, PushPin, Sparkle, Trash, UsersThree, X } from '@phosphor-icons/react';
 import '@/styles/notes.css';
 import { callApi } from '@/data/api';
-import { AppShell, DetailSheet, ShellButton, useListView } from './shell';
+import { AppShell, DetailSheet, ShellButton, useListView, wantsAssistant } from './shell';
 import { useSmartAdd } from './useSmartAdd';
 import { createDrawer } from './notesDrawer/scene';
 import { homePlace } from './daylight/almanacData';
@@ -83,6 +83,7 @@ export function Notes({ onHome, signedIn }) {
 
   // Typing in the Ask bar adds a card (find is the magnifier). Undo deletes it again.
   const add = async (text) => {
+    if (wantsAssistant(text) && !/^(remember|tell|forget)\b/i.test(text.trim())) return false; // a question or a change goes to Ask Hive; "remember gate 4417" stays a card
     const p = parseNoteSmart(text);
     if (!p.title && !p.body) return;
     const r = await callApi('/api/notes', { method: 'POST', body: { title: p.title, body: p.body, labels: p.labels.join(', '), pinned: p.pinned, shared: p.shared } });
@@ -109,7 +110,7 @@ export function Notes({ onHome, signedIn }) {
           <ShellButton icon={UsersThree} label={household ? 'Hide the household’s shared notes' : 'Show the household’s shared notes'} pressed={household} onClick={flip} disabled={!signedIn} why="Sign in to Hive first" />
         </>
       )}
-      ask={{ placeholder: 'Add a card: gate code: 4417 #farm', onAsk: add }}
+      ask={{ placeholder: 'Add a card: gate code: 4417 #farm', onAsk: add, assist: true, onChanged: load }}
       fab={{ icon: Plus, label: 'New note', onClick: () => setEdit({}), disabled: !signedIn }}
       className="nts">
       {!signedIn && <div className="nts-empty"><h2>Sign in to Hive to see your notes</h2><p>Notes follow you, so Hive needs to know it’s you.</p></div>}
