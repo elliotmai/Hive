@@ -167,7 +167,7 @@ test('MCP: initialize, list tools, report, search, read, activity', async () => 
   assert.equal((await mcp(b, access_token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
 
   const list = await (await mcp(b, access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['report', 'search', 'read', 'activity', 'needs_you', 'inbox', 'message', 'decide', 'answered', 'workshop_list', 'workshop_post', 'build_request', 'wren_commit', 'workshop_log', 'wren_replies', 'wren_chats', 'wren_alert', 'wren_claims_check', 'wren_claims_add',
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['report', 'search', 'read', 'activity', 'needs_you', 'project_floor', 'inbox', 'message', 'decide', 'answered', 'workshop_list', 'workshop_post', 'build_request', 'wren_commit', 'workshop_log', 'wren_replies', 'wren_chats', 'wren_alert', 'wren_claims_check', 'wren_claims_add',
     'board_list', 'board_add', 'board_take', 'board_move', 'board_answer', 'board_set',
     'wander_trips', 'wander_trip', 'wander_trip_summary', 'wander_change', 'wander_add_travel', 'wander_add_stay', 'wander_add_event', 'wander_create_trip', 'wander_add_idea',
     'kitchen_read_recipe_page', 'kitchen_add_recipe', 'kitchen_add_shopping', 'kitchen_find_recipes',
