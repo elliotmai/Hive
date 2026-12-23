@@ -12,6 +12,7 @@
  * callback is /api/finances/google/callback (it hands purpose 'g' back to
  * Hive's page), so there is no callback here.
  */
+import { corsFor } from '../lib/appCors.mjs';
 import { contextFor } from '../lib/actions/index.mjs';
 import { FinanceError, denFor, readStateClaims } from '../lib/finances.mjs';
 import { GoogleAccountError, PURPOSE, authUrl, exchange, myAccounts, removeAccount, saveAccount, updateAccount } from '../lib/googleAccounts.mjs';
@@ -68,4 +69,4 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
   }
 }
 
-export default (req, context) => handle(req, context?.params || {});
+export default (req, context) => corsFor((r) => handle(r, context?.params || {}))(req);
