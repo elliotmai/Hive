@@ -15,6 +15,19 @@ import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
 
 export const config = { path: ['/api/folks'] };
 
+// Folks is its own app now (repo hive-folks, on Vercel). It calls this server from its own address with the Hive sign-in.
+const FOLKS_APP = /^https:\/\/hive-folks(-[a-z0-9-]+)?\.vercel\.app$/;
+const cors = (req, res) => {
+  const origin = req.headers.get('origin') || '';
+  if (!FOLKS_APP.test(origin)) return res;
+  const out = new Response(res.body, res);
+  out.headers.set('access-control-allow-origin', origin);
+  out.headers.set('access-control-allow-headers', 'authorization, content-type');
+  out.headers.set('access-control-allow-methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+  out.headers.append('vary', 'origin');
+  return out;
+};
+
 export async function handle(req, { verify = verifySupabaseToken, context = contextFor } = {}) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
@@ -34,4 +47,4 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   }
 }
 
-export default (req) => handle(req);
+export default async (req) => cors(req, req.method === 'OPTIONS' ? new Response(null, { status: 204 }) : await handle(req));

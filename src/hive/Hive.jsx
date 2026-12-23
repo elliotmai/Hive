@@ -35,12 +35,6 @@ import { Spotlight } from './Spotlight';
 import { DevBadge } from './DevBadge';
 import { WidgetActions } from './live';
 import { WIDGETS, signals, useLiveBoard, widgetIds } from './widgets';
-import { islandSoon, todayIn } from './folksModel';
-
-/** Folks' island line from the copy Folks keeps on this device (a count only; Folks itself is private). */
-const folksSoonLine = (now) => {
-  try { return islandSoon(JSON.parse(localStorage.getItem('hive.folks.cache') || 'null'), todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, now)); } catch { return null; }
-};
 import { homeView, showView, viewIn } from './nav';
 import { TABLET_QUERY } from './device';
 import { useFaceSwitch } from './useFaceSwitch';
@@ -82,7 +76,6 @@ const Jobs = lazy(() => import('./Jobs').then((m) => ({ default: m.Jobs })));
 const Workshop = lazy(() => import('./Workshop').then((m) => ({ default: m.Workshop })));
 const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calendar })));
 const Notes = lazy(() => import('./Notes').then((m) => ({ default: m.Notes })));
-const Folks = lazy(() => import('./Folks').then((m) => ({ default: m.Folks })));
 const Land = lazy(() => import('./Land').then((m) => ({ default: m.Land })));
 const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
 const Auctions = lazy(() => import('./Auctions').then((m) => ({ default: m.Auctions })));
@@ -226,7 +219,7 @@ export function Hive() {
   const faces = useFaceSwitch(data?.screen?.people || null, { hold: teaching });
   const now = new Date(useTick(30000));
   const minute = Math.floor(now.getTime() / 60000);
-  const sig = useMemo(() => ({ ...signals(data, now), folksSoon: folksSoonLine(now) }), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sig = useMemo(() => ({ ...signals(data, now), folksSoon: null }), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Badges: what's waiting in each app, from the same feed as the widgets.
   const brainWaiting = useBrainBadge(accountsOn && user?.verified ? user.uid : null);
@@ -537,13 +530,6 @@ export function Hive() {
         // data-private: usage tracking never names what's tapped in here (public/hive-track.js); notes are personal.
         <div className={`hive-view notes-view${paneOf('notes') ? ` pane-${paneOf('notes')}` : ''}`} data-app-view="notes" data-private="">
           <Suspense fallback={null}><Notes onHome={toolHome('notes')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'folks' || side === 'folks') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); people and gift ideas are personal.
-        <div className={`hive-view folks-view${paneOf('folks') ? ` pane-${paneOf('folks')}` : ''}`} data-app-view="folks" data-private="">
-          <Suspense fallback={null}><Folks onHome={toolHome('folks')} signedIn={!!user} /></Suspense>
         </div>
       )}
 
