@@ -46,6 +46,17 @@ select pg_temp.no($$select core.canvas_store('s1', '{"do":"list","list":"Eggs!"}
 select pg_temp.no('select core.canvas_home()', 'permission');
 select pg_temp.no('select core.canvas_history(7)', 'permission');
 select pg_temp.no('select * from canvas.records', 'permission');
+-- What the teams learned.
+select pg_temp.ok(core.canvas_learn('h1', '{"do":"list"}') = '[]', 'no lessons yet');
+select core.canvas_learn('h1', '{"do":"add","lesson":"Load the page again after saving."}');
+select core.canvas_learn('h1', '{"do":"add","lesson":"Give every field a label."}');
+select pg_temp.ok((select jsonb_array_length(j) = 2 and j -> 0 ->> 'lesson' = 'load the page again after saving.' from (select core.canvas_learn('h1', '{"do":"add","lesson":" load the page  again after saving. "}') j) x), 'the same lesson twice is one, and the newest');
+select pg_temp.no($$select core.canvas_learn('h1', '{"do":"add","lesson":"Short"}')$$, 'one short sentence');
+select pg_temp.no($$select core.canvas_learn('other', '{"do":"list"}')$$, 'not on the canvas');
+select pg_temp.no($$select core.canvas_lessons('{"do":"list"}')$$, 'permission');
+select pg_temp.no('select * from canvas.lessons', 'permission');
+set role authenticated;
+select pg_temp.ok((select jsonb_array_length(core.canvas_lessons(jsonb_build_object('do', 'forget', 'id', j -> 0 ->> 'id'))) = 1 from (select core.canvas_lessons('{"do":"list"}') j) x), 'forget one');
 -- Looking back.
 set role authenticated;
 select core.canvas_engine('h1', '{"do":"board","board":{"do":"add","title":"Big plus button","by":"Lead"}}');
@@ -59,6 +70,7 @@ select pg_temp.ok((select jsonb_array_length(core.canvas_history(7) -> 'events')
 select set_config('request.jwt.claim.sub', 'e1e1e1e1-0000-0000-0000-000000000002', false);
 select pg_temp.ok(core.canvas_home() = '[]' and core.canvas_history(7) -> 'events' = '[]', 'flo sees nothing');
 select pg_temp.no($$select core.canvas_do('{"do":"get","id":"e3e3e3e3-0000-0000-0000-000000000001"}')$$, 'no such app');
+select pg_temp.ok(core.canvas_lessons('{"do":"list"}') = '[]', 'flo sees no lessons');
 reset role;
 \o
 \echo canvas ok
