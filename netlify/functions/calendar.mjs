@@ -14,6 +14,7 @@
  * Signed in with your Hive session. Only your own accounts can be changed (a
  * household-shared account is for looking). Nothing is cached or kept here.
  */
+import { corsAlso } from '../lib/appCors.mjs';
 import { contextFor } from '../lib/actions/index.mjs';
 import { denFor } from '../lib/finances.mjs';
 import { CalendarError, changeEvent, createEvent, deleteEvent, load, syncEvents, writableCalendars } from '../lib/googleCalendar.mjs';
@@ -75,4 +76,4 @@ async function run(req, { verify, context, members, ...deps }) {
   }
 }
 
-export default (req) => handle(req);
+export default corsAlso((req) => handle(req));

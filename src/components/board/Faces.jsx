@@ -27,7 +27,7 @@ export function FacePill({ faces }) {
   return (
     <div className="face-pill fb-layer" role="status" aria-live="polite">
       <span className="cam-dot" aria-hidden="true" />Camera on
-      <b>{faces.person ? `Showing ${faces.person.name}` : faces.looking === 'checking' ? 'Is that you? Hold on…' : faces.looking === 'two' ? 'Both of you: showing Both' : faces.looking === 'unknown' ? 'Don’t know this face: showing Both' : 'Showing Both'}</b>
+      {!faces.person && <b>{faces.looking === 'checking' ? 'Is that you? Hold on…' : faces.looking === 'two' ? 'Both of you: showing Both' : faces.looking === 'unknown' ? 'Don’t know this face: showing Both' : 'Showing Both'}</b>}
       <button className="pill" onClick={() => faces.pause(HOUR)}>Off for an hour</button>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { OPEN_ACCOUNT } from '@/components/board/bits';
 import { AskPanel } from './shell/AskPanel';
 import { askConfig, askFor, canAsk } from './shell/askApi';
 import { CATALOG } from '@/config/catalog';
@@ -16,6 +17,16 @@ export function FrameAsk() {
   const [open, setOpen] = useState(null); // { app, text, source }
   useEffect(() => {
     const on = (e) => {
+      if (e.data?.type === 'hive:open-account') { // a framed app (Calendar) asks Hive to open the account sheet on a page
+        const g = frames().find((x) => x.contentWindow === e.source);
+        if (g?.dataset.app && e.origin === originOf(g.dataset.app) && e.data.page === 'gaccounts') window.dispatchEvent(new CustomEvent(OPEN_ACCOUNT, { detail: { page: 'gaccounts' } }));
+        return;
+      }
+      if (e.data?.type === 'hive:open-url') { // a framed app sends the person to Google's consent screen (it can't be framed)
+        const g = frames().find((x) => x.contentWindow === e.source);
+        if (g?.dataset.app && e.origin === originOf(g.dataset.app) && typeof e.data.url === 'string' && e.data.url.startsWith('https://accounts.google.com/')) window.location.assign(e.data.url);
+        return;
+      }
       if (e.data?.type !== 'hive:ask-open') return;
       const f = frames().find((x) => x.contentWindow === e.source);
       const app = f?.dataset.app;

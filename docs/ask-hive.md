@@ -25,3 +25,14 @@ chatbots for every app".
 - Apps in other repos (KitchenHub, GalaxyFarm) call Hive's `/api/ask` the way
   Wander does (see tripplan `src/lib/chat.js`).
 - Not in the bar: Wren (no tools by design), personal apps (journal, drinks).
+
+## Voice (Apple Shortcut)
+
+`POST /api/brain/voice` (`netlify/functions/brain-voice.mjs`,
+`netlify/lib/voice.mjs`): an iPhone Shortcut sends dictated words with the
+person's brain key (`Authorization: Bearer hb_…`, never in a URL) and speaks
+the plain-text reply. Claude's own Siri chat can't show approval screens, so
+writes from there are refused. This route uses the `voice` app in `ask.mjs`
+(`autoSave: true`, never offered on `/api/ask`): a task, note or shopping
+item is saved at once (the same draft-then-commit code, confirmed in the same
+call); everything else is read-only. 20 asks per 10 minutes plus the daily cap.

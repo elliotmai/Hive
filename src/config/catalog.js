@@ -1,5 +1,6 @@
 import { APPS } from './apps.js';
 import { resolveApp } from './channel.js';
+import { isMade, madeEntries } from './made.js';
 
 /**
  * Every app Hive can put on the home screen.
@@ -28,6 +29,9 @@ import { resolveApp } from './channel.js';
  *   frame     false = always opens in its own tab: for an app that refuses
  *             to be shown inside another site. None do today; each app's
  *             frame-ancestors lists Hive (checked 2026-11-25).
+ *
+ *   made      true = made in Live Canvas and read from the database (made.js), never
+ *             written here. It gets no pass and no sign-in from Hive.
  *
  * Apps with no `frame` key open inside Hive, with "Open in its own tab" always
  * one tap away. Each app's own sign-in still applies until the shared Hive
@@ -61,15 +65,15 @@ export const CATALOG = {
   alcohol: { name: 'Drink Tracker', url: 'https://drinks.flyingdoublemranch.com', color: '#8e2f3c', glyph: 'glass', audience: 'anyone', personal: true, blurb: 'Track drinks over time.' },
   sidequest: { name: 'Side Quest', url: 'https://sidequest.flyingdoublemranch.com', color: '#c27c0e', glyph: 'dice', audience: 'anyone', blurb: 'Points games for trips, game days and hangouts.' },
   // Hive Brain: every Claude session and agent the household's work reports, and what they've learned.
-  brain: { name: 'Brain', color: '#2b2f5e', glyph: 'orbit', audience: 'household', native: true, blurb: 'Every Claude session and agent at work, what needs you, usage, and what the brain knows.' },
+  brain: { name: 'Brain', url: 'https://hive-brain-six.vercel.app', session: true, color: '#2b2f5e', glyph: 'orbit', audience: 'household', blurb: 'Every Claude session and agent at work, what needs you, usage, and what the brain knows.' },
   // Insights: how the household uses Hive and its apps (public/hive-track.js). Actions only, never what anyone typed.
-  insights: { name: 'Insights', color: '#2a5890', glyph: 'chart', audience: 'owner', native: true, blurb: 'Which screens and buttons get used, the paths people take, and what gets in their way.' },
+  insights: { name: 'Insights', url: 'https://hive-insights.vercel.app', session: true, color: '#2a5890', glyph: 'chart', audience: 'owner', blurb: 'Which screens and buttons get used, the paths people take, and what gets in their way.' },
   // Finances: personal (each person sees only their own). Its first section reads your own email accounts
   // for subscriptions and ways to save (netlify/lib/finances.mjs). Never tracked by name, never in Hive Brain.
-  finances: { name: 'Finances', color: '#0e5c55', glyph: 'wallet', audience: 'anyone', native: true, personal: true, blurb: 'Your subscriptions and recurring bills, found in your email, and where you could pay less.' },
+  finances: { name: 'Finances', url: 'https://hive-finances.vercel.app', session: true, color: '#0e5c55', glyph: 'wallet', audience: 'anyone', personal: true, blurb: 'Your subscriptions and recurring bills, found in your email, and where you could pay less.' },
   // Calendar: every linked Google account's calendars in one place (Settings, Linked Google accounts).
   // Your own accounts are yours; another person's show only if they turned the household switch on.
-  calendar: { name: 'Calendar', color: '#2f5fb3', glyph: 'calendar', audience: 'anyone', personal: true, native: true, blurb: 'Every Google calendar you have linked, and the household\'s shared ones, in one week view.' },
+  calendar: { name: 'Calendar', url: 'https://hive-calendar-psi.vercel.app', session: true, color: '#2f5fb3', glyph: 'calendar', audience: 'anyone', personal: true, blurb: 'Every Google calendar you have linked, and the household\'s shared ones, in one week view.' },
   // Tasks: Hive's own list, kept in step with Google Tasks on the accounts linked in Settings.
   hivetasks: { name: 'Tasks', url: 'https://hive-tasks-weld.vercel.app', session: true, color: '#b5473a', glyph: 'tasklist', audience: 'anyone', personal: true, blurb: 'Your to-dos, kept in step with Google Tasks on every account you linked. Type one to add it.' },
   // Notes: your own notes and checklists, private unless you share a note with the household.
@@ -85,13 +89,13 @@ export const CATALOG = {
   land: { name: 'Land', url: 'https://hive-land.vercel.app', session: true, color: '#2b6a3a', glyph: 'map', audience: 'anyone', personal: true, blurb: 'Find land and homes that fit what you want, and how far each is from work or a job. Private to you.' },
   // Flight Watch: watches flights on airlines you pick between places you pick, finds events worth flying to, checks everyone's
   // calendar, pings your phone, and builds a Wander trip once you approve. Never books or buys anything (netlify/lib/hiveFlights.mjs).
-  flights: { name: 'Flight Watch', color: '#2a5890', glyph: 'plane', audience: 'anyone', personal: true, native: true, blurb: 'Watches flights on the airlines you pick, finds events worth a trip, checks calendars, and builds a Wander trip when you approve.' },
+  flights: { name: 'Flight Watch', url: 'https://hive-flights-pi.vercel.app', session: true, color: '#2a5890', glyph: 'plane', audience: 'anyone', personal: true, blurb: 'Watches flights on the airlines you pick, finds events worth a trip, checks calendars, and builds a Wander trip when you approve.' },
   // Auction Watch: watches auction sites (Nellis first) for things you describe in your own words, judges lots by meaning, and pings your phone.
   // Never bids or buys (netlify/lib/hiveAuctionsFind.mjs).
-  auctions: { name: 'Auction Watch', color: '#0e7c7b', glyph: 'gavel', audience: 'anyone', personal: true, native: true, blurb: 'Watches auction sites for things you describe in your own words, and pings your phone about good fits. Never bids.' },
+  auctions: { name: 'Auction Watch', url: 'https://hive-auctions.vercel.app', session: true, color: '#0e7c7b', glyph: 'gavel', audience: 'anyone', personal: true, blurb: 'Watches auction sites for things you describe in your own words, and pings your phone about good fits. Never bids.' },
   // Workshop: Claude's side projects and ideas (brain.workshop), logged by Claude sessions through the Hive Brain connector.
   // You answer with taps. Also shown on the Hive TV.
-  workshop: { name: 'Workshop', color: '#4b43b8', glyph: 'flask', audience: 'household', native: true, blurb: 'Wren’s house: a room for its interests, journal, mood, projects, mind map and asks, with its pictures on the wall and a chat in the living room.' },
+  workshop: { name: 'Workshop', url: 'https://hive-workshop-five.vercel.app', session: true, color: '#4b43b8', glyph: 'flask', audience: 'household', blurb: 'Wren’s house: a room for its interests, journal, mood, projects, mind map and asks, with its pictures on the wall and a chat in the living room.' },
   // Live Canvas: Eli and a team of AI agents build apps together on the real running app (repo live-canvas, on Vercel).
   canvas: { name: 'Live Canvas', noTrack: 'it shows other apps while they are being built', url: 'https://live-canvas-eta.vercel.app', session: true, color: '#0f4f55', glyph: 'cursor', audience: 'owner', blurb: 'Build apps with a team of agents, on the real running app, and watch every team on the factory floor.',
     shortcuts: [{ label: 'Factory floor', path: '/watch' }] },
@@ -132,7 +136,24 @@ export const GROUPS = {
   Plan: ['calendar', 'hivetasks', 'notes', 'folks', 'land', 'auctions'],
   School: ['learnleaf'],
   Tools: ['brain', 'workshop', 'insights', 'canvas', 'muster', 'feedback', 'settings'],
+  'Made here': [], // apps made in Live Canvas (setMadeApps)
 };
+
+/**
+ * Put the apps made in Live Canvas in the catalog, replacing the ones there
+ * before. Everything reads CATALOG and appIds when it draws, so whoever calls
+ * this draws again after. True when something changed.
+ */
+export function setMadeApps(rows) {
+  const next = madeEntries(rows);
+  const now = Object.fromEntries(Object.entries(CATALOG).filter(([id]) => isMade(id)));
+  if (JSON.stringify(now) === JSON.stringify(next)) return false;
+  Object.keys(now).forEach((id) => delete CATALOG[id]);
+  Object.assign(CATALOG, next);
+  appIds.splice(0, appIds.length, ...Object.keys(CATALOG));
+  GROUPS['Made here'].splice(0, Infinity, ...Object.keys(next));
+  return true;
+}
 
 export function folderName(a, b) {
   return Object.entries(GROUPS).find(([, ids]) => ids.includes(a) && ids.includes(b))?.[0] ?? 'Folder';

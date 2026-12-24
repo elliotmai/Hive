@@ -27,6 +27,7 @@
  * Environment: SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY
  * (EMAIL_FROM optional), NTFY_* for phone notifications.
  */
+import { corsAlso } from '../lib/appCors.mjs';
 import { randomUUID } from 'node:crypto';
 import { appFor, target } from './notify.mjs';
 import { rpc } from '../lib/notifyCenter.mjs';
@@ -265,4 +266,4 @@ export async function handle(req, deps = {}, context = null) {
 }
 
 
-export default (req, context) => handle(req, {}, context);
+export default corsAlso((req, context) => handle(req, {}, context));

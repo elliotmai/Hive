@@ -376,6 +376,9 @@ const CAL = makeCalendar(shared), TSK = makeTasks(shared), NTE = makeNotes(share
 Object.assign(WIDGETS, {
   agenda: { label: 'Today’s events', app: 'calendar', size: 'square', Body: CAL.Agenda, status: () => null },
   nextup: { label: 'Next event', app: 'calendar', size: 'square', Body: CAL.NextUp, status: () => null },
+  // Every list of things to do shows the same combined list: farm chores, Hive Tasks and LearnLeaf together.
+  chores: { ...WIDGETS.chores, label: 'Chores and tasks', Body: TSK.Combined, status: () => null },
+  tasks: { ...WIDGETS.tasks, label: 'To do, all apps', Body: TSK.Combined, status: () => null },
   everything: { label: 'Everything due', app: 'hivetasks', size: 'square', Body: TSK.Combined, status: () => null },
   mytasks: { label: 'My tasks', app: 'hivetasks', size: 'square', Body: TSK.List, status: () => null },
   tasksdue: { label: 'Due today', app: 'hivetasks', size: 'square', Body: TSK.Due, status: () => null },

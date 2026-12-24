@@ -16,6 +16,7 @@
  * Apps on Hive's sign-in may also POST directly from their own address with
  * their Hive token (CORS below), for when they're opened outside Hive.
  */
+import { corsAlso } from '../lib/appCors.mjs';
 import { householdMembers, householdOf, adminRead } from '../lib/household.mjs';
 import { hiveSession } from '../lib/hiveUser.mjs';
 import { isScreen } from '../lib/screens.mjs';
@@ -138,4 +139,4 @@ export async function handle(req, deps = {}) {
   }
 }
 
-export default (req) => handle(req);
+export default corsAlso((req) => handle(req));

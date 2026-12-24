@@ -11,6 +11,7 @@
  *
  * Signed in with your Hive session. Everything here is yours alone.
  */
+import { corsFor } from '../lib/appCors.mjs';
 import Anthropic from '@anthropic-ai/sdk';
 import { contextFor } from '../lib/actions/index.mjs';
 import { FlightError, approve, change, create, load, remove } from '../lib/hiveFlights.mjs';
@@ -54,4 +55,4 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   }
 }
 
-export default (req) => handle(req);
+export default corsFor((req) => handle(req));

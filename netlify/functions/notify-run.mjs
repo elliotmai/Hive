@@ -18,6 +18,6 @@ export default async () => {
   if (!topicSecret() || !admin()) return new Response(null, { status: 204 });
   const out = await runAll(new Date());
   const said = Object.entries(out).map(([k, v]) => `${k} ${JSON.stringify(v)}`).join(', ');
-  if (out.events?.events || out.due?.due || out.learnleaf || out.freeze) console.log('[notify-run]', said);
+  if (out.events?.events || out.due?.due || out.learnleaf || out.freeze || out.taskReminders?.tasks || out.taskReminders?.projects) console.log('[notify-run]', said);
   return new Response(null, { status: 204 });
 };

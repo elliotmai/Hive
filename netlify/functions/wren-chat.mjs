@@ -2,6 +2,7 @@
  * POST /api/wren/chat  { message, history, snapshot } -> { reply, redirected }
  * See netlify/lib/wrenChat.mjs for what this does and the guards that keep chat from steering Wren.
  */
+import { corsFor } from '../lib/appCors.mjs';
 import { ChatOff, allowed, chat } from '../lib/wrenChat.mjs';
 import { json } from '../lib/shared.mjs';
 import { verifySupabaseToken } from '../lib/supabaseToken.mjs';
@@ -43,4 +44,4 @@ export async function handle(req, { verify = verifySupabaseToken, talk = chat, o
   }
 }
 
-export default (req) => handle(req);
+export default corsFor((req) => handle(req));

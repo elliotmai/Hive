@@ -11,6 +11,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { mergeTodos } from '@/lib/agenda';
 import { useIsDesk, useIsPhone } from '@/hooks/useMedia';
 import { useStored } from '@/hooks/useStored';
+import { useMadeApps } from './madeApps';
 import { useTick } from '@/hooks/useTick';
 import { accountsOn, USER_CHANGED, useHiveUser } from './account';
 import { connectGoogle } from './googleConnect';
@@ -70,13 +71,6 @@ const idleOf = (s) => s.idle ?? (s.idleToBoard ? 'board' : 'off');
 // The Brain app loads only when it's opened: most screens never open it.
 // Settings is a big screen most visits never open.
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
-const Brain = lazy(() => import('./Brain').then((m) => ({ default: m.Brain })));
-const Insights = lazy(() => import('./Insights').then((m) => ({ default: m.Insights })));
-const Finances = lazy(() => import('./Finances').then((m) => ({ default: m.Finances })));
-const Workshop = lazy(() => import('./Workshop').then((m) => ({ default: m.Workshop })));
-const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calendar })));
-const Flights = lazy(() => import('./Flights').then((m) => ({ default: m.Flights })));
-const Auctions = lazy(() => import('./Auctions').then((m) => ({ default: m.Auctions })));
 
 const isView = (h) => !!CATALOG[h] && CATALOG[h].frame !== false;
 const viewFromHash = () => viewIn(window.location, isView);
@@ -94,7 +88,10 @@ export function Hive() {
   const [resting, setResting] = useState(() => s.start === 'clock' && !viewFromHash());
 
   const [stored, setStored] = useStored('hive.layout', null);
-  const layout = useMemo(() => normalize(stored ?? defaultLayout(), appIds, widgetIds), [stored]);
+  // Apps made in Live Canvas join the catalog as they go live; `made` changes when they do, and the layout takes them in.
+  const { user, ready, recovering } = useHiveUser();
+  const made = useMadeApps(user?.uid, ready);
+  const layout = useMemo(() => normalize(stored ?? defaultLayout(), appIds, widgetIds), [stored, made]); // eslint-disable-line react-hooks/exhaustive-deps
   const setLayout = useCallback((next) => setStored(typeof next === 'function' ? next(layout) : next), [layout, setStored]);
 
   const [view, setView] = useState(() => viewFromHash() ?? (s.start === 'board' ? 'board' : null));
@@ -143,8 +140,7 @@ export function Hive() {
   // The fridge tablet (opens to the board, or drifts back to it) keeps the icon home unless someone picks the map.
   const mapHome = homeStyle(look, s.start === 'board' || idle === 'board') === 'map';
 
-  // One Hive sign-in, handed to apps in frames as short passes (bridge.js).
-  const { user, ready, recovering } = useHiveUser();
+  // One Hive sign-in (`user`, above), handed to apps in frames as short passes (bridge.js).
   // Back from a reset-password link: go home and ask for the new password.
   useEffect(() => { if (recovering) { setView(null); setSheet('account'); } }, [recovering]);
   const signedIn = useRef(null);
@@ -327,6 +323,12 @@ export function Hive() {
     return () => window.removeEventListener(ASK_EVENT, on);
   }, [leaveApp, desk]);
 
+  // An app made in Live Canvas was archived while it was open here: go home rather than show nothing.
+  useEffect(() => {
+    if (sideRef.current && !CATALOG[sideRef.current]) setSide(null);
+    if (viewRef.current && !CATALOG[viewRef.current]) leaveApp();
+  }, [made, leaveApp]);
+
   // "Connect Google" and the like, from a widget or the board: Hive → Account.
   useEffect(() => {
     const on = (e) => { if (viewRef.current) leaveApp(); setFolder(null); setSheet(accountsOn ? (['email', 'gaccounts'].includes(e?.detail?.page) ? e.detail.page : 'google') : 'settings'); };
@@ -492,53 +494,7 @@ export function Hive() {
         </div>
       )}
 
-      {(view === 'brain' || side === 'brain') && (
-        <div className={`hive-view brain-view${paneOf('brain') ? ` pane-${paneOf('brain')}` : ''}`} data-app-view="brain">
-          <Suspense fallback={null}><Brain onHome={toolHome('brain')} signedIn={!!user} me={user?.uid} myName={user?.name} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'insights' || side === 'insights') && (
-        <div className={`hive-view insights-view${paneOf('insights') ? ` pane-${paneOf('insights')}` : ''}`} data-app-view="insights">
-          <Suspense fallback={null}><Insights onHome={toolHome('insights')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'finances' || side === 'finances') && (
-        // data-private: usage tracking never names anything tapped in here (public/hive-track.js).
-        <div className={`hive-view finances-view${paneOf('finances') ? ` pane-${paneOf('finances')}` : ''}`} data-app-view="finances" data-private="">
-          <Suspense fallback={null}><Finances onHome={toolHome('finances')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'workshop' || side === 'workshop') && (
-        <div className={`hive-view workshop-view${paneOf('workshop') ? ` pane-${paneOf('workshop')}` : ''}`} data-app-view="workshop">
-          <Suspense fallback={null}><Workshop onHome={toolHome('workshop')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'flights' || side === 'flights') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); routes, events and travelers are personal.
-        <div className={`hive-view flights-view${paneOf('flights') ? ` pane-${paneOf('flights')}` : ''}`} data-app-view="flights" data-private="">
-          <Suspense fallback={null}><Flights onHome={toolHome('flights')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'auctions' || side === 'auctions') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); what you watch for is personal.
-        <div className={`hive-view auctions-view${paneOf('auctions') ? ` pane-${paneOf('auctions')}` : ''}`} data-app-view="auctions" data-private="">
-          <Suspense fallback={null}><Auctions onHome={toolHome('auctions')} signedIn={!!user} /></Suspense>
-        </div>
-      )}
-
-      {(view === 'calendar' || side === 'calendar') && (
-        // data-private: usage tracking never names what's tapped in here (public/hive-track.js); event titles are personal.
-        <div className={`hive-view calendar-view${paneOf('calendar') ? ` pane-${paneOf('calendar')}` : ''}`} data-app-view="calendar" data-private="">
-          <Suspense fallback={null}><Calendar onHome={toolHome('calendar')} signedIn={!!user} loginEmail={user?.email || ''} /></Suspense>
-        </div>
-      )}
-
-      {[...new Set([...recent, side].filter(Boolean))].filter((id) => !CATALOG[id]?.native).map((id) => (
+      {[...new Set([...recent, side].filter(Boolean))].filter((id) => CATALOG[id] && !CATALOG[id].native).map((id) => (
         <AppFrame key={id} id={id} visible={view === id || side === id} onHome={goHome} path={paths[id]} ownBar={!!owned[id]} reload={reloads[id] || 0}
           desk={desk} custom={layout.custom} pane={paneOf(id)}
           onPath={(p) => setPaths((x) => ({ ...x, [id]: { path: p, n: (x[id]?.n || 0) + 1 } }))}
