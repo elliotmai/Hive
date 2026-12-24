@@ -190,3 +190,33 @@ test('Hive makes Ticket Booth its key: only the owner can copy it, and Hive acce
   assert.equal(allKeys({}), '');
   delete process.env.NTFY_TOPIC_SECRET;
 });
+
+test('a guest with no Hive account gets their own topic from an app, with no settings in the way', async () => {
+  const { guestTopicFor, guestSubscription } = await import('./notify.mjs');
+  const id = 'abcdefghijklmnop1234';
+  const t = guestTopicFor('kitchenhub', id, 's');
+  assert.match(t, /^hive-g-[A-Za-z0-9_-]{32}$/);
+  assert.notEqual(t, guestTopicFor('wander', id, 's'));
+  assert.notEqual(t, guestTopicFor('kitchenhub', 'zzzzzzzzzzzzzzzzzzzz', 's'));
+  assert.throws(() => guestTopicFor('kitchenhub', 'short', 's'), NotifyError);
+  const { f, sent } = ntfy();
+  const to = await target({ guest: id }, { app: 'kitchenhub' });
+  assert.deepEqual(to, { guest: { app: 'kitchenhub', id } });
+  const out = await notify(to, { message: 'Dinner at 6' }, { f, secret: 's' });
+  assert.deepEqual(out, { sent: 1, failed: 0, queued: 0, skipped: 0 });
+  assert.equal(sent[0].body.topic, t);
+  assert.equal(guestSubscription('kitchenhub', id, 's').topic, t);
+});
+
+test('the guest endpoint needs an app key and answers an app page’s own address', async () => {
+  const keys = 'kitchenhub=' + 'k'.repeat(30);
+  const post = (headers = {}, body = { id: 'abcdefghijklmnop1234' }) => new Request('https://hive.example/api/notify/guest', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  process.env.NTFY_TOPIC_SECRET = 's'; process.env.HIVE_NOTIFY_KEYS = keys;
+  try {
+    assert.equal((await handle(post())).status, 401);
+    const ok = await handle(post({ 'x-hive-notify-key': 'k'.repeat(30) }));
+    assert.equal(ok.status, 200);
+    assert.match((await ok.json()).web, /ntfy\.sh\/hive-g-/);
+    assert.equal((await handle(post({ 'x-hive-notify-key': 'k'.repeat(30) }, { id: 'x' }))).status, 400);
+  } finally { delete process.env.NTFY_TOPIC_SECRET; delete process.env.HIVE_NOTIFY_KEYS; }
+});
