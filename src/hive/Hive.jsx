@@ -18,7 +18,7 @@ import { connectGoogle } from './googleConnect';
 import { connectRequest } from './googleReturn';
 import { useBrainBadge } from './brainBadge';
 import { rememberJoinCode } from './joinCode';
-import { announce, listenForBusy, listenForChrome, listenForClose, listenForUsage, startBridge } from './bridge';
+import { announce, listenForBusy, listenForChrome, listenForClose, listenForUsage, startBridge, announceFace, startFaceHints } from './bridge';
 import { ContextMenu } from './Menu';
 import { FrameAsk } from './FrameAsk';
 import { ArrowClockwise, ArrowRight, ArrowSquareOut, House, SquareSplitHorizontal, X } from '@phosphor-icons/react';
@@ -149,6 +149,7 @@ export function Hive() {
   // (Hive reopened on #learnleaf) is answered once it has, not told "signed out".
   signedIn.current = ready ? !!user?.verified : null;
   useEffect(() => startBridge(() => signedIn.current), []);
+  useEffect(() => startFaceHints(), []);
   const firstAnnounce = useRef(true);
   useEffect(() => {
     if (!ready) return;
@@ -210,6 +211,8 @@ export function Hive() {
   // Household screen: who's looking, for the board and the home screen's header (src/hive/useFaceSwitch.js).
   const [teaching, setTeaching] = useState(false);
   const faces = useFaceSwitch(data?.screen?.people || null, { hold: teaching });
+  const onScreen = Boolean(data?.screen), faceId = faces.person?.id;
+  useEffect(() => { announceFace(faceId, onScreen); }, [faceId, onScreen]);
   const now = new Date(useTick(30000));
   const minute = Math.floor(now.getTime() / 60000);
   const sig = useMemo(() => ({ ...signals(data, now), folksSoon: null }), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps

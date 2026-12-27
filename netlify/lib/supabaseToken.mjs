@@ -54,6 +54,7 @@ export async function verifySupabaseToken(token, { url = projectUrl(), keys = ()
     email: claims.email || null,
     email_verified: Boolean(claims.email) && meta.email_verified !== false,
     name: meta.display_name || meta.full_name || meta.name || null,
+    session_id: typeof claims.session_id === 'string' ? claims.session_id : null,
     screen: typeof claims.app_metadata?.hive_screen === 'string' ? claims.app_metadata.hive_screen : null,
   };
 }
