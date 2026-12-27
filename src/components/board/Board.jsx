@@ -69,6 +69,7 @@ export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
   // once it began after the tick had landed: one that began earlier may carry the app's old answer,
   // which would put the row back and make the tap look lost.
   const sentAt = useRef({});
+  const sendSeq = useRef({});
   const reload = useCallback(async () => {
     const began = Date.now();
     const d = await loadBoard();
@@ -158,14 +159,17 @@ export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
   /** Tell the app; on failure, put the row back and say so. */
   const sendLive = async (key, path, body, revertMsg) => {
     sentAt.current[key] = Infinity;
+    const seq = (sendSeq.current[key] = (sendSeq.current[key] || 0) + 1);
     setOverrides((o) => ({ ...o, [key]: Object.values(body)[0] }));
     // A tick is "set it to this", so asking twice is safe. The first ask often meets a cold app or
     // a dropped connection; one more try after a breath saves the second tap.
     let r = await callApi(path, { method: 'POST', body });
-    if (!r.ok && (r.status === 0 || r.status >= 500)) {
+    // Not if the row was tapped again meanwhile: a late retry must not undo the newer tap.
+    if (!r.ok && (r.status === 0 || r.status >= 500) && sendSeq.current[key] === seq) {
       await new Promise((res) => setTimeout(res, 600));
-      r = await callApi(path, { method: 'POST', body });
+      if (sendSeq.current[key] === seq) r = await callApi(path, { method: 'POST', body });
     }
+    if (sendSeq.current[key] !== seq) return r.ok; // a newer tap owns this row now
     sentAt.current[key] = Date.now();
     if (!r.ok) {
       delete sentAt.current[key];
