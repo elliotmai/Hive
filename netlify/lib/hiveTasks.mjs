@@ -18,6 +18,7 @@
  *
  * Outside calls take `f` (fetch) for the tests.
  */
+import { denFor } from './finances.mjs';
 import { tokenFor } from './googleAccounts.mjs';
 import { householdOf } from './household.mjs';
 
@@ -250,6 +251,50 @@ export async function householdAccount(ctx) {
   return rows.find((a) => /^(household|ranch)@/i.test(a.email)) || (rows.length === 1 ? rows[0] : null);
 }
 
+/** Shared accounts that are nobody's own (ranch@ and its aliases): a person's tasks never go on these. */
+const SHARED_ADDRESS = /^(household|ranch|galaxyfarm|chickens|orders)@/i;
+
+/**
+ * The Google account an assigned task should live on: the assignee's own (their
+ * sign-in address when it is linked, else their first linked account that isn't a
+ * shared ranch address), as them. Returns { account, name }; `account` is null when
+ * they have no account linked with Tasks on. Reading someone's own account list
+ * writes nothing: "share with household" only decides what the household can see of
+ * their personal tasks, and a household task is the household's anyway.
+ */
+export async function assigneeAccount(ctx, assigneeId, { members, contextOf, cache } = {}) {
+  if (cache?.has(assigneeId)) return cache.get(assigneeId);
+  const people = members ? await members(ctx.person.uid).catch(() => []) : [];
+  const m = people.find((x) => x.id === assigneeId) || { id: assigneeId, email: '', name: 'They' };
+  const actor = assigneeId === ctx.person.uid ? ctx : (contextOf ? contextOf({ uid: m.id, email: m.email, email_verified: true, name: m.name }) : null);
+  let account = null;
+  if (actor) {
+    const rows = await actor.as((tx) => tx`select id, email from google.accounts where status = 'ok' and tasks_on order by created_at`).catch(() => []);
+    account = rows.find((a) => m.email && a.email.toLowerCase() === m.email.toLowerCase()) || rows.find((a) => !SHARED_ADDRESS.test(a.email)) || null;
+  }
+  const out = { account, name: m.name || 'They' };
+  cache?.set(assigneeId, out);
+  return out;
+}
+
+/**
+ * Someone who can use this Google account: the asker when it is theirs, else the
+ * household member who owns it (a tick by a housemate or a household screen still
+ * has to reach Google). Account rows are private to their owner, so this asks each
+ * person as themselves. Returns a context, or null when nobody here owns it.
+ */
+export async function actorFor(ctx, accountId, { members, contextOf } = {}) {
+  const sees = (c) => c.as((tx) => tx`select id from google.accounts where id = ${accountId}`).then((rows) => rows.length > 0).catch(() => false);
+  if (await sees(ctx)) return ctx;
+  if (!members || !contextOf) return null;
+  for (const m of await members(ctx.person.uid).catch(() => [])) {
+    if (m.id === ctx.person.uid) continue;
+    const c = contextOf({ uid: m.id, email: m.email, email_verified: true, name: m.name });
+    if (await sees(c)) return c;
+  }
+  return null;
+}
+
 /**
  * Where a task ends up after a change: its status, project, household and
  * assignee, worked out from what it is now (`cur`) and what was asked (`f`).
@@ -315,6 +360,7 @@ export async function createTask(ctx, input, deps = {}) {
   const ids = [];
   let houseAcct; // looked up once, only if a household task needs it
   const projectCache = new Map();
+  const assignees = new Map();
   // Work out where each lands first, then save them all in one go: every separate database call costs a round trip.
   const placed = [];
   for (const t of list) {
@@ -325,6 +371,11 @@ export async function createTask(ctx, input, deps = {}) {
     // Household tasks live on the household Google account (when one is linked), whatever account was picked.
     if (at.household_id && houseAcct === undefined) houseAcct = await householdAccount(ctx);
     at.account = at.household_id ? (houseAcct || null) : account;
+    // Given to a person: it goes on their Google account; with none linked it stays on the household one.
+    if (at.household_id && at.assignee_id) {
+      const r = await assigneeAccount(ctx, at.assignee_id, { ...deps, cache: assignees });
+      if (r.account) at.account = r.account; else at.missing = r.name;
+    }
     placed.push([t, at]);
   }
   const rows = await ctx.as(async (tx) => {
@@ -337,8 +388,9 @@ export async function createTask(ctx, input, deps = {}) {
     return made;
   });
   ids.push(...rows);
-  for (const [t, at] of placed) {
+  for (const [i, [t, at]] of placed.entries()) {
     if (at.household_id && at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title, deps);
+    if (at.missing) await logEvent(ctx, ids[i], 'google', `${at.missing} has no Google account linked, so this stays on the household one.`);
   }
   // Tasks saved before Claude's reading reached the page get their project afterwards, off the save path.
   if (input.autosort) {
@@ -383,19 +435,28 @@ export async function changeTask(ctx, input, deps = {}) {
   const id = input.id;
   if (!id) throw new TaskError(400, 'Which task?');
   const t = taskFields(input, { partial: true });
-  const [cur] = await ctx.as((tx) => tx`select id, title, notes, due, done, account_id, google_id, household_id, assignee_id, project_id, status, shared, remind_at
+  const [cur] = await ctx.as((tx) => tx`select id, title, notes, due, done, account_id, google_id, list_id, household_id, assignee_id, project_id, status, shared, remind_at
     from tasks.items where id = ${id} and not deleted`);
   if (!cur) throw new TaskError(404, 'That task is gone.');
   const at = await place(ctx, cur, t, deps);
   const going = at.household_id && !cur.household_id;
   // A household task is kept on the household Google account; a private one on a personal account stays where it is.
   const house = at.household_id ? await householdAccount(ctx) : null;
-  const acctId = at.household_id ? (house?.id ?? cur.account_id ?? null) : cur.account_id;
-  if (going && cur.account_id && cur.account_id !== house?.id) {
+  // Given to a person (or taken back to the household): the task moves to their Google account, or back to the household one.
+  let target = house, missing = null;
+  const reassigned = Boolean(at.household_id) && (going || at.assignee_id !== cur.assignee_id);
+  if (reassigned && at.assignee_id) {
+    const r = await assigneeAccount(ctx, at.assignee_id, deps);
+    if (r.account) target = r.account; else { target = null; missing = r.name; }
+  }
+  const acctId = !at.household_id ? cur.account_id : going ? (target?.id ?? house?.id ?? null) : reassigned ? (target?.id ?? cur.account_id ?? house?.id ?? null) : (cur.account_id ?? house?.id ?? null);
+  const moved = Boolean(cur.account_id) && !going && acctId !== cur.account_id;
+  if (going && cur.account_id && cur.account_id !== acctId) {
     // A task on a personal Google account can't be shared: make a household copy (on the household account) and take the original off Google.
     const [copy] = await ctx.as((tx) => tx`insert into tasks.items (title, notes, due, shared, status, done, done_at, project_id, household_id, assignee_id, remind_at, account_id)
-      values (${t.title ?? cur.title}, ${t.notes ?? cur.notes ?? ''}, ${'due' in t ? t.due : dayOf(cur.due)}, false, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}, ${'remind_at' in t ? t.remind_at : cur.remind_at ?? null}, ${house?.id ?? null}) returning id`);
-    if (house) await afterSave(deps, trySync(ctx, house.id, deps));
+      values (${t.title ?? cur.title}, ${t.notes ?? cur.notes ?? ''}, ${'due' in t ? t.due : dayOf(cur.due)}, false, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}, ${'remind_at' in t ? t.remind_at : cur.remind_at ?? null}, ${acctId ?? null}) returning id`);
+    if (missing) await logEvent(ctx, copy.id, 'google', `${missing} has no Google account linked, so this stays on the household one.`);
+    if (acctId) await afterSave(deps, trySync(ctx, acctId, deps));
     await deleteTask(ctx, { id }, deps);
     await logEvent(ctx, copy.id, 'created', 'Moved from Google Tasks');
     if (at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title ?? cur.title, deps);
@@ -412,6 +473,9 @@ export async function changeTask(ctx, input, deps = {}) {
       household_id = ${at.household_id},
       assignee_id = ${at.assignee_id},
       account_id = ${acctId},
+      google_id = case when ${moved} then null else google_id end,
+      list_id = case when ${moved} then null else list_id end,
+      synced_at = case when ${moved} then null else synced_at end,
       shared = coalesce(${t.shared ?? null}, shared),
       remind_at = case when ${'remind_at' in t} then ${t.remind_at ?? null}::timestamptz else remind_at end,
       reminded_at = case when ${'remind_at' in t} then null else reminded_at end,
@@ -422,8 +486,28 @@ export async function changeTask(ctx, input, deps = {}) {
     await logEvent(ctx, id, 'owner', at.assignee_id || 'household');
     if (at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title ?? cur.title, deps);
   }
-  if (acctId) await afterSave(deps, trySync(ctx, acctId, deps));
+  if (missing) await logEvent(ctx, id, 'google', `${missing} has no Google account linked, so this stays where it is.`);
+  if (moved) {
+    // Create it on the new account first; the old Google copy goes only after that worked.
+    const tomb = cur.google_id ? await ctx.as(async (tx) => {
+      const [row] = await tx`insert into tasks.items (title, notes, household_id, status, account_id, google_id, list_id, deleted, updated_at, synced_at)
+        values (${cur.title}, '', ${cur.household_id}, ${cur.status}, ${cur.account_id}, ${cur.google_id}, ${cur.list_id}, true, now() - interval '1 second', now()) returning id`;
+      return row?.id;
+    }).catch((e) => { console.warn('[tasks move]', e.message); return null; }) : null;
+    await afterSave(deps, finishMove(ctx, { id, to: acctId, from: cur.account_id, tomb }, deps));
+  } else if (acctId) await afterSave(deps, trySync(ctx, acctId, deps));
   return { ok: true };
+}
+
+/** The second half of moving a task to another Google account: once the new one has it, the old one lets go. */
+async function finishMove(ctx, { id, to, from, tomb }, deps) {
+  await trySync(ctx, to, deps);
+  const [row] = await ctx.as((tx) => tx`select google_id from tasks.items where id = ${id}`).catch(() => []);
+  if (!row?.google_id) return; // not on the new account yet: the old copy stays, nothing is lost
+  if (tomb) {
+    await ctx.as((tx) => tx`update tasks.items set updated_at = now() where id = ${tomb}`).catch(() => {});
+    await trySync(ctx, from, deps);
+  }
 }
 
 /** Change several tasks the same way: { ids, ...fields }. Returns { ok, ids } (new ids where a task was copied). */
@@ -528,22 +612,45 @@ export async function changeProject(ctx, input) {
 export async function push(ctx, account, token, { f = fetch } = {}) {
   const rows = await ctx.as((tx) => tx`select id, title, notes, due, done, list_id, google_id, deleted from tasks.items
     where account_id = ${account.id} and (google_id is null or synced_at is null or updated_at > synced_at) limit 200`);
-  let sent = 0;
+  let sent = 0, failed = 0;
+  // One task Google refuses must not hold the rest back: each is tried on its own and the failed ones wait for the next sync.
   for (const r of rows) {
-    if (r.deleted) {
-      if (r.google_id) await g(f, token, 'DELETE', `/lists/${encodeURIComponent(r.list_id || '@default')}/tasks/${encodeURIComponent(r.google_id)}`);
-      await ctx.as((tx) => tx`delete from tasks.items where id = ${r.id}`);
-    } else if (!r.google_id) {
-      const made = await g(f, token, 'POST', '/lists/@default/tasks', toGoogle(r));
-      const listId = '@default';
-      await ctx.as((tx) => tx`update tasks.items set google_id = ${made.id}, list_id = ${listId}, synced_at = clock_timestamp() where id = ${r.id}`);
-    } else {
-      await g(f, token, 'PATCH', `/lists/${encodeURIComponent(r.list_id || '@default')}/tasks/${encodeURIComponent(r.google_id)}`, toGoogle(r));
-      await ctx.as((tx) => tx`update tasks.items set synced_at = clock_timestamp() where id = ${r.id}`);
+    try {
+      if (r.deleted) {
+        if (r.google_id) await g(f, token, 'DELETE', `/lists/${encodeURIComponent(r.list_id || '@default')}/tasks/${encodeURIComponent(r.google_id)}`);
+        await ctx.as((tx) => tx`delete from tasks.items where id = ${r.id}`);
+      } else if (!r.google_id) {
+        const made = await g(f, token, 'POST', '/lists/@default/tasks', toGoogle(r));
+        const listId = '@default';
+        await ctx.as((tx) => tx`update tasks.items set google_id = ${made.id}, list_id = ${listId}, synced_at = clock_timestamp() where id = ${r.id}`);
+      } else {
+        const url = `/lists/${encodeURIComponent(r.list_id || '@default')}/tasks/${encodeURIComponent(r.google_id)}`;
+        // Google is the source of truth: if its copy changed after Hive's, take Google's instead of overwriting it.
+        const theirs = await g(f, token, 'GET', url).catch((e) => { if (e.google === 404 || e.google === 410) return { deleted: true }; throw e; });
+        if (theirs.deleted) { await ctx.as((tx) => tx`delete from tasks.items where id = ${r.id}`); continue; }
+        if (theirs.updated && r.updated_at && new Date(theirs.updated) > new Date(r.updated_at)) {
+          await takeFromGoogle(ctx, r.id, theirs, r.list_id);
+          continue;
+        }
+        await g(f, token, 'PATCH', url, toGoogle(r));
+        await ctx.as((tx) => tx`update tasks.items set synced_at = clock_timestamp() where id = ${r.id}`);
+      }
+      sent++;
+    } catch (e) {
+      failed++;
+      console.warn('[tasks push]', r.id, e.status || '', e.message);
     }
-    sent++;
   }
-  return sent;
+  return failed ? { sent, failed } : sent;
+}
+
+/** Put Google's version of a task into the Hive row that is waiting on a push. */
+async function takeFromGoogle(ctx, id, t, listId) {
+  const done = t.status === 'completed';
+  const doneAt = done ? iso(t.completed || t.updated) : null;
+  await ctx.as((tx) => tx`update tasks.items set title = ${clip(t.title, 500) || 'Untitled'}, notes = ${clip(t.notes, 8000)}, due = ${dayOf(t.due)},
+      done = ${done}, done_at = ${doneAt}, status = case when ${done} then 'done' when status = 'done' then 'todo' else status end, list_id = ${listId}, updated_at = now(), synced_at = clock_timestamp() + interval '1 millisecond'
+    where id = ${id}`);
 }
 
 /** Take what changed in Google into Hive. A task with a change waiting to go out is left alone. */
@@ -601,9 +708,9 @@ export async function syncAccount(ctx, account, { f = fetch, den } = {}) {
   if (!got) return { skipped: true };
   try {
     const token = await tokenFor(ctx, account.id, { f, den });
-    const sent = await push(ctx, account, token, { f });
+    const pushed = await push(ctx, account, token, { f });
     const took = await pull(ctx, account, token, { f });
-    return { sent, took };
+    return typeof pushed === 'object' ? { ...pushed, took } : { sent: pushed, took };
   } finally {
     await ctx.as((tx) => tx`update google.accounts set tasks_syncing_at = null where id = ${account.id}`).catch(() => {});
   }
@@ -620,14 +727,19 @@ async function afterSave(deps, work) {
 }
 
 /** Right after a change: best effort. If another sync is running, try again shortly; a failure leaves the change waiting for the next sync. */
-async function trySync(ctx, accountId, { f = fetch, den, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+async function trySync(ctx, accountId, { f = fetch, den, members, contextOf, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   try {
+    // The account may be a housemate's (ranch@ belongs to whoever linked it): sync it as its owner, so a tick from anyone reaches Google.
+    const actor = await actorFor(ctx, accountId, { members, contextOf });
+    if (!actor) { console.warn('[tasks sync] nobody here owns account', accountId); return false; }
+    const useDen = actor === ctx || !actor.fetchApp ? den : denFor(actor);
     for (let i = 0; i < 3; i++) {
-      const r = await syncAccount(ctx, { id: accountId }, { f, den });
-      if (!r.skipped) return;
+      const r = await syncAccount(actor, { id: accountId }, { f, den: useDen });
+      if (!r.skipped) return true;
       await wait(1500);
     }
   } catch (e) { console.error('[tasks sync]', e.message); }
+  return false;
 }
 
 /** Sync every working account with Tasks on. Returns problems to show, never throws for one account. */
@@ -650,6 +762,8 @@ export async function adoptHouseholdTasks(ctx) {
 export async function syncAll(ctx, { f = fetch, den } = {}) {
   f = withTimeout(f, 8000);
   await adoptHouseholdTasks(ctx).catch((e) => console.warn('[tasks adopt]', e.message));
+  // A task moved to another Google account leaves its old Google copy behind until the new one has it; if that second step never ran, let go of it now.
+  await ctx.as((tx) => tx`update tasks.items set updated_at = now() where deleted and google_id is not null and updated_at <= synced_at and synced_at < now() - interval '15 minutes'`).catch(() => {});
   const accounts = await ctx.as((tx) => tx`select id, email from google.accounts where status = 'ok' and tasks_on order by created_at`);
   const problems = [];
   await Promise.all(accounts.map(async (a) => {

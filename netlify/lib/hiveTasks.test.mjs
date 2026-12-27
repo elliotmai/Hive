@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seal } from './finances.mjs';
-import { TaskError, autoSort, readOwner, createTask, syncAccount, deleteTask, pull, push, syncAll, taskFields } from './hiveTasks.mjs';
+import { TaskError, actorFor, assigneeAccount, autoSort, readOwner, createTask, syncAccount, deleteTask, pull, push, syncAll, taskFields } from './hiveTasks.mjs';
 
 process.env.HIVE_SIGNING_KEY = 'test-signing-key-for-tasks';
 process.env.GOOGLE_CLIENT_SECRET = 'test-secret';
@@ -21,6 +21,7 @@ function google(tasks = []) {
     if (method === 'POST') { const t = { id: `g${state.next++}`, updated: new Date().toISOString(), ...JSON.parse(init.body) }; state.tasks.push(t); return json(t); }
     if (method === 'PATCH') { const t = state.tasks.find((x) => x.id === decodeURIComponent(m[2])); Object.assign(t, JSON.parse(init.body), { updated: new Date().toISOString() }); return json(t); }
     if (method === 'DELETE') { state.tasks = state.tasks.filter((x) => x.id !== decodeURIComponent(m[2])); return json({}); }
+    if (m?.[2]) { const t = state.tasks.find((x) => x.id === decodeURIComponent(m[2])); return t ? json(t) : json({}, false, 404); }
     return json({ items: state.tasks });
   };
   return Object.assign(f, { state });
@@ -55,6 +56,7 @@ function store(rows = []) {
     }
     if (/update google.accounts set tasks_syncing_at = clock_timestamp/.test(sql)) { if (db.locked) return Promise.resolve([]); db.locked = true; return Promise.resolve([{ id: ACC.id }]); }
     if (/update google.accounts set tasks_syncing_at = null/.test(sql)) { db.locked = false; return Promise.resolve([]); }
+    if (/select id from google.accounts where id/.test(sql)) return Promise.resolve([{ id: v[0] }]);
     if (/from google.accounts where id = .* and tasks_on/.test(sql)) return Promise.resolve([{ id: ACC.id, email: ACC.email }]);
     if (/select id, email, status, token_cipher/.test(sql)) return Promise.resolve([{ id: ACC.id, email: ACC.email, status: 'ok', token_cipher: seal('refresh') }]);
     if (/update tasks.items set deleted = true/.test(sql)) { find(v[0]).deleted = true; find(v[0]).updated_at = new Date(); return Promise.resolve([]); }
@@ -346,4 +348,47 @@ test('createTask with autosort answers first and sorts later', async () => {
   await createTask(ctx, { title: 'Fix gate', autosort: true }, deps({ later: (p) => { work = p; }, pick: async () => null }));
   assert.ok(work, 'sorting handed to later()');
   await work;
+});
+
+test('push: one task Google refuses does not hold the rest back; the next sync tries it again', async () => {
+  const f0 = google([{ id: 'g1', title: 'a', status: 'needsAction', updated: '2026-01-01T00:00:00Z' }, { id: 'g2', title: 'b', status: 'needsAction', updated: '2026-01-01T00:00:00Z' }]);
+  const f = async (url, init = {}) => (init.method === 'PATCH' && String(url).includes('/g1') ? json({}, false, 500) : f0(url, init));
+  const ctx = store([
+    { id: 'a', title: 'a', google_id: 'g1', list_id: 'L1', done: true, synced_at: new Date(500), updated_at: new Date() },
+    { id: 'b', title: 'b', google_id: 'g2', list_id: 'L1', done: true, synced_at: new Date(500), updated_at: new Date() },
+  ]);
+  const out = await push(ctx, ACC, 'tok', { f });
+  assert.deepEqual(out, { sent: 1, failed: 1 });
+  assert.equal(f0.state.tasks.find((t) => t.id === 'g2').status, 'completed');
+  assert.ok(ctx.db.rows.find((r) => r.id === 'a').synced_at < ctx.db.rows.find((r) => r.id === 'a').updated_at, 'the failed one stays pending');
+});
+
+test('push: a task changed in Google after Hive last changed it is not overwritten', async () => {
+  const f = google([{ id: 'g1', title: 'Renamed in Google', status: 'needsAction', updated: new Date().toISOString() }]);
+  const ctx = store([{ id: 'a', title: 'Old name', google_id: 'g1', list_id: 'L1', done: false, synced_at: new Date(500), updated_at: new Date(900) }]);
+  await push(ctx, ACC, 'tok', { f });
+  assert.ok(!f.state.seen.some((s) => s.startsWith('PATCH')), 'Google keeps its newer copy');
+});
+
+test('a housemate\'s tick reaches Google through the account owner', async () => {
+  const asks = [];
+  const mk = (uid, owns) => ({ person: { uid }, as: (fn) => fn((strings, ...v) => { asks.push(`${uid}:${strings.join('?').replace(/\s+/g, ' ').slice(0, 40)}`); return Promise.resolve(owns ? [{ id: v[0] }] : []); }) });
+  const nate = mk('nate', false), eli = mk('eli', true);
+  const members = async () => [{ id: 'nate', name: 'Nate' }, { id: 'eli', name: 'Eli', email: 'eli@x.com' }];
+  const actor = await actorFor(nate, 'ranch-acct', { members, contextOf: (p) => (p.uid === 'eli' ? eli : nate) });
+  assert.equal(actor, eli);
+  assert.equal(await actorFor(nate, 'ranch-acct', { members, contextOf: () => nate }), null, 'nobody owns it: no actor');
+});
+
+test('an assigned task goes on the assignee\'s own account, never a shared ranch address; none linked is said', async () => {
+  const mkCtx = (uid, rows) => ({ person: { uid }, as: (fn) => fn(() => Promise.resolve(rows)) });
+  const accts = [{ id: 'r1', email: 'ranch@flyingdoublemranch.com' }, { id: 'e1', email: 'eli@gmail.com' }, { id: 'e2', email: 'eli.second@gmail.com' }];
+  const members = async () => [{ id: 'eli', name: 'Eli', email: 'eli@gmail.com' }, { id: 'nate', name: 'Nate', email: 'nate@gmail.com' }];
+  const contexts = { eli: mkCtx('eli', accts), nate: mkCtx('nate', []) };
+  const me = mkCtx('nate', []);
+  const got = await assigneeAccount(me, 'eli', { members, contextOf: (p) => contexts[p.uid] });
+  assert.equal(got.account.id, 'e1', 'their sign-in address wins over ranch@');
+  const none = await assigneeAccount(mkCtx('eli', accts), 'nate', { members, contextOf: (p) => contexts[p.uid] });
+  assert.equal(none.account, null);
+  assert.equal(none.name, 'Nate');
 });
