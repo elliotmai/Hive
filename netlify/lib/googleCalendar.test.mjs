@@ -99,6 +99,20 @@ test('household: only other members\' shared accounts are read, as them', async 
   assert.ok(!contexts[UID].calls.some((s) => /share_household/.test(s)));
 });
 
+test('a household screen reads only what people share, never an account of its own', async () => {
+  const SCREEN = '77777777-2222-3333-4444-555555555555';
+  const OTHER = '99999999-2222-3333-4444-555555555555';
+  const row = { id: 'b1', email: 'ranch@x.com', color: 'plum', token_cipher: seal('r'.repeat(30)) };
+  const screenCtx = ctxFor([], { uid: SCREEN, name: 'Kitchen screen', screen: 'h1' });
+  const contexts = { [OTHER]: ctxFor([row], { uid: OTHER, name: 'Sam' }) };
+  const f = google({ cals: [{ id: 'c', summary: 'Cal', primary: true, accessRole: 'owner', selected: true }], events: { c: [{ id: '1', summary: 'Vet', start: { dateTime: '2026-12-04T12:00:00Z' }, end: { dateTime: '2026-12-04T13:00:00Z' } }] } });
+  const out = await load(screenCtx, { from: '2026-12-01', to: '2026-12-08', screen: true }, { f, members: async () => [{ id: OTHER, name: 'Sam', email: 's@x.com' }], contextOf: (p) => contexts[p.uid] });
+  assert.equal(out.events.length, 1);
+  assert.equal(out.screen, true);
+  assert.equal(screenCtx.calls.length, 0); // the screen's own (empty) account list is never read
+  assert.ok(contexts[OTHER].calls.some((s) => /share_household/.test(s)));
+});
+
 import { changeEvent, createEvent, deleteEvent, eventBody, writableCalendars } from './googleCalendar.mjs';
 
 test('event bodies: all-day end is the day after, timed needs a zone, bad input is a 400', () => {

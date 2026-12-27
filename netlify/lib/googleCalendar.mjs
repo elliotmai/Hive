@@ -119,11 +119,12 @@ export async function readOwner(ctx, owner, days, { f = fetch, den, only = false
  * set. `members(uid)` lists the household (people only); `contextOf(person)`
  * acts as one of them.
  */
-export async function load(ctx, { from, to, household = false }, { f = fetch, den, members, contextOf } = {}) {
+export async function load(ctx, { from, to, household = false, screen = false }, { f = fetch, den, members, contextOf } = {}) {
   const days = range(from, to);
   const me = { name: ctx.person.name || '', me: true };
-  const jobs = [readOwner(ctx, me, days, { f, den })];
-  if (household && members && contextOf) {
+  // A household screen has no calendar of its own: it shows only what the household's people share (the household calendar).
+  const jobs = screen ? [] : [readOwner(ctx, me, days, { f, den })];
+  if ((household || screen) && members && contextOf) {
     for (const m of await members(ctx.person.uid)) {
       if (m.id === ctx.person.uid) continue;
       const mctx = contextOf({ uid: m.id, email: m.email, email_verified: true, name: m.name });
@@ -132,7 +133,7 @@ export async function load(ctx, { from, to, household = false }, { f = fetch, de
   }
   const parts = await Promise.all(jobs);
   const events = parts.flatMap((p) => p.events).sort((x, y) => x.start.localeCompare(y.start) || x.title.localeCompare(y.title));
-  return { events, problems: parts.flatMap((p) => p.problems), accounts: parts[0].accounts };
+  return { events, problems: parts.flatMap((p) => p.problems), accounts: parts[0]?.accounts ?? 0, ...(screen ? { screen: true } : {}) };
 }
 
 /* ---------------------------------------------------------- writing -- */
