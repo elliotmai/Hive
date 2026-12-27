@@ -12,6 +12,7 @@ create table if not exists core.face_sessions (
 );
 create index if not exists face_sessions_screen_recent on core.face_sessions (screen_id, created_at desc);
 alter table core.face_sessions enable row level security; -- no policies: the service role only
+grant select, insert, delete on core.face_sessions to service_role;
 
 -- Is this request's session one a face made? Read by Journal's policies below.
 create or replace function core.is_face_session() returns boolean
