@@ -9,7 +9,7 @@ export const WHATS_NEW = [
     version: '2026.12.27.1',
     date: 'December 2026',
     items: [
-      'Household screens can open Tasks now. They show the household’s tasks and backlog, never anyone’s personal ones, and new tasks added on a screen go to the household Google account the next time someone opens Tasks.',
+      'Household screens can open Tasks now. They show the household’s tasks and backlog plus each person’s own tasks (never their Google accounts), and new tasks added on a screen go to the household Google account the next time someone opens Tasks.',
     ],
   },
   {

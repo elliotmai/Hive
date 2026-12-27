@@ -158,6 +158,20 @@ export async function load(ctx, { household = false } = {}, { members, contextOf
   return { tasks: [...mine, ...others.flat()], accounts };
 }
 
+/**
+ * What a household screen shows besides the household's own tasks: every
+ * person of its household, each with their own tasks (private ones too). Only
+ * the tasks: nothing that points at a Google account (which one, its color,
+ * Google's ids) leaves the server.
+ */
+export async function loadForScreen(ctx, { members, contextOf } = {}) {
+  if (!members || !contextOf) return { tasks: [], accounts: [] };
+  const people = await members(ctx.person.uid).catch(() => []);
+  const lists = await Promise.all(people.map((m) => readOwner(contextOf({ uid: m.id, email: m.email, email_verified: true, name: m.name }), { name: m.name, me: false }).catch(() => [])));
+  const tasks = lists.flat().map(({ account, account_id, google_id, color, pending, ...t }) => ({ ...t, account: null, account_id: null, color: null, pending: false }));
+  return { tasks, accounts: [] };
+}
+
 /** Projects this person can use: the household's and their own private ones. */
 export async function listProjects(ctx, { archived = false } = {}) {
   return ctx.as((tx) => tx`select id, name, color, icon, household_id, archived, sort, user_id, remind_at
@@ -186,8 +200,8 @@ export async function loadBoard(ctx, opts = {}, deps = {}) {
   const { members, contextOf, hid = householdOf } = deps;
   const uid = ctx.person.uid;
   // Every read starts at once; each database call costs a round trip, so doing them one after another made a reload take seconds.
-  // A household screen is nobody's: it sees the household's tasks only, never a person's own or their Google accounts.
-  const [base, householdId, listed] = await Promise.all([opts.screen ? { tasks: [], accounts: [] } : load(ctx, opts, { members, contextOf }), Promise.resolve(hid(uid)).catch(() => null), listProjects(ctx)]);
+  // A household screen is nobody's: it sees the household's tasks and each housemate's own, never their Google accounts.
+  const [base, householdId, listed] = await Promise.all([opts.screen ? loadForScreen(ctx, { members, contextOf }) : load(ctx, opts, { members, contextOf }), Promise.resolve(hid(uid)).catch(() => null), listProjects(ctx)]);
   let projects = listed;
   let people = [];
   let pool = [];
@@ -206,7 +220,7 @@ export async function loadBoard(ctx, opts = {}, deps = {}) {
     tasks: [...base.tasks, ...pool],
     projects,
     members: people.map((m) => ({ id: m.id, name: m.name })),
-    me: { id: uid, name: ctx.person.name || '', householdId: householdId || null },
+    me: { id: uid, name: ctx.person.name || '', householdId: householdId || null, ...(opts.screen ? { screen: true } : {}) },
   };
 }
 
