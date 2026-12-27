@@ -63,10 +63,12 @@ export async function itemsFor(ev, look) {
       const who = ev.actor ? await look.name(ev.actor) : 'Someone';
       return [{ to: r.user_id, app: 'wander', group: `added:${r.trip_id}`, title: name, line: `${who} added you to ${name}`, click, tags: ['airplane'] }];
     }
-    if (ev.kind === 'activity') {
+    // 'activity_private' is about an event only some of them can see (wander.event_viewers).
+    if (ev.kind === 'activity' || (ev.kind === 'activity_private' && Array.isArray(r.viewers))) {
+      const allowed = (uid) => ev.kind === 'activity' || r.viewers.includes(uid);
       const who = r.actor_name || (ev.actor ? await look.name(ev.actor) : 'Someone');
       const line = r.entity === 'poll' ? `${who} started a poll: ${lowerFirst(r.summary || 'vote in Wander')}` : `${who} ${lowerFirst(r.summary || 'changed the trip')}`;
-      return (trip?.members || []).filter(not).map((to) => ({ to, app: 'wander', group: `trip:${r.trip_id}`, title: name, line, click, tags: ['airplane'] }));
+      return (trip?.members || []).filter(not).filter(allowed).map((to) => ({ to, app: 'wander', group: `trip:${r.trip_id}`, title: name, line, click, tags: ['airplane'] }));
     }
   }
   if (ev.app === 'den' && ev.kind === 'answered' && r.couple_id) {
