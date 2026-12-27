@@ -14,7 +14,7 @@
  * Household tasks (household_id set, supabase/migrations/20261222040000) belong
  * to the whole household: every member can see and change them. They have a
  * status (backlog, to do, doing, done), an optional project, and an assignee
- * (a person, or nobody = the household). They never go to Google Tasks.
+ * (a person, or nobody = the household backlog). They are kept on the household Google account (household@ or ranch@, linked with Tasks and "household" on) when there is one.
  *
  * Outside calls take `f` (fetch) for the tests.
  */
@@ -225,6 +225,17 @@ async function ownAccount(ctx, accountId) {
 }
 
 /**
+ * The Google account household tasks are kept on (household@ / ranch@ in
+ * Eli's house): one of your own linked accounts with Tasks on and "household"
+ * shared. Prefers a household@ or ranch@ address; otherwise the only shared
+ * one. None (or no way to tell) means household tasks stay Hive-only.
+ */
+export async function householdAccount(ctx) {
+  const rows = await ctx.as((tx) => tx`select id, email from google.accounts where status = 'ok' and tasks_on and share_household order by created_at`).catch(() => []);
+  return rows.find((a) => /^(household|ranch)@/i.test(a.email)) || (rows.length === 1 ? rows[0] : null);
+}
+
+/**
  * Where a task ends up after a change: its status, project, household and
  * assignee, worked out from what it is now (`cur`) and what was asked (`f`).
  * Giving it to a housemate, or to the household, makes it a household task;
@@ -287,6 +298,7 @@ export async function createTask(ctx, input, deps = {}) {
   if (!list.length) throw new TaskError(400, 'Give the task a name.');
   const account = await ownAccount(ctx, input.accountId);
   const ids = [];
+  let houseAcct; // looked up once, only if a household task needs it
   const projectCache = new Map();
   // Work out where each lands first, then save them all in one go: every separate database call costs a round trip.
   const placed = [];
@@ -295,14 +307,16 @@ export async function createTask(ctx, input, deps = {}) {
     const want = { ...t };
     if (!('status' in want) && want.owner === 'household') want.status = 'backlog';
     const at = await place(ctx, {}, want, { ...deps, projectCache });
-    if (at.household_id && account) throw new TaskError(400, 'A household task can’t live on a Google account. Pick Hive only.');
+    // Household tasks live on the household Google account (when one is linked), whatever account was picked.
+    if (at.household_id && houseAcct === undefined) houseAcct = await householdAccount(ctx);
+    at.account = at.household_id ? (houseAcct || null) : account;
     placed.push([t, at]);
   }
   const rows = await ctx.as(async (tx) => {
     const made = [];
     for (const [t, at] of placed) {
       const [row] = await tx`insert into tasks.items (title, notes, due, shared, account_id, status, done, done_at, project_id, household_id, assignee_id, remind_at)
-        values (${t.title}, ${t.notes || ''}, ${t.due ?? null}, ${t.shared ?? false}, ${account?.id ?? null}, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}, ${t.remind_at ?? null}) returning id`;
+        values (${t.title}, ${t.notes || ''}, ${t.due ?? null}, ${t.shared ?? false}, ${at.account?.id ?? null}, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}, ${t.remind_at ?? null}) returning id`;
       made.push(row.id);
     }
     return made;
@@ -316,7 +330,7 @@ export async function createTask(ctx, input, deps = {}) {
     const loose = placed.map(([t, at], i) => ({ id: ids[i], title: t.title, at })).filter((x) => !x.at.project_id);
     if (loose.length) await afterSave(deps, autoSort(ctx, loose, deps));
   }
-  if (account) await afterSave(deps, trySync(ctx, account.id, deps));
+  for (const id of new Set(placed.map(([, at]) => at.account?.id).filter(Boolean))) await afterSave(deps, trySync(ctx, id, deps));
   return many ? { ids } : { id: ids[0] };
 }
 
@@ -359,10 +373,14 @@ export async function changeTask(ctx, input, deps = {}) {
   if (!cur) throw new TaskError(404, 'That task is gone.');
   const at = await place(ctx, cur, t, deps);
   const going = at.household_id && !cur.household_id;
-  if (going && cur.account_id) {
-    // A Google task can't be shared: make a household copy and take the original off Google.
-    const [copy] = await ctx.as((tx) => tx`insert into tasks.items (title, notes, due, shared, status, done, done_at, project_id, household_id, assignee_id, remind_at)
-      values (${t.title ?? cur.title}, ${t.notes ?? cur.notes ?? ''}, ${'due' in t ? t.due : dayOf(cur.due)}, false, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}, ${'remind_at' in t ? t.remind_at : cur.remind_at ?? null}) returning id`);
+  // A household task is kept on the household Google account; a private one on a personal account stays where it is.
+  const house = at.household_id ? await householdAccount(ctx) : null;
+  const acctId = at.household_id ? (house?.id ?? cur.account_id ?? null) : cur.account_id;
+  if (going && cur.account_id && cur.account_id !== house?.id) {
+    // A task on a personal Google account can't be shared: make a household copy (on the household account) and take the original off Google.
+    const [copy] = await ctx.as((tx) => tx`insert into tasks.items (title, notes, due, shared, status, done, done_at, project_id, household_id, assignee_id, remind_at, account_id)
+      values (${t.title ?? cur.title}, ${t.notes ?? cur.notes ?? ''}, ${'due' in t ? t.due : dayOf(cur.due)}, false, ${at.status}, ${at.done}, ${at.done ? new Date().toISOString() : null}, ${at.project_id}, ${at.household_id}, ${at.assignee_id}, ${'remind_at' in t ? t.remind_at : cur.remind_at ?? null}, ${house?.id ?? null}) returning id`);
+    if (house) await afterSave(deps, trySync(ctx, house.id, deps));
     await deleteTask(ctx, { id }, deps);
     await logEvent(ctx, copy.id, 'created', 'Moved from Google Tasks');
     if (at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title ?? cur.title, deps);
@@ -378,6 +396,7 @@ export async function changeTask(ctx, input, deps = {}) {
       project_id = ${at.project_id},
       household_id = ${at.household_id},
       assignee_id = ${at.assignee_id},
+      account_id = ${acctId},
       shared = coalesce(${t.shared ?? null}, shared),
       remind_at = case when ${'remind_at' in t} then ${t.remind_at ?? null}::timestamptz else remind_at end,
       reminded_at = case when ${'remind_at' in t} then null else reminded_at end,
@@ -388,7 +407,7 @@ export async function changeTask(ctx, input, deps = {}) {
     await logEvent(ctx, id, 'owner', at.assignee_id || 'household');
     if (at.assignee_id && at.assignee_id !== ctx.person.uid) await nudge(ctx, at.assignee_id, t.title ?? cur.title, deps);
   }
-  if (cur.account_id) await afterSave(deps, trySync(ctx, cur.account_id, deps));
+  if (acctId) await afterSave(deps, trySync(ctx, acctId, deps));
   return { ok: true };
 }
 

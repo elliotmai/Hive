@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.27',
+    date: 'December 2026',
+    items: [
+      'Household tasks now go to the household Google account (household@ or ranch@) instead of staying in Hive only. In Tasks, “Household” and “Backlog” are now one thing: the household backlog.',
+    ],
+  },
+  {
     version: '2026.12.23.10',
     date: 'December 2026',
     items: [

@@ -285,13 +285,19 @@ test('changing several tasks applies the same change to each', async () => {
   await assert.rejects(changeMany(ctx, { ids: [] }, deps()), /Pick some tasks/);
 });
 
-test('a household task cannot go on a Google account; a new household task is a backlog item when unowned', async () => {
-  const ctx = scripted([[/from google.accounts where id = .* and tasks_on/, [{ id: ACC.id, email: ACC.email }]]]);
-  await assert.rejects(createTask(ctx, { title: 'x', owner: 'household', accountId: ACC.id }, deps()), /can.t live on a Google account/);
-  const ctx2 = scripted([[/insert into tasks.items/, [{ id: 'n1' }]]]);
-  await createTask(ctx2, { title: 'Order hay', owner: 'household' }, deps());
-  const ins = ctx2.log.find((l) => /insert into tasks.items/.test(l.sql));
+test('a new household task is a backlog item when unowned, and goes on the household Google account when one is linked', async () => {
+  const none = scripted([[/insert into tasks.items/, [{ id: 'n1' }]]]);
+  await createTask(none, { title: 'Order hay', owner: 'household' }, deps());
+  const ins = none.log.find((l) => /insert into tasks.items/.test(l.sql));
   assert.ok(ins.v.includes('backlog') && ins.v.includes(HID));
+  assert.ok(!ins.v.includes('house-acct'), 'no household account linked: stays Hive-only');
+  const ctx = scripted([
+    [/from google.accounts where status = 'ok' and tasks_on and share_household/, [{ id: 'my-acct', email: 'eli@gmail.com' }, { id: 'house-acct', email: 'household@flyingdoublemranch.com' }]],
+    [/insert into tasks.items/, [{ id: 'n2' }]],
+  ]);
+  await createTask(ctx, { title: 'Order hay', owner: 'household', accountId: undefined }, deps());
+  const row = ctx.log.find((l) => /insert into tasks.items/.test(l.sql));
+  assert.ok(row.v.includes('house-acct') && row.v.includes(HID));
 });
 
 test('projects: made for the household or just you, with checked color and icon', async () => {
