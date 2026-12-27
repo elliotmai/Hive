@@ -19,6 +19,11 @@ test('a trip change reaches every traveler but whoever made it', async () => {
   assert.equal(items[0].title, 'Big Bend');
   assert.equal(items[0].line, 'Eli added the event “Hike”');
   assert.match(items[0].click, /\/trips\/t1$/);
+  // A private event's news goes only to those who can see it, and to nobody when that is unclear.
+  const secret = { app: 'wander', kind: 'activity_private', actor: ELI, ref: { trip_id: 't1', entity: 'event', action: 'create', summary: 'Added event “Cake”', actor_name: 'Eli' } };
+  assert.deepEqual(await itemsFor({ ...secret, ref: { ...secret.ref, viewers: [ELI] } }, look), []);
+  assert.deepEqual((await itemsFor({ ...secret, ref: { ...secret.ref, viewers: [ELI, KIM] } }, look)).map((x) => x.to), [KIM]);
+  assert.deepEqual(await itemsFor(secret, look), []);
   const added = await itemsFor({ app: 'wander', kind: 'added', actor: ELI, ref: { trip_id: 't1', user_id: KIM } }, look);
   assert.deepEqual(added.map((i) => [i.to, i.line]), [[KIM, 'Eli added you to Big Bend']]);
 });

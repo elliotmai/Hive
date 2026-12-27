@@ -86,6 +86,18 @@ test('stays and events: dates checked, everyone by default, outside-the-trip fla
   assert.deepEqual(planEvent({ trip_id: 't1', date: '2027-03-13', title: 'Surf', for: ['Nate'] }, { trips, uid: ELI }).plan.data.assigned_to, [NATE]);
 });
 
+test('private events: just theirs unless people are named, said plainly, marked when read back', () => {
+  const at = { trip_id: 't1', date: '2027-03-13', title: 'Surf' };
+  assert.equal('visibility' in planEvent(at, { trips, uid: ELI }).plan.data, false);
+  assert.equal('visibility' in planEvent({ ...at, visibility: 'everyone' }, { trips, uid: ELI }).plan.data, false);
+  const mine = planEvent({ ...at, visibility: 'people' }, { trips, uid: ELI });
+  assert.deepEqual([mine.plan.data.visibility, mine.plan.data.assigned_to], ['people', [ELI]]);
+  const cake = planEvent({ ...at, visibility: 'secret', for: ['Nate'] }, { trips, uid: ELI });
+  assert.deepEqual(cake.plan.data.assigned_to, [NATE]);
+  assert.match(cake.summary, /Secret: only you, Nate can see it/);
+  assert.match(detailText(trip, [{ collection: 'itinerary_events', id: 'e9', data: cake.plan.data }]), /PRIVATE/);
+});
+
 test('a confirmed plan writes the record and a History entry that can undo it', () => {
   const { plan } = planTravel(flight, { trips, uid: ELI });
   const rows = commitRows(plan, { key: 'k'.repeat(20), uid: ELI, actorName: 'Eli Mai', now: 1000 });
