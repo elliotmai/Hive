@@ -65,9 +65,21 @@ export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
     return [step ? `${step[1]}:${+step[2] + 1}` : `timer:${t.id}`, t];
   })), [kitchenTimers?.timers]);
 
+  // When each tick was last sent (Infinity while it is still on its way). A reload only drops a tick
+  // once it began after the tick had landed: one that began earlier may carry the app's old answer,
+  // which would put the row back and make the tap look lost.
+  const sentAt = useRef({});
   const reload = useCallback(async () => {
+    const began = Date.now();
     const d = await loadBoard();
-    setData(d); setOverrides({}); setPendingAdds([]);
+    setData(d);
+    setOverrides((o) => {
+      const keep = {};
+      for (const [k, v] of Object.entries(o)) if ((sentAt.current[k] ?? 0) >= began) keep[k] = v;
+      for (const k of Object.keys(sentAt.current)) if (!(k in keep)) delete sentAt.current[k];
+      return keep;
+    });
+    setPendingAdds((p) => p.filter((x) => (sentAt.current[x.id] ?? 0) >= began));
     return d;
   }, []);
 
@@ -123,8 +135,12 @@ export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
   // One person's view when they're the one looking; everyone's (Both) otherwise.
   const shown = viewFor(data, faces.person);
 
-  const liveChores = data.status.chores.status === 'live';
-  const liveShop = data.status.shopping.status === 'live';
+  // A section showing its last good copy ("stale") still takes ticks: the app is tried, and a
+  // failure puts the row back. Treating it as sample data kept the tick on this device only,
+  // and the next good load wiped it.
+  const takesTicks = (s) => s.status === 'live' || s.status === 'stale';
+  const liveChores = takesTicks(data.status.chores);
+  const liveShop = takesTicks(data.status.shopping);
   const ts = tripState(shown.trips, data.home, now, opts);
   const breeding = nextBreeding(data.sessions, ts, now, opts);
   const sitter = opts.sitter || (opts.autoSitter && !!ts.away);
@@ -141,9 +157,18 @@ export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
 
   /** Tell the app; on failure, put the row back and say so. */
   const sendLive = async (key, path, body, revertMsg) => {
+    sentAt.current[key] = Infinity;
     setOverrides((o) => ({ ...o, [key]: Object.values(body)[0] }));
-    const r = await callApi(path, { method: 'POST', body });
+    // A tick is "set it to this", so asking twice is safe. The first ask often meets a cold app or
+    // a dropped connection; one more try after a breath saves the second tap.
+    let r = await callApi(path, { method: 'POST', body });
+    if (!r.ok && (r.status === 0 || r.status >= 500)) {
+      await new Promise((res) => setTimeout(res, 600));
+      r = await callApi(path, { method: 'POST', body });
+    }
+    sentAt.current[key] = Date.now();
     if (!r.ok) {
+      delete sentAt.current[key];
       setOverrides((o) => { const n = { ...o }; delete n[key]; return n; });
       toast(r.data?.error ? `${revertMsg}: ${r.data.error}` : revertMsg, { type: 'error', duration: 5000 });
       return false;
@@ -223,7 +248,7 @@ export function Board({ onHome, faces: shared, onTeaching, onScreenCode }) {
   const dueNow = todos.filter((t) => t.n != null && t.n <= 0);
   const comingTodos = todos.filter((t) => t.n == null || t.n > 0);
   const todoStatus = (t) => (t.source === 'google' ? data.status.gtasks : t.source === 'learnleaf' ? data.status.tasks : data.status.hivetasks);
-  const liveTodo = (t) => todoStatus(t).status === 'live';
+  const liveTodo = (t) => takesTicks(todoStatus(t));
   const todoKey = (t) => `todo:${t.key}`;
   const todoDone = todos.filter((t) => (liveTodo(t) ? overrides[todoKey(t)] ?? false : localTodos.includes(t.key))).map((t) => t.key);
   const setTodo = (t, value) => {
