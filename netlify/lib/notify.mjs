@@ -41,6 +41,21 @@ export function topicFor(uid, secret = topicSecret()) {
   return `hive-${createHmac('sha256', secret).update(LABEL + uid).digest('base64url').slice(0, 32)}`;
 }
 
+const GUEST_LABEL = 'hive-ntfy-guest:v1:';
+const GUEST_ID = /^[A-Za-z0-9_-]{16,64}$/;
+
+/**
+ * The topic for someone with no Hive account, such as a guest at a KitchenHub
+ * event. `id` is a random id the app made for them (kept in the app, never
+ * guessable); the topic is an HMAC of app + id, so it is never stored either.
+ * Guests have no settings: no quiet hours, no app switch.
+ */
+export function guestTopicFor(app, id, secret = topicSecret()) {
+  if (!app || typeof app !== 'string' || !GUEST_ID.test(String(id))) throw new NotifyError('A guest needs an id of 16 to 64 letters and digits');
+  if (!secret) throw Object.assign(new Error('Notifications are not set up on Hive'), { unconfigured: true });
+  return `hive-g-${createHmac('sha256', secret).update(`${GUEST_LABEL}${app}:${id}`).digest('base64url').slice(0, 32)}`;
+}
+
 const TAG = /^[a-z0-9_]{1,40}$/;
 const clip = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
 
@@ -133,6 +148,11 @@ export async function notify(to, note, {
   if (!secret) throw new NotifyError('Notifications are not set up on Hive', 503);
   const app = note.app === undefined ? null : note.app;
   if (app !== null && !isApp(app)) throw new NotifyError('app must be one Hive knows');
+  if (to?.guest) {
+    // A guest has no Hive account and no settings: straight to their topic.
+    const ok = await publish(guestTopicFor(to.guest.app, to.guest.id, secret), body, { f });
+    return { sent: ok ? 1 : 0, failed: ok ? 0 : 1, queued: 0, skipped: 0 };
+  }
   let ids;
   if (to?.user && !to.household) ids = [to.user];
   else if (to?.household && !to.user) ids = (await members(to.household)).map((m) => m.id);
@@ -165,7 +185,15 @@ export async function notify(to, note, {
  * ntfy app and web app open. Only ever for the person themself.
  */
 export function subscription(uid, secret = topicSecret()) {
-  const topic = topicFor(uid, secret);
+  return links(topicFor(uid, secret));
+}
+
+/** The same links for a guest of `app`. */
+export function guestSubscription(app, id, secret = topicSecret()) {
+  return links(guestTopicFor(app, id, secret));
+}
+
+function links(topic) {
   const base = server();
   const host = new URL(base).host;
   return { topic, server: base, web: `${base}/${topic}`, app: `ntfy://${host}/${topic}` };

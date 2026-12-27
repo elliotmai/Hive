@@ -9,6 +9,8 @@
  *        message you just sent them is waiting (Brain's page calls this after sending)
  *   GET  /api/notify/prefs  → { prefs, apps, kinds }        your own settings (kinds: what Wren may notify about)
  *   POST /api/notify/prefs  { apps_off, quiet_start, quiet_end, time_zone } → { prefs }
+ *   POST /api/notify/guest { id } → { topic, server, web, app }   an app's key only: where a guest with
+ *        no Hive account (a KitchenHub event guest) subscribes; send to them with `to: { guest: id }`
  *   GET  /api/notify/app-key?app=ticketbooth → { app, key }  household owners only:
  *        the key Hive made for an app in MADE_KEYS, to paste into that app
  *
@@ -36,17 +38,16 @@
  *                     its own as HIVE_NOTIFY_KEY. Secret.
  *   NTFY_TOPIC_SECRET, NTFY_SERVER, NTFY_TOKEN: see netlify/lib/notify.mjs.
  */
-import { corsFor } from '../lib/appCors.mjs';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { NotifyError, notify, subscription, topicSecret } from '../lib/notify.mjs';
+import { NotifyError, guestSubscription, notify, subscription, topicSecret } from '../lib/notify.mjs';
 import { APPS, WREN_KINDS, cleanPrefs, isApp, prefsFor, savePrefs } from '../lib/notifyCenter.mjs';
 import { admin, adminRead, householdMembers, householdOf } from '../lib/household.mjs';
 import { brainCaller, notifyMessage } from '../lib/brain.mjs';
 import { hiveSession } from '../lib/hiveUser.mjs';
 import { isScreen } from '../lib/screens.mjs';
-import { env, json } from '../lib/shared.mjs';
+import { env, isAppOrigin, json } from '../lib/shared.mjs';
 
-export const config = { path: ['/api/notify', '/api/notify/me', '/api/notify/test', '/api/notify/message', '/api/notify/prefs', '/api/notify/app-key'] };
+export const config = { path: ['/api/notify', '/api/notify/me', '/api/notify/test', '/api/notify/message', '/api/notify/prefs', '/api/notify/app-key', '/api/notify/guest'] };
 
 const digest = (s) => createHash('sha256').update(String(s)).digest();
 
@@ -114,6 +115,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function target(to, caller, { read = adminRead, household = householdOf, members = householdMembers } = {}) {
   if (caller.app) {
     if (!to || typeof to !== 'object') throw new NotifyError('to must name a person: { user } or { email }');
+    if (to.guest !== undefined) return { guest: { app: caller.app, id: String(to.guest) } };
     const uid = to.user !== undefined ? (UUID.test(String(to.user)) ? String(to.user) : null) : await uidForEmail(to.email, read);
     if (!uid) throw new NotifyError('No Hive person with that id or email', 404);
     if (to.household !== true) return { user: uid };
@@ -136,7 +138,7 @@ export async function handle(req, {
   session = hiveSession, household = householdOf, send = notify, deps = {}, onMessage = sentMessage, readPrefs = prefsFor, writePrefs = savePrefs, role = roleOf,
 } = {}) {
   const path = new URL(req.url).pathname;
-  const app = path === '/api/notify' ? appFor(req) : null;
+  const app = path === '/api/notify' || path === '/api/notify/guest' ? appFor(req) : null;
   let user = null, hid = null;
   if (!app) {
     ({ user } = await session(req));
@@ -144,6 +146,13 @@ export async function handle(req, {
     if (isScreen(user)) return json(403, { error: 'A household screen has no phone to notify' });
   }
   try {
+    if (path === '/api/notify/guest') {
+      if (!app) return json(401, { error: 'An app key is needed' });
+      if (req.method !== 'POST') return json(405, { error: 'POST this' });
+      if (!topicSecret()) return json(503, { error: 'Notifications are not set up on Hive' });
+      const b = await req.json().catch(() => null);
+      return json(200, guestSubscription(app, b?.id));
+    }
     if (path === '/api/notify/me') {
       if (req.method !== 'GET') return json(405, { error: 'GET this' });
       if (!topicSecret()) return json(503, { error: 'Notifications are not set up on Hive' });
@@ -206,4 +215,17 @@ async function sentMessage(id, from) {
   return a ? notifyMessage(brainCaller(a), id, { from }) : false;
 }
 
-export default corsFor((req) => handle(req));
+const cors = (req) => {
+  const o = req.headers.get('origin') || '';
+  return isAppOrigin(o) ? { 'access-control-allow-origin': o, vary: 'origin' } : {};
+};
+
+/** Apps' pages (Wander, KitchenHub) read the person's own subscription from their own address, signed in to Hive. */
+export default async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: { ...cors(req), 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400' } });
+  }
+  const res = await handle(req);
+  for (const [k, v] of Object.entries(cors(req))) res.headers.set(k, v);
+  return res;
+};
