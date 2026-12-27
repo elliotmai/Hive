@@ -7,6 +7,7 @@ import { signPass } from './hiveAssertion.mjs';
 import { env, passSigningKey } from './shared.mjs';
 import { verifySupabaseToken } from './supabaseToken.mjs';
 import { isScreen, screenPass } from './screens.mjs';
+import { isFaceSession } from './faceSession.mjs';
 
 export async function hiveUser(req, opts) {
   return (await hiveSession(req, opts)).user;
@@ -17,10 +18,16 @@ export async function hiveUser(req, opts) {
  * sent a token that had expired, so the board can tell it to refresh rather
  * than treat the person as signed out.
  */
-export async function hiveSession(req, { verify = verifySupabaseToken } = {}) {
+export async function hiveSession(req, { verify = verifySupabaseToken, faceCheck = isFaceSession } = {}) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return { user: null, expired: false };
-  try { return { user: await verify(token), expired: false }; } catch (e) {
+  try {
+    const user = await verify(token);
+    // A sign-in a face made on a household screen (netlify/lib/faceSession.mjs) opens no Hive function:
+    // not Google, Gmail, Finances, passes to other apps. Unsure counts as a face.
+    if (await faceCheck(user)) return { user: null, expired: false, face: true };
+    return { user, expired: false };
+  } catch (e) {
     console.warn('[hive] ignored a bad sign-in token:', e.message);
     return { user: null, expired: e.message === 'expired' };
   }

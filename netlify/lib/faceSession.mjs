@@ -53,3 +53,25 @@ export async function faceSession(screen, personId, { call, members, now = Date.
   }
   return { access_token: s.access_token, refresh_token: s.refresh_token, expires_in: s.expires_in };
 }
+
+const checked = new Map(); // session id -> { at, face }
+/**
+ * Did a face make this signed-in user's session? Asks core.face_sessions (service role).
+ * Fails closed: when it can't tell, the answer is yes. Remembered for a minute.
+ * Screens and sessions without an id are never faces.
+ */
+export async function isFaceSession(user, { url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY, now = Date.now(), fetcher = fetch } = {}) {
+  if (!user?.session_id || user.screen) return false;
+  const hit = checked.get(user.session_id);
+  if (hit && now - hit.at < 60000) return hit.face;
+  if (!url || !key) return false; // nothing here can make a face session without them
+  try {
+    const res = await fetcher(`${url.replace(/\/$/, '')}/rest/v1/face_sessions?select=session_id&session_id=eq.${encodeURIComponent(user.session_id)}`, {
+      headers: { apikey: key, 'accept-profile': 'core', ...(key.startsWith('sb_') ? {} : { authorization: `Bearer ${key}` }) }, signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) throw new Error(`answered ${res.status}`);
+    const face = (await res.json()).length > 0;
+    checked.set(user.session_id, { at: now, face });
+    return face;
+  } catch (e) { console.warn('[face] could not check a session:', e.message); return true; }
+}

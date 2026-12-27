@@ -40,3 +40,11 @@ test('a session that cannot be recorded is not handed out', async () => {
   const call = (p, i) => (i?.method === 'POST' && p === '/rest/v1/face_sessions' ? Promise.reject(new Error('no')) : f.call(p, i));
   await assert.rejects(faceSession(screen, P, { call, members }), { status: 502 });
 });
+
+import { isFaceSession } from './faceSession.mjs';
+const res = (rows, ok = true) => async () => ({ ok, status: ok ? 200 : 500, json: async () => rows });
+const env2 = { url: 'http://x', key: 'k' };
+test('a recorded session is a face', async () => assert.equal(await isFaceSession({ session_id: 'a1' }, { ...env2, fetcher: res([{ session_id: 'a1' }]) }), true));
+test('an ordinary session is not', async () => assert.equal(await isFaceSession({ session_id: 'a2' }, { ...env2, fetcher: res([]) }), false));
+test('a failed check counts as a face', async () => assert.equal(await isFaceSession({ session_id: 'a3' }, { ...env2, fetcher: res([], false) }), true));
+test('a screen is never a face', async () => assert.equal(await isFaceSession({ session_id: 'a4', screen: 'H' }, { ...env2, fetcher: res([{}]) }), false));
