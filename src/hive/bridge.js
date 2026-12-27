@@ -21,6 +21,12 @@ import { sessionValue, withoutRefresh } from './sessionShare';
  *                                                 the catalog marks `session` (Live Canvas), on any Hive
  *   Hive → app   { type: 'hive:session', value }  the session cookie value, no refresh token (sessionShare.js)
  *
+ *   Hive → app   { type: 'hive:face', id, session } who is looking at this household screen (a person's id, or
+ *                                                  null) and that person's sign-in { access_token, refresh_token },
+ *                                                  made by Hive's server for a face the screen recognized
+ *                                                  (netlify/lib/faceSession.mjs). Only to apps the catalog marks
+ *                                                  `face`, only from a household screen, only to that app's address.
+ *
  * Hive answers only a frame it opened, only from that app's own address, and
  * sends the pass only to that address, so another page can't ask for one or
  * read it. The app's server checks the pass before it signs anyone in.
@@ -189,6 +195,58 @@ export function listenForChrome({ onAsk, onHome, onMenu }) {
       const n = (v) => (Number.isFinite(v) ? v : 0);
       onMenu(id, { left: f.left + n(r.left), top: f.top + n(r.top), width: n(r.width), height: n(r.height), right: f.left + n(r.left) + n(r.width), bottom: f.top + n(r.top) + n(r.height) });
     }
+  };
+  window.addEventListener('message', onMessage);
+  return () => window.removeEventListener('message', onMessage);
+}
+
+let lastFace = null, screenFaces = false;
+const recent = new Map(); // person id -> { at, promise }: one session per person per minute, however many frames ask
+
+/** A session for this person from Hive's server (netlify/lib/faceSession.mjs): only a household screen gets one. */
+async function faceSessionFor(personId) {
+  const hit = recent.get(personId);
+  if (hit && Date.now() - hit.at < 60000) return hit.promise;
+  const promise = (async () => {
+    const { data } = await (await supabase()).auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) return null;
+    const res = await fetch('/api/hive/screens/face', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ person: personId }) });
+    if (!res.ok) throw new Error(`face sign-in answered ${res.status}`);
+    const s = await res.json();
+    return { access_token: s.access_token, refresh_token: s.refresh_token };
+  })();
+  recent.set(personId, { at: Date.now(), promise });
+  promise.catch(() => recent.delete(personId));
+  return promise;
+}
+
+async function sendFace(frame) {
+  const id = frame.dataset.app;
+  const origin = originOf(id);
+  if (!origin || !frame.contentWindow || !CATALOG[id]?.face || CATALOG[id].made || !screenFaces) return;
+  const who = lastFace;
+  let session = null;
+  try { session = who ? await faceSessionFor(who) : null; } catch (e) { console.warn(`[hive] no face sign-in for ${id}:`, e.message); }
+  if (who !== lastFace) return; // they moved on while the session was made
+  frame.contentWindow?.postMessage({ type: 'hive:face', v: 1, id: session ? who : null, session }, origin);
+}
+
+/** Tell the open apps that take it who is looking at the screen (a person's id, or null). Repeats are dropped. */
+export function announceFace(personId, isScreen = false) {
+  const id = personId || null;
+  screenFaces = Boolean(isScreen);
+  if (id === lastFace) return;
+  lastFace = id;
+  document.querySelectorAll('iframe[data-app]').forEach(sendFace);
+}
+
+/** An app that takes the hint says hello or asks: tell it who is looking now. Returns a stop function. */
+export function startFaceHints() {
+  const onMessage = (e) => {
+    if (e.data?.type !== 'hive:hello' && e.data?.type !== 'hive:face?') return;
+    const frame = frameFor(e.source);
+    if (frame && e.origin === originOf(frame.dataset.app)) sendFace(frame);
   };
   window.addEventListener('message', onMessage);
   return () => window.removeEventListener('message', onMessage);
