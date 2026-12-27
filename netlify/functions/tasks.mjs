@@ -30,11 +30,31 @@ const membersOf = async (uid) => {
   return hid ? householdMembers(hid) : [];
 };
 
+/** What a screen may send: everything is the household's (no "mine", no Google account, projects always shared). */
+export function screenBody(body, screen) {
+  if (!screen) return body;
+  const fix = (x) => {
+    if (!x || typeof x !== 'object') return x;
+    const { accountId, shared, ...rest } = x;
+    return rest;
+  };
+  const out = fix(body);
+  if (Array.isArray(out.items)) out.items = out.items.map((t) => fix(t));
+  if (Array.isArray(body.items) || !('id' in body || 'ids' in body)) {
+    // New tasks: the household's unless given to a housemate.
+    const own = (t) => (!t.owner || t.owner === 'me' ? { ...t, owner: 'household' } : t);
+    if (Array.isArray(out.items)) out.items = out.items.map(own); else if ('title' in out) Object.assign(out, own(out));
+    if ('name' in out) out.shared = true;
+  } else if (out.owner === 'me') out.owner = 'household';
+  return out;
+}
+
 export async function handle(req, { verify = verifySupabaseToken, context = contextFor, members = membersOf, hid = householdOf, ...deps } = {}) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
   try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
-  if (person.screen) return json(403, { error: 'Sign in as a person to see your tasks.' });
+  // A household screen (Kitchen screen, a TV) works with the household's tasks only: no personal tasks, no Google accounts of its own.
+  const screen = Boolean(person.screen);
   const q = new URL(req.url).searchParams;
   const ctx = context(person);
   const call = { den: denFor(ctx), members, hid, ...deps };
@@ -43,13 +63,13 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
     if (req.method === 'GET') {
       if (q.get('task')) return json(200, { events: await readEvents(ctx, q.get('task')) });
       if (q.get('trash') === '1') return json(200, { trash: await listTrash(ctx) });
-      const problems = q.get('sync') === '1' ? await syncAll(ctx, call) : [];
-      const opts = { household: q.get('household') === '1' };
+      const problems = q.get('sync') === '1' && !screen ? await syncAll(ctx, call) : [];
+      const opts = { household: q.get('household') === '1', screen };
       const out = q.get('board') === '1' ? await loadBoard(ctx, opts, { members, contextOf: context, hid }) : await load(ctx, opts, { members, contextOf: context });
       return json(200, { ...out, problems });
     }
     const body0 = await req.json().catch(() => ({}));
-    const body = body0 && typeof body0 === 'object' ? body0 : {};
+    const body = screenBody(body0 && typeof body0 === 'object' ? body0 : {}, screen);
     if (projects) {
       const pf = { POST: createProject, PATCH: changeProject }[req.method];
       if (!pf) return json(405, { error: 'Not allowed' });

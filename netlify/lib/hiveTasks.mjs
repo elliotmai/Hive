@@ -186,7 +186,8 @@ export async function loadBoard(ctx, opts = {}, deps = {}) {
   const { members, contextOf, hid = householdOf } = deps;
   const uid = ctx.person.uid;
   // Every read starts at once; each database call costs a round trip, so doing them one after another made a reload take seconds.
-  const [base, householdId, listed] = await Promise.all([load(ctx, opts, { members, contextOf }), Promise.resolve(hid(uid)).catch(() => null), listProjects(ctx)]);
+  // A household screen is nobody's: it sees the household's tasks only, never a person's own or their Google accounts.
+  const [base, householdId, listed] = await Promise.all([opts.screen ? { tasks: [], accounts: [] } : load(ctx, opts, { members, contextOf }), Promise.resolve(hid(uid)).catch(() => null), listProjects(ctx)]);
   let projects = listed;
   let people = [];
   let pool = [];
@@ -618,8 +619,23 @@ async function trySync(ctx, accountId, { f = fetch, den, wait = (ms) => new Prom
 /** Sync every working account with Tasks on. Returns problems to show, never throws for one account. */
 const withTimeout = (f, ms) => (url, init = {}) => f(url, { ...init, signal: init.signal || AbortSignal.timeout(ms) });
 
+/**
+ * Household tasks made where no Google account could take them (a household
+ * screen has none of its own, and tasks from before the household account was
+ * linked) are put on the household account now, so they reach Google on this
+ * sync. Only runs for someone who has that account.
+ */
+export async function adoptHouseholdTasks(ctx) {
+  const house = await householdAccount(ctx);
+  if (!house) return 0;
+  const rows = await ctx.as((tx) => tx`update tasks.items set account_id = ${house.id}
+    where household_id is not null and account_id is null and not deleted and not done returning id`);
+  return rows.length;
+}
+
 export async function syncAll(ctx, { f = fetch, den } = {}) {
   f = withTimeout(f, 8000);
+  await adoptHouseholdTasks(ctx).catch((e) => console.warn('[tasks adopt]', e.message));
   const accounts = await ctx.as((tx) => tx`select id, email from google.accounts where status = 'ok' and tasks_on order by created_at`);
   const problems = [];
   await Promise.all(accounts.map(async (a) => {
