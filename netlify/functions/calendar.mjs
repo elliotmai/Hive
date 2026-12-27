@@ -47,10 +47,12 @@ async function run(req, { verify, context, members, ...deps }) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
   try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
-  if (person.screen) return json(403, { error: 'Sign in as a person to see your calendar.' });
   const url = new URL(req.url);
   const q = url.searchParams;
   const path = url.pathname.replace(/\/$/, '');
+  // A household screen may only look at the household calendar (what people share); it has no accounts to change or list.
+  const screen = Boolean(person.screen);
+  if (screen && (req.method !== 'GET' || path.endsWith('/calendars'))) return json(403, { error: 'Sign in as a person to change the calendar.' });
   const ctx = context(person);
   try {
     if (path.endsWith('/sync')) {
@@ -66,7 +68,7 @@ async function run(req, { verify, context, members, ...deps }) {
     }
     if (req.method !== 'GET') return json(405, { error: 'Not allowed' });
     if (path.endsWith('/calendars')) return json(200, { accounts: await writableCalendars(ctx, { den: denFor(ctx), ...deps }) });
-    const out = await load(ctx, { from: q.get('from'), to: q.get('to'), household: q.get('household') === '1' }, { den: denFor(ctx), members, contextOf: context, ...deps });
+    const out = await load(ctx, { from: q.get('from'), to: q.get('to'), household: q.get('household') === '1', screen }, { den: denFor(ctx), members, contextOf: context, ...deps });
     return json(200, out);
   } catch (e) {
     if (e instanceof CalendarError) return json(e.status, { error: e.message });
