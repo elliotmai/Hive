@@ -62,7 +62,7 @@ export const CATALOG = {
     shortcuts: [{ label: 'Tasks', path: APPS.learnleaf.paths.tasks }] },
   journal: { name: 'Journal Together', url: 'https://journal.flyingdoublemranch.com', color: '#8a5a44', glyph: 'book', audience: 'anyone', personal: true, blurb: 'A shared journal.' },
   stimultrack: { name: 'StimulTrack', url: 'https://stimul.flyingdoublemranch.com', color: '#6b4226', glyph: 'cup', audience: 'anyone', personal: true, blurb: 'How much caffeine is in you right now.' },
-  alcohol: { name: 'Drink Tracker', url: 'https://drinks.flyingdoublemranch.com', color: '#8e2f3c', glyph: 'glass', audience: 'anyone', personal: true, blurb: 'Track drinks over time.' },
+  alcohol: { name: 'Drink Tracker', url: 'https://drinks.flyingdoublemranch.com', color: '#8e2f3c', glyph: 'glass', audience: 'anyone', personal: true, face: true, blurb: 'Track drinks over time.' },
   sidequest: { name: 'Side Quest', url: 'https://sidequest.flyingdoublemranch.com', color: '#c27c0e', glyph: 'dice', audience: 'anyone', blurb: 'Points games for trips, game days and hangouts.' },
   // Hive Brain: every Claude session and agent the household's work reports, and what they've learned.
   brain: { name: 'Brain', url: 'https://hive-brain-six.vercel.app', session: true, color: '#2b2f5e', glyph: 'orbit', audience: 'household', blurb: 'Every Claude session and agent at work, what needs you, usage, and what the brain knows.' },
