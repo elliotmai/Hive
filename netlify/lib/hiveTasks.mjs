@@ -158,6 +158,20 @@ export async function load(ctx, { household = false } = {}, { members, contextOf
   return { tasks: [...mine, ...others.flat()], accounts };
 }
 
+/**
+ * What a household screen shows besides the household's own tasks: every
+ * person of its household, each with their own tasks (private ones too). Only
+ * the tasks: nothing that points at a Google account (which one, its color,
+ * Google's ids) leaves the server.
+ */
+export async function loadForScreen(ctx, { members, contextOf } = {}) {
+  if (!members || !contextOf) return { tasks: [], accounts: [] };
+  const people = await members(ctx.person.uid).catch(() => []);
+  const lists = await Promise.all(people.map((m) => readOwner(contextOf({ uid: m.id, email: m.email, email_verified: true, name: m.name }), { name: m.name, me: false }).catch(() => [])));
+  const tasks = lists.flat().map(({ account, account_id, google_id, color, pending, ...t }) => ({ ...t, account: null, account_id: null, color: null, pending: false }));
+  return { tasks, accounts: [] };
+}
+
 /** Projects this person can use: the household's and their own private ones. */
 export async function listProjects(ctx, { archived = false } = {}) {
   return ctx.as((tx) => tx`select id, name, color, icon, household_id, archived, sort, user_id, remind_at
@@ -186,7 +200,8 @@ export async function loadBoard(ctx, opts = {}, deps = {}) {
   const { members, contextOf, hid = householdOf } = deps;
   const uid = ctx.person.uid;
   // Every read starts at once; each database call costs a round trip, so doing them one after another made a reload take seconds.
-  const [base, householdId, listed] = await Promise.all([load(ctx, opts, { members, contextOf }), Promise.resolve(hid(uid)).catch(() => null), listProjects(ctx)]);
+  // A household screen is nobody's: it sees the household's tasks and each housemate's own, never their Google accounts.
+  const [base, householdId, listed] = await Promise.all([opts.screen ? loadForScreen(ctx, { members, contextOf }) : load(ctx, opts, { members, contextOf }), Promise.resolve(hid(uid)).catch(() => null), listProjects(ctx)]);
   let projects = listed;
   let people = [];
   let pool = [];
@@ -205,7 +220,7 @@ export async function loadBoard(ctx, opts = {}, deps = {}) {
     tasks: [...base.tasks, ...pool],
     projects,
     members: people.map((m) => ({ id: m.id, name: m.name })),
-    me: { id: uid, name: ctx.person.name || '', householdId: householdId || null },
+    me: { id: uid, name: ctx.person.name || '', householdId: householdId || null, ...(opts.screen ? { screen: true } : {}) },
   };
 }
 
@@ -618,8 +633,23 @@ async function trySync(ctx, accountId, { f = fetch, den, wait = (ms) => new Prom
 /** Sync every working account with Tasks on. Returns problems to show, never throws for one account. */
 const withTimeout = (f, ms) => (url, init = {}) => f(url, { ...init, signal: init.signal || AbortSignal.timeout(ms) });
 
+/**
+ * Household tasks made where no Google account could take them (a household
+ * screen has none of its own, and tasks from before the household account was
+ * linked) are put on the household account now, so they reach Google on this
+ * sync. Only runs for someone who has that account.
+ */
+export async function adoptHouseholdTasks(ctx) {
+  const house = await householdAccount(ctx);
+  if (!house) return 0;
+  const rows = await ctx.as((tx) => tx`update tasks.items set account_id = ${house.id}
+    where household_id is not null and account_id is null and not deleted and not done returning id`);
+  return rows.length;
+}
+
 export async function syncAll(ctx, { f = fetch, den } = {}) {
   f = withTimeout(f, 8000);
+  await adoptHouseholdTasks(ctx).catch((e) => console.warn('[tasks adopt]', e.message));
   const accounts = await ctx.as((tx) => tx`select id, email from google.accounts where status = 'ok' and tasks_on order by created_at`);
   const problems = [];
   await Promise.all(accounts.map(async (a) => {
