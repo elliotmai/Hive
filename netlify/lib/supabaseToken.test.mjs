@@ -19,7 +19,11 @@ const good = { iss: `${URL}/auth/v1`, aud: 'authenticated', sub: 'u-1', email: '
 const check = (t) => verifySupabaseToken(t, { url: URL, keys, now });
 
 test('a good token gives the person', async () => {
-  assert.deepEqual(await check(token(good)), { uid: 'u-1', email: 'me@example.com', email_verified: true, name: 'Me', screen: null });
+  assert.deepEqual(await check(token(good)), { uid: 'u-1', email: 'me@example.com', email_verified: true, name: 'Me', session_id: null, screen: null });
+});
+
+test('the session id comes along, so a face session can be told apart', async () => {
+  assert.equal((await check(token({ ...good, session_id: 's-1' }))).session_id, 's-1');
 });
 
 test('a household screen is marked by the server-only app_metadata', async () => {

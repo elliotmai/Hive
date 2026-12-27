@@ -211,7 +211,8 @@ export function Hive() {
   // Household screen: who's looking, for the board and the home screen's header (src/hive/useFaceSwitch.js).
   const [teaching, setTeaching] = useState(false);
   const faces = useFaceSwitch(data?.screen?.people || null, { hold: teaching });
-  useEffect(() => { announceFace(faces.person?.id, Boolean(data?.screen)); }, [faces.person?.id, Boolean(data?.screen)]);
+  const onScreen = Boolean(data?.screen), faceId = faces.person?.id;
+  useEffect(() => { announceFace(faceId, onScreen); }, [faceId, onScreen]);
   const now = new Date(useTick(30000));
   const minute = Math.floor(now.getTime() / 60000);
   const sig = useMemo(() => ({ ...signals(data, now), folksSoon: null }), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
