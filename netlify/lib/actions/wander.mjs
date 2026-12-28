@@ -84,7 +84,7 @@ export function detailText(trip, rows) {
   out.push(stays.length ? 'Stays:' : 'Stays: none yet');
   for (const s of stays) out.push(`- ${s.name || 'Stay'}${s.address ? `, ${s.address}` : ''} · ${s.check_in || '?'} to ${s.check_out || '?'} · id ${s.id}`);
   out.push(events.length ? 'Itinerary:' : 'Itinerary: empty');
-  for (const e of events) out.push(`- ${e.date}${e.time ? ` ${e.time}` : ''} · ${e.title}${e.location ? ` @ ${e.location}` : ''} (${e.type || 'activity'}) · id ${e.id}`);
+  for (const e of events) out.push(`- ${e.date}${e.time ? ` ${e.time}` : ''} · ${e.title}${e.location ? ` @ ${e.location}` : ''} (${e.type || 'activity'})${e.visibility ? ' · PRIVATE: only the people it is for can see it, do not mention it to others' : ''} · id ${e.id}`);
   if (ideas.length) out.push('Ideas:', ...ideas.map((i) => `- ${i.title}${i.date ? ` (${i.date})` : ''} · ${(i.liked_by || []).length} like${(i.liked_by || []).length === 1 ? '' : 's'} · id ${i.id}`));
   return out.join('\n');
 }
@@ -206,7 +206,9 @@ export function planEvent(a, { trips, uid }) {
   if (!clip(a.title, 200)) return { error: 'An event needs a title.' };
   if (!isDate(a.date)) return { error: 'date must be YYYY-MM-DD.' };
   for (const k of ['time', 'end_time']) if (a[k] && !isTime(a[k])) return { error: `${k} must be HH:MM (24-hour).` };
-  let assigned = ['__all__'];
+  const visibility = ['people', 'secret'].includes(a.visibility) ? a.visibility : null;
+  // A private event nobody is named for is just theirs.
+  let assigned = visibility ? [uid] : ['__all__'];
   if (listOf(a.for).length) {
     const who = resolveTravelers(trip, a.for, uid);
     if (who.error) return who;
@@ -222,6 +224,7 @@ export function planEvent(a, { trips, uid }) {
     notes: clip(a.notes, 2000) || null,
     type: EVENT_TYPES.includes(a.type) ? a.type : 'activity',
     assigned_to: assigned,
+    ...(visibility ? { visibility } : {}),
     timezone: trip.timezone || null,
   };
   const warnings = [];
@@ -235,6 +238,7 @@ export function planEvent(a, { trips, uid }) {
       `${data.date}${data.time ? ` ${data.time}${data.end_time ? `–${data.end_time}` : ''}` : ''} · ${data.title} (${data.type})`,
       ...(data.location ? [`At ${data.location}`] : []),
       ...(data.notes ? [`Notes: ${data.notes}`] : []),
+      ...(visibility ? [`${visibility === 'secret' ? 'Secret' : 'Private'}: only ${[...new Set([uid, ...assigned])].map((id) => (id === uid ? 'you' : trip.travelers.find((p) => p.id === id)?.name || 'someone')).join(', ')} can see it. ${visibility === 'secret' ? 'Nobody else is told anything.' : 'Others planning over it see “busy”.'}`] : []),
     ].join('\n'),
     warnings,
   };
@@ -507,7 +511,7 @@ export function summaryText(trip, rows, { today } = {}) {
     for (let d = trip.start_date; d <= trip.end_date; d = shiftDate(d, 1)) days.push(d);
     const byDay = days.map((d) => [d, events.filter((e) => e.date === d).sort((x, y) => String(x.time || '').localeCompare(String(y.time || '')))]);
     out.push('', 'By day:');
-    for (const [d, evs] of byDay) out.push(`- ${d}: ${evs.length ? evs.map((e) => `${e.time ? `${e.time} ` : ''}${e.title}`).join(', ') : 'nothing planned'}`);
+    for (const [d, evs] of byDay) out.push(`- ${d}: ${evs.length ? evs.map((e) => `${e.time ? `${e.time} ` : ''}${e.title}${e.visibility ? ' (private)' : ''}`).join(', ') : 'nothing planned'}`);
   } else {
     out.push('', `Stays: ${stays.length || 'none'} · itinerary events: ${events.length}`);
   }
@@ -711,6 +715,7 @@ export const actions = [
         notes: { type: 'string', maxLength: 2000 },
         type: { type: 'string', enum: EVENT_TYPES, default: 'activity' },
         for: { type: 'array', items: { type: 'string' }, description: 'Only these travelers (first names). Leave out for everyone.' },
+        visibility: { type: 'string', enum: ['people', 'secret'], description: "Leave out so everyone on the trip can see it. 'people' when the person says it is private or just for some of them: only the travelers in `for` and the person see it, others only learn they are busy. 'secret' for surprises: others learn nothing. Name the travelers in `for`, the person included if they are going." },
       },
       required: ['trip_id', 'date', 'title'],
     },

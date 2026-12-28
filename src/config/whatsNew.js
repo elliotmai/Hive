@@ -9,6 +9,8 @@ export const WHATS_NEW = [
     version: '2026.12.27.1',
     date: 'December 2026',
     items: [
+      'Ticking a task off now reaches Google Tasks no matter who ticks it, including a housemate or a household screen. Hive also checks Google every five minutes, so a change in either place shows up in the other without anyone opening Tasks. If a task was changed in Google more recently, Hive keeps Google’s version.',
+      'Giving a task to a person puts it on their own Google account, and giving it back to the household puts it back on the household one. If they have no Google account linked, it stays where it is and the task says so.',
       'Household screens can open Calendar now. They show the household calendar (whatever people share, including the household Google account) and can look but not change anything.',
       'Household screens can open Tasks now. They show the household’s tasks and backlog plus each person’s own tasks (never their Google accounts), and new tasks added on a screen go to the household Google account the next time someone opens Tasks.',
     ],

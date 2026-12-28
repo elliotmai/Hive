@@ -57,7 +57,7 @@ export async function handle(req, { verify = verifySupabaseToken, context = cont
   const screen = Boolean(person.screen);
   const q = new URL(req.url).searchParams;
   const ctx = context(person);
-  const call = { den: denFor(ctx), members, hid, ...deps };
+  const call = { den: denFor(ctx), members, hid, contextOf: context, ...deps };
   const projects = new URL(req.url).pathname.endsWith('/projects');
   try {
     if (req.method === 'GET') {
