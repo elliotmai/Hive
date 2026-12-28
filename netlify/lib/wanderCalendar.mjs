@@ -193,10 +193,11 @@ export const writeChoices = (ctx, { auto, trips }) => ctx.as(async (tx) => {
   await tx`insert into wander.calendar_sync (user_id, settings) values (${ctx.person.uid}, ${tx.json(part)})
            on conflict (user_id) do update set settings = wander.calendar_sync.settings || ${tx.json(part)}::jsonb, updated_at = now()`;
 });
-export const writeSynced = (ctx, synced) => ctx.as(async (tx) => {
-  await tx`insert into wander.calendar_sync (user_id, settings) values (${ctx.person.uid}, ${tx.json({ synced })})
-           on conflict (user_id) do update set settings = wander.calendar_sync.settings || ${tx.json({ synced })}::jsonb, updated_at = now()`;
+const writePart = (ctx, part) => ctx.as(async (tx) => {
+  await tx`insert into wander.calendar_sync (user_id, settings) values (${ctx.person.uid}, ${tx.json(part)})
+           on conflict (user_id) do update set settings = wander.calendar_sync.settings || ${tx.json(part)}::jsonb, updated_at = now()`;
 });
+export const writeSynced = (ctx, synced) => writePart(ctx, { synced });
 /** People with anything to keep in step, asked as Hive's server login. */
 export async function calendarPeople(sql) {
   const rows = await sql`select user_id from wander.calendar_sync_people()`;
@@ -207,5 +208,7 @@ export async function calendarPeople(sql) {
 export async function runFor(ctx, deps = {}) {
   const settings = await readSettings(ctx);
   const { summary } = await syncPerson(ctx, settings, { ...deps, put: (synced) => writeSynced(ctx, synced) });
+  // What the last run did, so the app can show "last synced" or the problem even for runs it did not start.
+  await writePart(ctx, { status: { okAt: Date.now(), problem: summary.failed ? summary.problem : '' } });
   return summary;
 }
