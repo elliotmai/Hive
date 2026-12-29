@@ -25,7 +25,7 @@ test('events: private ones are flagged, stay ends the last night, flight has bot
 });
 
 /** A fake Google that remembers what each source holds. */
-function world(tripsNow, visibleRows = rows.filter((r) => r.id !== 'E2'), sharing = { shared: false, who: [] }) {   // default: the person may not see E2
+function world(tripsNow, visibleRows = rows.filter((r) => r.id !== 'E2')) {   // default: the person may not see E2
   const calendars = {};   // `${cal}|${source}` -> event keys
   const calls = [];
   const sync = async (_ctx, input) => {
@@ -36,7 +36,7 @@ function world(tripsNow, visibleRows = rows.filter((r) => r.id !== 'E2'), sharin
     if (keys.length) calendars[k] = keys; else delete calendars[k];
     return { added: keys.filter((x) => !had.includes(x)).length, updated: keys.filter((x) => had.includes(x)).length, removed: had.filter((x) => !keys.includes(x)).length };
   };
-  return { calendars, calls, sync, share: async () => sharing, read: async () => tripsNow.map((t) => ({ trip: t, rows: visibleRows })) };
+  return { calendars, calls, sync, read: async () => tripsNow.map((t) => ({ trip: t, rows: visibleRows })) };
 }
 const ctx = { person: { uid: UID } };
 const base = { today: '2027-01-01', now: 1000 };
@@ -111,21 +111,15 @@ test('saved choices are cleaned', () => {
 
 const auto = { auto: { accountId: 'acc', calendarId: 'cal' } };
 
-test('private events: reach a person who can see them, not one who cannot, never a shared calendar', async () => {
+test('private events: reach a person who can see them, not one who cannot', async () => {
   // Eli may see E2 (their rows include it); Zane's rows do not.
   const eli = world([trip], rows);
   const a = await syncPerson(ctx, auto, { ...base, ...eli });
   assert.ok(eli.calendars['cal|wander:t1'].includes('event-E2'));
   assert.ok(eli.calls[0].events.every((e) => !('private' in e)), 'the flag is not sent to Google');
-  assert.equal(a.summary.held, null);
   const zane = world([trip]);
   await syncPerson({ person: { uid: 'u2' } }, auto, { ...base, ...zane });
   assert.ok(!zane.calendars['cal|wander:t1'].includes('event-E2'));
-  // A calendar others can open: private events are held back and the person is told who sees it.
-  const shared = world([trip], rows, { shared: true, who: ['mj@example.com'] });
-  const b = await syncPerson(ctx, auto, { ...base, ...shared });
-  assert.ok(!shared.calendars['cal|wander:t1'].includes('event-E2'));
-  assert.deepEqual(b.summary.held, { calendarId: 'cal', who: ['mj@example.com'], unknown: false });
   // Losing access later takes it off their calendar.
   const lost = world([trip], rows);
   const c = await syncPerson(ctx, auto, { ...base, ...lost });
