@@ -245,15 +245,27 @@ export const MAX_SYNC = 300;
 /** Google event ids are lowercase hex here, so the same source+key is always the same event. */
 const syncId = (source, key) => createHash('sha1').update(`${source}\n${key}`).digest('hex');
 
+const RATE_REASONS = /rateLimitExceeded|userRateLimitExceeded|quotaExceeded|backendError/;
+const gwait = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function graw(f, token, method, url, body) {
-  const res = await f(url, {
-    method,
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(12000),
-  });
-  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
-  return { status: res.status, ok: res.ok, data };
+  let last;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await f(url, {
+      method,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(12000),
+    });
+    const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+    const reason = data?.error?.errors?.[0]?.reason || data?.error?.status || '';
+    last = { status: res.status, ok: res.ok, data, reason };
+    // Google answers 403 "rate limit" when many writes arrive together; wait and try again.
+    const busy = res.status === 429 || res.status >= 500 || (res.status === 403 && RATE_REASONS.test(reason));
+    if (res.ok || !busy) return last;
+    await gwait(700 * 2 ** attempt);
+  }
+  return last;
 }
 
 /**
@@ -273,7 +285,13 @@ export async function syncEvents(ctx, input, { f = fetch, den } = {}) {
   }
   const token = await ownToken(ctx, input.accountId, { f, den });
   const base = target(input.accountId, input.calendarId);
-  const bad = (r) => { throw new CalendarError(r.status === 403 || r.status === 404 ? 403 : r.status === 401 ? 409 : 502, r.status === 403 || r.status === 404 ? 'Google won’t let that calendar be changed.' : r.status === 401 ? 'Link this account again in Settings.' : 'Google didn’t take that. Try again.'); };
+  const bad = (r) => {
+    const why = r.reason ? ` (${r.reason})` : '';
+    if (r.status === 403 && RATE_REASONS.test(r.reason || '')) throw new CalendarError(502, `Google is busy, will retry shortly${why}.`);
+    if (r.status === 403 || r.status === 404) throw new CalendarError(403, `Google won’t let that calendar be changed${why}.`);
+    if (r.status === 401) throw new CalendarError(409, 'Link this account again in Settings.');
+    throw new CalendarError(502, `Google didn’t take that. Try again${why}.`);
+  };
 
   // What this source already put there.
   const have = new Set();
@@ -312,6 +330,6 @@ export async function syncEvents(ctx, input, { f = fetch, den } = {}) {
       out.removed++;
     });
   }
-  for (let i = 0; i < jobs.length; i += 6) await Promise.all(jobs.slice(i, i + 6).map((j) => j()));
+  for (let i = 0; i < jobs.length; i += 3) await Promise.all(jobs.slice(i, i + 3).map((j) => j()));
   return out;
 }
