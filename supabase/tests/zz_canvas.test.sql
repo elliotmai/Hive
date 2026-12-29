@@ -66,6 +66,19 @@ create temp table past as select core.canvas_history(7) as j;
 select pg_temp.ok((select jsonb_array_length(j -> 'events') = 3 and j #>> '{events,0,col}' = 'backlog' and j #>> '{events,1,col}' = 'todo' and j #>> '{events,2,col}' = 'doing' and j #>> '{events,2,agent}' like 'Moss%' from past), 'history');
 reset role; update brain.board_log set at = at - interval '9 days' where task_id in (select t.id from brain.board_tasks t where t.title = 'Big plus button'); set role authenticated;
 select pg_temp.ok((select jsonb_array_length(core.canvas_history(7) -> 'events') = 1), 'where it stood before');
+-- Names: a taken one counts on, a new one reaches the board, a board that waits for a repository is used.
+set role authenticated;
+select pg_temp.ok(core.canvas_do('{"do":"add","id":"e3e3e3e3-0000-0000-0000-000000000005","hash":"h5","name":"Egg count","about":"x"}') ->> 'board' = 'egg-count-2', 'counts on');
+select pg_temp.ok(core.canvas_do('{"do":"add","id":"e3e3e3e3-0000-0000-0000-000000000006","hash":"h6","name":"EGG COUNT","about":"x"}') ->> 'board' = 'egg-count-3', 'counts on again');
+select core.canvas_do('{"do":"change","id":"e3e3e3e3-0000-0000-0000-000000000005","name":"Hen House","limit":10}');
+select core.canvas_do('{"do":"change","id":"e3e3e3e3-0000-0000-0000-000000000006","limit":5}');
+reset role;
+select pg_temp.ok((select name from brain.boards where key = 'egg-count-2') = 'Hen House' and (select name from brain.boards where key = 'egg-count-3') = 'EGG COUNT', 'the board has the new name');
+insert into brain.boards (household_id, owner_id, key, name, prefix) select household_id, owner_id, 'barn-map', 'Barn Map', 'BMP' from brain.boards where key = 'egg-count-2';
+set role authenticated;
+select pg_temp.ok(core.canvas_do('{"do":"add","id":"e3e3e3e3-0000-0000-0000-000000000007","hash":"h7","name":"Barn Map","about":"","repo":"eve/barn-map"}') ->> 'board' = 'barn-map', 'takes the board that waits');
+reset role;
+select pg_temp.ok((select repo from brain.boards where key = 'barn-map') = 'eve/barn-map', 'and gives it its repository');
 -- Someone else sees none of it.
 select set_config('request.jwt.claim.sub', 'e1e1e1e1-0000-0000-0000-000000000002', false);
 select pg_temp.ok(core.canvas_home() = '[]' and core.canvas_history(7) -> 'events' = '[]', 'flo sees nothing');
