@@ -177,7 +177,7 @@ export async function syncPerson(ctx, settings, { den, f, today = new Date().toI
       synced[trip.id] = { accountId: link.accountId, calendarId: link.calendarId, fp, at: now };
       summary.trips += 1; summary.added += res.added; summary.updated += res.updated; summary.removed += res.removed;
       await save();
-    } catch (e) { summary.failed += 1; summary.problem = e.message; }
+    } catch (e) { summary.failed += 1; summary.problem = `${trip.name || 'A trip'}: ${e.message}`; }
   }
   await save();
   return { synced, summary };
