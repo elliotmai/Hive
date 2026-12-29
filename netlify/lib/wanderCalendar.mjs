@@ -10,11 +10,10 @@
  * Events keep a fixed id per trip + item (googleCalendar.syncEvents), so running
  * again updates in place and can never double a trip. Private events (visibility
  * set) go only to the calendar of a person who may see them (the trip is read as
- * that person, so row security decides), and never to a calendar shared with
- * anyone else.
+ * that person, so row security decides).
  */
 import { createHash } from 'node:crypto';
-import { syncEvents, calendarSharing } from './googleCalendar.mjs';
+import { syncEvents } from './googleCalendar.mjs';
 import { loadTrips } from './actions/wander.mjs';
 
 const KEEP_PAST_DAYS = 30;
@@ -133,15 +132,13 @@ async function readTrips(ctx) {
  * { synced, summary }. `put(synced)` saves what was done after each trip, so a
  * failure part way keeps it.
  */
-export async function syncPerson(ctx, settings, { den, f, today = new Date().toISOString().slice(0, 10), force = false, now = Date.now(), put, sync = syncEvents, read = readTrips, share = calendarSharing } = {}) {
+export async function syncPerson(ctx, settings, { den, f, today = new Date().toISOString().slice(0, 10), force = false, now = Date.now(), put, sync = syncEvents, read = readTrips } = {}) {
   const uid = ctx.person.uid;
   const auto = settings.auto && settings.auto.accountId ? settings.auto : null;
   const synced = { ...(settings.synced || {}) };
   const links = settings.trips || {};
   const cutoff = new Date(Date.parse(`${today}T00:00:00Z`) - KEEP_PAST_DAYS * 864e5).toISOString().slice(0, 10);
-  const summary = { trips: 0, added: 0, updated: 0, removed: 0, failed: 0, problem: '', held: null };
-  const sharing = new Map();   // calendar -> who else can see it, asked once per run
-  const whoSees = async (l) => { const k = `${l.accountId}|${l.calendarId}`; if (!sharing.has(k)) sharing.set(k, await share(ctx, l, { f, den })); return sharing.get(k); };
+  const summary = { trips: 0, added: 0, updated: 0, removed: 0, failed: 0, problem: '' };
   const call = (input) => sync(ctx, input, { den, f });
   const clear = (tripId, at) => call({ accountId: at.accountId, calendarId: at.calendarId, source: sourceOf(tripId), events: [] });
   const save = async () => { if (put) await put(synced); };
@@ -174,11 +171,7 @@ export async function syncPerson(ctx, settings, { den, f, today = new Date().toI
       const stays = staysOf(rows, nameOf).filter(mineOnly);
       const events = rows.filter((r) => r.collection === 'itinerary_events').map((r) => ({ id: r.id, ...r.data }))
         .filter((e) => link.includeTransport !== false || e.type !== 'transport');
-      let built = buildEvents({ trip, events, legs, stays, includeTripName: link.includeTripName !== false });
-      if (built.some((e) => e.private)) {
-        const sh = await whoSees(link);
-        if (sh.shared) { built = built.filter((e) => !e.private); summary.held = { calendarId: link.calendarId, who: sh.who, unknown: !!sh.unknown }; }   // a shared calendar would show them to others
-      }
+      const built = buildEvents({ trip, events, legs, stays, includeTripName: link.includeTripName !== false });
       const fp = hashOf([link.accountId, link.calendarId, built]);
       const cur = synced[trip.id];
       if (!force && cur?.fp === fp && now - (cur.at || 0) < FRESH_MS) { summary.trips += 1; continue; }
@@ -218,6 +211,6 @@ export async function runFor(ctx, deps = {}) {
   const settings = await readSettings(ctx);
   const { summary } = await syncPerson(ctx, settings, { ...deps, put: (synced) => writeSynced(ctx, synced) });
   // What the last run did, so the app can show "last synced" or the problem even for runs it did not start.
-  await writePart(ctx, { status: { okAt: Date.now(), problem: summary.failed ? summary.problem : '', held: summary.held } });
+  await writePart(ctx, { status: { okAt: Date.now(), problem: summary.failed ? summary.problem : '' } });
   return summary;
 }
