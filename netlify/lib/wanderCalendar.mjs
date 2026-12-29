@@ -8,8 +8,9 @@
  *   trips   { [tripId]: { accountId, calendarId, includeTripName, includeTransport, travelerIds } | { off: true } }
  *   synced  { [tripId]: { accountId, calendarId, fp, at } }     what the server last put where (server-owned)
  * Events keep a fixed id per trip + item (googleCalendar.syncEvents), so running
- * again updates in place and can never double a trip. Private events
- * (visibility set) never leave Wander.
+ * again updates in place and can never double a trip. Private events (visibility
+ * set) go only to the calendar of a person who may see them (the trip is read as
+ * that person, so row security decides).
  */
 import { createHash } from 'node:crypto';
 import { syncEvents } from './googleCalendar.mjs';
@@ -64,13 +65,14 @@ export function buildEvents({ trip, events, legs, stays, includeTripName }) {
     out.push({ key: 'trip', title: `${trip.cover_emoji ? `${trip.cover_emoji} ` : '✈️ '}${trip.name}`, allDay: true, start: trip.start_date, end: trip.end_date, location: trip.destination || '' });
   }
   for (const e of events) {
-    if (!e.date || !e.title || e.visibility) continue;   // private events stay in Wander
+    if (!e.date || !e.title) continue;
+    const priv = e.visibility ? { private: true } : {};   // only ever read here by someone allowed to see it
     if (e.time) {
       const start = `${e.date}T${e.time.slice(0, 5)}`;
       const end = e.end_time && `${e.date}T${e.end_time.slice(0, 5)}` > start ? `${e.date}T${e.end_time.slice(0, 5)}` : plusHours(start, 1);
-      out.push({ key: `event-${e.id}`, title: e.title, start, end, timeZone: e.timezone || tripTz, location: e.location || '', description: e.notes || '' });
+      out.push({ key: `event-${e.id}`, title: e.title, start, end, timeZone: e.timezone || tripTz, location: e.location || '', description: e.notes || '', ...priv });
     } else {
-      out.push({ key: `event-${e.id}`, title: e.title, allDay: true, start: e.date, location: e.location || '', description: e.notes || '' });
+      out.push({ key: `event-${e.id}`, title: e.title, allDay: true, start: e.date, location: e.location || '', description: e.notes || '', ...priv });
     }
   }
   for (const l of legs) {
@@ -173,7 +175,7 @@ export async function syncPerson(ctx, settings, { den, f, today = new Date().toI
       const fp = hashOf([link.accountId, link.calendarId, built]);
       const cur = synced[trip.id];
       if (!force && cur?.fp === fp && now - (cur.at || 0) < FRESH_MS) { summary.trips += 1; continue; }
-      const res = await call({ accountId: link.accountId, calendarId: link.calendarId, source: sourceOf(trip.id), events: built });
+      const res = await call({ accountId: link.accountId, calendarId: link.calendarId, source: sourceOf(trip.id), events: built.map(({ private: _p, ...e }) => e) });
       synced[trip.id] = { accountId: link.accountId, calendarId: link.calendarId, fp, at: now };
       summary.trips += 1; summary.added += res.added; summary.updated += res.updated; summary.removed += res.removed;
       await save();
