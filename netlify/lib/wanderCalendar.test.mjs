@@ -14,16 +14,18 @@ const rows = [
 ];
 const nameOf = { [UID]: 'Eli Mai', u2: 'Zane Q' };
 
-test('events: private ones stay out, stay ends the last night, flight has both zones', () => {
+test('events: private ones are flagged, stay ends the last night, flight has both zones', () => {
   const out = buildEvents({ trip, events: rows.filter((r) => r.collection === 'itinerary_events').map((r) => ({ id: r.id, ...r.data })), legs: legsOf(rows, nameOf), stays: staysOf(rows, nameOf).filter((a) => a.traveler_ids.includes(UID)), includeTripName: true });
-  assert.deepEqual(out.map((e) => e.key).sort(), ['event-E1', 'leg-L1', 'stay-A1', 'trip']);
+  assert.deepEqual(out.map((e) => e.key).sort(), ['event-E1', 'event-E2', 'leg-L1', 'stay-A1', 'trip']);
+  assert.equal(out.find((e) => e.key === 'event-E2').private, true);
+  assert.equal(out.find((e) => e.key === 'event-E1').private, undefined);
   assert.equal(out.find((e) => e.key === 'stay-A1').end, '2027-01-04');
   assert.match(out.find((e) => e.key === 'leg-L1').title, /DL12 · Eli & Zane: DFW → TPA/);
   assert.equal(out.find((e) => e.key === 'event-E1').end, '2027-01-03T19:00');
 });
 
 /** A fake Google that remembers what each source holds. */
-function world(tripsNow) {
+function world(tripsNow, visibleRows = rows.filter((r) => r.id !== 'E2'), sharing = { shared: false, who: [] }) {   // default: the person may not see E2
   const calendars = {};   // `${cal}|${source}` -> event keys
   const calls = [];
   const sync = async (_ctx, input) => {
@@ -34,7 +36,7 @@ function world(tripsNow) {
     if (keys.length) calendars[k] = keys; else delete calendars[k];
     return { added: keys.filter((x) => !had.includes(x)).length, updated: keys.filter((x) => had.includes(x)).length, removed: had.filter((x) => !keys.includes(x)).length };
   };
-  return { calendars, calls, sync, read: async () => tripsNow.map((t) => ({ trip: t, rows })) };
+  return { calendars, calls, sync, share: async () => sharing, read: async () => tripsNow.map((t) => ({ trip: t, rows: visibleRows })) };
 }
 const ctx = { person: { uid: UID } };
 const base = { today: '2027-01-01', now: 1000 };
@@ -105,4 +107,29 @@ test('saved choices are cleaned', () => {
   assert.deepEqual(c.auto, { accountId: 'a1', calendarId: 'c@x', includeTripName: false });
   assert.deepEqual(Object.keys(c.trips).sort(), ['T1', 'T2']);
   assert.deepEqual(c.trips.T2.travelerIds, ['u1']);
+});
+
+const auto = { auto: { accountId: 'acc', calendarId: 'cal' } };
+
+test('private events: reach a person who can see them, not one who cannot, never a shared calendar', async () => {
+  // Eli may see E2 (their rows include it); Zane's rows do not.
+  const eli = world([trip], rows);
+  const a = await syncPerson(ctx, auto, { ...base, ...eli });
+  assert.ok(eli.calendars['cal|wander:t1'].includes('event-E2'));
+  assert.ok(eli.calls[0].events.every((e) => !('private' in e)), 'the flag is not sent to Google');
+  assert.equal(a.summary.held, null);
+  const zane = world([trip]);
+  await syncPerson({ person: { uid: 'u2' } }, auto, { ...base, ...zane });
+  assert.ok(!zane.calendars['cal|wander:t1'].includes('event-E2'));
+  // A calendar others can open: private events are held back and the person is told who sees it.
+  const shared = world([trip], rows, { shared: true, who: ['mj@example.com'] });
+  const b = await syncPerson(ctx, auto, { ...base, ...shared });
+  assert.ok(!shared.calendars['cal|wander:t1'].includes('event-E2'));
+  assert.deepEqual(b.summary.held, { calendarId: 'cal', who: ['mj@example.com'], unknown: false });
+  // Losing access later takes it off their calendar.
+  const lost = world([trip], rows);
+  const c = await syncPerson(ctx, auto, { ...base, ...lost });
+  lost.read = async () => [{ trip, rows: rows.filter((r) => r.id !== 'E2') }];
+  await syncPerson(ctx, { ...auto, synced: c.synced }, { ...base, now: 9e9, ...lost });
+  assert.ok(!lost.calendars['cal|wander:t1'].includes('event-E2'));
 });

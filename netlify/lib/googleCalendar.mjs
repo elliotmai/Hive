@@ -269,6 +269,22 @@ async function graw(f, token, method, url, body) {
 }
 
 /**
+ * Who a calendar is shared with, besides its owner. { shared, who }. When Google
+ * won't say (no access to the sharing list), it counts as shared, so nothing
+ * private is sent on a guess.
+ */
+export async function calendarSharing(ctx, { accountId, calendarId }, { f = fetch, den } = {}) {
+  if (!GOOGLE_ID.test(calendarId || '')) throw new CalendarError(400, 'That calendar can’t be found.');
+  const token = await ownToken(ctx, accountId, { f, den });
+  const r = await graw(f, token, 'GET', `${API}/calendars/${encodeURIComponent(calendarId)}/acl?fields=items(role,scope)`);
+  if (!r.ok) return { shared: true, who: [], unknown: true };
+  const others = (r.data.items || []).filter((i) => !(i.role === 'owner' && i.scope?.type === 'user'));
+  const owners = (r.data.items || []).filter((i) => i.role === 'owner' && i.scope?.type === 'user');
+  const who = [...others, ...(owners.length > 1 ? owners.slice(1) : [])].map((i) => i.scope?.value || i.scope?.type || 'someone');
+  return { shared: who.length > 0, who };
+}
+
+/**
  * Keep a set of events from another app (Wander) in one Google calendar.
  * `source` names the set ("wander:<tripId>"), each event has a stable `key`.
  * Running it again updates what changed, adds what's new, and removes what the

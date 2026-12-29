@@ -8,11 +8,13 @@
  *   trips   { [tripId]: { accountId, calendarId, includeTripName, includeTransport, travelerIds } | { off: true } }
  *   synced  { [tripId]: { accountId, calendarId, fp, at } }     what the server last put where (server-owned)
  * Events keep a fixed id per trip + item (googleCalendar.syncEvents), so running
- * again updates in place and can never double a trip. Private events
- * (visibility set) never leave Wander.
+ * again updates in place and can never double a trip. Private events (visibility
+ * set) go only to the calendar of a person who may see them (the trip is read as
+ * that person, so row security decides), and never to a calendar shared with
+ * anyone else.
  */
 import { createHash } from 'node:crypto';
-import { syncEvents } from './googleCalendar.mjs';
+import { syncEvents, calendarSharing } from './googleCalendar.mjs';
 import { loadTrips } from './actions/wander.mjs';
 
 const KEEP_PAST_DAYS = 30;
@@ -64,13 +66,14 @@ export function buildEvents({ trip, events, legs, stays, includeTripName }) {
     out.push({ key: 'trip', title: `${trip.cover_emoji ? `${trip.cover_emoji} ` : '✈️ '}${trip.name}`, allDay: true, start: trip.start_date, end: trip.end_date, location: trip.destination || '' });
   }
   for (const e of events) {
-    if (!e.date || !e.title || e.visibility) continue;   // private events stay in Wander
+    if (!e.date || !e.title) continue;
+    const priv = e.visibility ? { private: true } : {};   // only ever read here by someone allowed to see it
     if (e.time) {
       const start = `${e.date}T${e.time.slice(0, 5)}`;
       const end = e.end_time && `${e.date}T${e.end_time.slice(0, 5)}` > start ? `${e.date}T${e.end_time.slice(0, 5)}` : plusHours(start, 1);
-      out.push({ key: `event-${e.id}`, title: e.title, start, end, timeZone: e.timezone || tripTz, location: e.location || '', description: e.notes || '' });
+      out.push({ key: `event-${e.id}`, title: e.title, start, end, timeZone: e.timezone || tripTz, location: e.location || '', description: e.notes || '', ...priv });
     } else {
-      out.push({ key: `event-${e.id}`, title: e.title, allDay: true, start: e.date, location: e.location || '', description: e.notes || '' });
+      out.push({ key: `event-${e.id}`, title: e.title, allDay: true, start: e.date, location: e.location || '', description: e.notes || '', ...priv });
     }
   }
   for (const l of legs) {
@@ -130,13 +133,15 @@ async function readTrips(ctx) {
  * { synced, summary }. `put(synced)` saves what was done after each trip, so a
  * failure part way keeps it.
  */
-export async function syncPerson(ctx, settings, { den, f, today = new Date().toISOString().slice(0, 10), force = false, now = Date.now(), put, sync = syncEvents, read = readTrips } = {}) {
+export async function syncPerson(ctx, settings, { den, f, today = new Date().toISOString().slice(0, 10), force = false, now = Date.now(), put, sync = syncEvents, read = readTrips, share = calendarSharing } = {}) {
   const uid = ctx.person.uid;
   const auto = settings.auto && settings.auto.accountId ? settings.auto : null;
   const synced = { ...(settings.synced || {}) };
   const links = settings.trips || {};
   const cutoff = new Date(Date.parse(`${today}T00:00:00Z`) - KEEP_PAST_DAYS * 864e5).toISOString().slice(0, 10);
-  const summary = { trips: 0, added: 0, updated: 0, removed: 0, failed: 0, problem: '' };
+  const summary = { trips: 0, added: 0, updated: 0, removed: 0, failed: 0, problem: '', held: null };
+  const sharing = new Map();   // calendar -> who else can see it, asked once per run
+  const whoSees = async (l) => { const k = `${l.accountId}|${l.calendarId}`; if (!sharing.has(k)) sharing.set(k, await share(ctx, l, { f, den })); return sharing.get(k); };
   const call = (input) => sync(ctx, input, { den, f });
   const clear = (tripId, at) => call({ accountId: at.accountId, calendarId: at.calendarId, source: sourceOf(tripId), events: [] });
   const save = async () => { if (put) await put(synced); };
@@ -169,11 +174,15 @@ export async function syncPerson(ctx, settings, { den, f, today = new Date().toI
       const stays = staysOf(rows, nameOf).filter(mineOnly);
       const events = rows.filter((r) => r.collection === 'itinerary_events').map((r) => ({ id: r.id, ...r.data }))
         .filter((e) => link.includeTransport !== false || e.type !== 'transport');
-      const built = buildEvents({ trip, events, legs, stays, includeTripName: link.includeTripName !== false });
+      let built = buildEvents({ trip, events, legs, stays, includeTripName: link.includeTripName !== false });
+      if (built.some((e) => e.private)) {
+        const sh = await whoSees(link);
+        if (sh.shared) { built = built.filter((e) => !e.private); summary.held = { calendarId: link.calendarId, who: sh.who, unknown: !!sh.unknown }; }   // a shared calendar would show them to others
+      }
       const fp = hashOf([link.accountId, link.calendarId, built]);
       const cur = synced[trip.id];
       if (!force && cur?.fp === fp && now - (cur.at || 0) < FRESH_MS) { summary.trips += 1; continue; }
-      const res = await call({ accountId: link.accountId, calendarId: link.calendarId, source: sourceOf(trip.id), events: built });
+      const res = await call({ accountId: link.accountId, calendarId: link.calendarId, source: sourceOf(trip.id), events: built.map(({ private: _p, ...e }) => e) });
       synced[trip.id] = { accountId: link.accountId, calendarId: link.calendarId, fp, at: now };
       summary.trips += 1; summary.added += res.added; summary.updated += res.updated; summary.removed += res.removed;
       await save();
@@ -209,6 +218,6 @@ export async function runFor(ctx, deps = {}) {
   const settings = await readSettings(ctx);
   const { summary } = await syncPerson(ctx, settings, { ...deps, put: (synced) => writeSynced(ctx, synced) });
   // What the last run did, so the app can show "last synced" or the problem even for runs it did not start.
-  await writePart(ctx, { status: { okAt: Date.now(), problem: summary.failed ? summary.problem : '' } });
+  await writePart(ctx, { status: { okAt: Date.now(), problem: summary.failed ? summary.problem : '', held: summary.held } });
   return summary;
 }
