@@ -20,7 +20,9 @@ const HOUR = 60 * MIN;
 
 /** Planet colors (no golds). */
 export const PLANET_COLORS = ['#5ee0c0', '#ff9f6b', '#6bc4ff', '#f78fd8', '#b9b4d8', '#c48cff', '#7c8cff', '#8fe36b', '#ff7a7a'];
+/** Whose move it is, in a painted world; SPACE_COLOR is the same in the original solar system. */
 export const OWNER_COLOR = { you: '#ff8cc3', claude: '#ffa873', nothing: '#7deee4' };
+export const SPACE_COLOR = { you: '#ff6b81', claude: '#7c8cff', nothing: '#5ee0c0' };
 
 /**
  * Each project's lantern, fixed so it always looks the same: its symbol (a
@@ -67,14 +69,26 @@ export const PLANET_STYLES = {
   marquee: { name: 'Marquee', glyph: 'star', size: 0.9, color: '#5ee0c0' },
   'app-template': { glyph: 'box', size: 0.7, color: '#b9b4d8' },
 };
+/** The same projects as planets, for the original solar system (tvSolarSpace.js): the surface it paints, and rings. */
+const LOOKS = ['terra', 'gas', 'ice', 'desert', 'rock', 'violet', 'gas', 'ocean'];
+const SPACE_LOOKS = {
+  'fridge-board': 'gas', hive: 'gas', galaxyfarm: 'terra', mykitchenhub: 'desert',
+  muster: 'ice', 'ticket-booth': 'violet', 'house-sensors': 'ocean', 'pool-heater-monitor': 'ocean',
+  'learnleaf-organizer': 'terra', tripplan: 'ocean', sidequest: 'desert', journaltogether: 'rock',
+  alcoholtracker: 'desert', 'property-maintenance': 'rock', 'znt-manager': 'terra', 'cattle-graph': 'rock',
+  'aerologger.github.io': 'ice', ourden: 'violet', 'app-template': 'rock',
+};
+const RINGED = new Set(['fridge-board', 'hive', 'muster', 'ourden']);
 const hash = (str) => { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
 /** A planet's fixed style from its node key (repo:owner/Name, project:…). */
 export function planetStyle(key) {
   const name = String(key ?? '').replace(/^[a-z]+:/, '').split('/').pop().toLowerCase();
-  if (PLANET_STYLES[name]) return PLANET_STYLES[name];
   const h = hash(name);
-  return { glyph: 'box', size: 0.8 + ((h >>> 8) % 5) * 0.1, color: PLANET_COLORS[(h >>> 12) % PLANET_COLORS.length] };
+  const look = SPACE_LOOKS[name] || LOOKS[h % LOOKS.length];
+  const rings = SPACE_LOOKS[name] ? RINGED.has(name) : ['gas', 'ice', 'violet'].includes(look) && ((h >>> 4) & 1) === 1;
+  if (PLANET_STYLES[name]) return { look, rings, ...PLANET_STYLES[name] };
+  return { look, rings, glyph: 'box', size: 0.8 + ((h >>> 8) % 5) * 0.1, color: PLANET_COLORS[(h >>> 12) % PLANET_COLORS.length] };
 }
 
 /** What the TV calls a planet: the app's own name, not its repo's. */
@@ -273,7 +287,7 @@ export function feed(nodes, events, { max = 5 } = {}) {
     const same = `${who}|${text}`;
     if (seen.has(same)) continue;
     seen.add(same);
-    out.push({ id: e.id, at: e.at, who, color: e.next_owner === 'you' ? OWNER_COLOR.you : planet ? colorOf(planet.key) : OWNER_COLOR.claude, text });
+    out.push({ id: e.id, at: e.at, who, you: e.next_owner === 'you', color: e.next_owner === 'you' ? OWNER_COLOR.you : planet ? colorOf(planet.key) : OWNER_COLOR.claude, text });
   }
   return out;
 }

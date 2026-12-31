@@ -116,7 +116,7 @@ export function search(query, { data, now, custom = {} }) {
     .map((id) => ({ key: `app:${id}`, app: id, title: appLook(id, custom).name, sub: CATALOG[id].blurb })), 8);
 
   add('Settings', [
-    { key: 'act:wallpaper', action: 'wallpaper', app: 'settings', title: 'Wallpaper & home screen', words: 'wallpaper background photo icons dock columns badges look theme dark' },
+    { key: 'act:wallpaper', action: 'wallpaper', app: 'settings', title: 'Theme & home screen', words: 'theme themes wallpaper background photo icons dock columns badges look theme dark' },
     { key: 'act:edit', action: 'edit', app: 'settings', title: 'Edit home screen', words: 'edit arrange move rearrange widgets folders' },
     { key: 'act:account', action: 'account', app: 'settings', title: 'Hive account', words: 'sign in account email password log out' },
     { key: 'act:settings', action: 'settings', app: 'settings', title: 'Settings', words: 'settings preferences fridge board idle' },

@@ -331,6 +331,24 @@ export async function removeScreen(id) {
   if (!res.ok) throw Object.assign(new Error(body.error || 'Couldn’t remove it'), { code: 'screen_code', shown: body.error });
 }
 
+/** Owner: the theme picked for a screen ({ theme } or null), and picking one. The screen follows within a minute. */
+export async function screenTheme(id, theme) {
+  const token = await idToken();
+  const res = await fetch(`/api/hive/screens/${encodeURIComponent(id)}`, {
+    method: theme ? 'PATCH' : 'GET', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    ...(theme ? { body: JSON.stringify({ theme }) } : {}),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(body.error || 'Couldn’t change it'), { code: 'screen_code', shown: body.error });
+  return body.theme;
+}
+
+/** On a household screen: the theme its owner picked for it from their own phone, or null (its account, read fresh). */
+export async function pickedForMe() {
+  const { data } = await (await supabase()).auth.getUser();
+  return data?.user?.app_metadata?.hive_theme || null;
+}
+
 /**
  * Show (or stop showing) my calendar and Google Tasks, LearnLeaf tasks or
  * trips on my household's screen. Mine to set, so it lives on my own sign-in

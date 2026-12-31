@@ -1,49 +1,34 @@
-/* Hive's two typefaces, from its own site: rounded gothic for reading, a brush-like serif for titles and the clock. */
+/* Hive's own typefaces: the original look's open-zero numerals, and the painted worlds' two
+   (rounded gothic for reading, a brush-like serif for titles and the clock). */
+/* Numerals with an open zero. Atkinson's zero is slashed and reads as Ø across
+   a room, so prominent numbers take their digits (0-9 only, via unicode-range)
+   from Barlow Semi Condensed and everything else from Atkinson. */
+@font-face {
+  font-family: "Hive Numerals"; font-style: normal; font-weight: 400 650; font-display: swap; unicode-range: U+0030-0039;
+  src: url(https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfp66_B2sl.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Hive Numerals"; font-style: normal; font-weight: 651 900; font-display: swap; unicode-range: U+0030-0039;
+  src: url(https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfw6-_B2sl.woff2) format("woff2");
+}
+
 @font-face { font-family: "Kaisei Decol"; font-weight: 600 800; font-display: swap; src: url(/rain/kaisei-700.woff2) format("woff2"); }
 @font-face { font-family: "Zen Maru Gothic"; font-weight: 400 599; font-display: swap; src: url(/rain/zenmaru-500.woff2) format("woff2"); }
 @font-face { font-family: "Zen Maru Gothic"; font-weight: 600 749; font-display: swap; src: url(/rain/zenmaru-700.woff2) format("woff2"); }
 @font-face { font-family: "Zen Maru Gothic"; font-weight: 750 900; font-display: swap; src: url(/rain/zenmaru-900.woff2) format("woff2"); }
 
-/* Hive design tokens. The one place colors, type, space, radii and motion are
-   chosen; hive.css, desk.css and shell.css only use these. Always night: Hive has one look, the rain city.
+
+/* Hive design tokens. The one place colors, type, space, radii and motion are chosen;
+   everything else only uses these.
+
+   A theme (src/hive/themes.js) is one of two families, plus its own values for these tokens,
+   set on the page by applyTheme (shell/theme.js):
+     :root:not([data-world])   the original Hive, light or `dark`, and the flat color themes
+     :root[data-world]         the painted worlds: always night, a painting behind, lamps for icons
+   A rule that belongs to one family starts with that selector; anything else is shared.
    Fridge Board has its own set (board-tokens.css). See docs/hive-design.md. */
 :root {
-  /* color */
-  /* The rain city: a wet blue night. One hue (about 220) for every ground and gray. */
-  --bg: #0f1f2b;
-  --surface: #162d3a;
-  --sunken: #0a1722;
-  --ink: #f1f7f3;
-  --muted: #b4ccd0;
-  --line: #2f4a57;
-  --honey: #8ff3ec; /* Hive's own mark: aqua neon (the name is older than the color) */
-  --farm: #7fe0b0;    --farm-zone: #12302f;
-  --kitchen: #ff9db5; --kitchen-zone: #2c2130;
-  --ahead: #9cc4ff;   --ahead-zone: #17293f;
-  --late: #ff8fa0;
-  --warn: #ffb684;
-  --ok: #7fe0b0;
-  --on: #0b1c26;
-  --badge-bg: #f1f7f3;
-  --badge-fg: #0f1f2b;
-  --scrim: rgba(5, 13, 21, .68);
-  --press: color-mix(in srgb, var(--ink) 10%, transparent);
-  --shadow-float: 0 2px 4px rgba(4, 11, 18, .4), 0 14px 34px -8px rgba(4, 11, 18, .7);
-
-  /* the materials: lantern paper, neon tube, paper mail, dark lacquer */
-  --lantern: #ff9458;  --lantern-pale: #ffd0a6;
-  --neon: #ff62ad;
-  --paper: #e6eeea;    --paper-ink: #1c2733;  --paper-muted: #47575f;
-  --lacquer: #120f15;
-  --panel: rgba(14, 29, 39, .92); /* a panel over a painting */
-  --r-panel: 22px 16px 20px 17px / 17px 22px 16px 20px; /* hand-cut corners */
-  color-scheme: dark;
-
-  /* type */
-  --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", system-ui, -apple-system, sans-serif;
-  --font-display: "Kaisei Decol", "Hiragino Mincho ProN", Georgia, serif;
-  --font-clock: var(--font-display);
-  --font-num: var(--font);
+  /* type sizes */
   --t-xs: 12px;
   --t-sm: 14px;
   --t-md: 16px;
@@ -82,6 +67,105 @@
 }
 
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- the original ---------- */
+:root:not([data-world]) {
+  --bg: #e8ece6;
+  --surface: #fafbf8;
+  --sunken: #dde2da;
+  --ink: #1c2420;
+  --muted: #525c55;
+  --line: #c9d0c6;
+  --honey: #8a5a00;
+  --farm: #2c6a43;    --farm-zone: #e1ebe2;
+  --kitchen: #8e3553; --kitchen-zone: #f2e6ea;
+  --ahead: #2a5890;   --ahead-zone: #e2e9f3;
+  --late: #b3261e;
+  --warn: #7f5200;
+  --ok: #2c6a43;
+  --on: #ffffff;
+  --badge-bg: #1c2420;
+  --badge-fg: #fafbf8;
+  --scrim: rgba(20, 26, 22, .5);
+  --press: color-mix(in srgb, var(--ink) 8%, transparent);
+  --shadow-float: 0 1px 2px rgba(20, 26, 22, .12), 0 12px 32px -8px rgba(20, 26, 22, .28);
+  --font: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* The clock only: signage letters with an open zero (Atkinson's zero is slashed, which reads as Ø across a room). */
+  --font-clock: "Barlow Semi Condensed", var(--font);
+  /* Big or prominent numbers (counts, temperatures, badges): open-zero digits, Atkinson letters. */
+  --font-num: "Hive Numerals", var(--font);
+}
+:root:not([data-world]).dark {
+  --bg: #121513;
+  --surface: #1d221e;
+  --sunken: #0c0e0d;
+  --ink: #e7ebe6;
+  --muted: #a3ada6;
+  --line: #323a34;
+  --honey: #e7b04a;
+  --farm: #7fcb95;    --farm-zone: #16211a;
+  --kitchen: #e893b1; --kitchen-zone: #24171d;
+  --ahead: #93b6ee;   --ahead-zone: #141c27;
+  --late: #ff8f80;
+  --warn: #e9b65c;
+  --ok: #7fcb95;
+  --on: #121513;
+  --badge-bg: #e7ebe6;
+  --badge-fg: #121513;
+  --scrim: rgba(0, 0, 0, .62);
+  --shadow-float: 0 1px 2px rgba(0, 0, 0, .5), 0 12px 32px -8px rgba(0, 0, 0, .7);
+  color-scheme: dark;
+}
+
+/* ---------- the painted worlds (these are Rain City's; another world names its own) ---------- */
+:root[data-world] {
+  --bg: #0f1f2b;
+  --surface: #162d3a;
+  --sunken: #0a1722;
+  --ink: #f1f7f3;
+  --muted: #b4ccd0;
+  --line: #2f4a57;
+  --honey: #8ff3ec; /* Hive's own mark: aqua neon (the name is older than the color) */
+  --farm: #7fe0b0;    --farm-zone: #12302f;
+  --kitchen: #ff9db5; --kitchen-zone: #2c2130;
+  --ahead: #9cc4ff;   --ahead-zone: #17293f;
+  --late: #ff8fa0;
+  --warn: #ffb684;
+  --ok: #7fe0b0;
+  --on: #0b1c26;
+  --badge-bg: #f1f7f3;
+  --badge-fg: #0f1f2b;
+  --scrim: rgba(5, 13, 21, .68);
+  --press: color-mix(in srgb, var(--ink) 10%, transparent);
+  --shadow-float: 0 2px 4px rgba(4, 11, 18, .4), 0 14px 34px -8px rgba(4, 11, 18, .7);
+
+  /* the materials: lantern paper, neon tube, paper mail, dark lacquer */
+  --lantern: #ff9458;  --lantern-pale: #ffd0a6;
+  --neon: #ff62ad;
+  --paper: #e6eeea;    --paper-ink: #1c2733;  --paper-muted: #47575f;
+  --lacquer: #120f15;
+  --panel: rgba(14, 29, 39, .92); /* a panel over a painting */
+  --r-panel: 22px 16px 20px 17px / 17px 22px 16px 20px; /* hand-cut corners */
+  color-scheme: dark;
+
+  /* the same night, as numbers for see-through layers */
+  --night: 10, 22, 33;  --shade: 4, 11, 18;  --hair-rgb: 185, 218, 222;
+  /* grounds of buttons, wells, sheets, menus */
+  --btn: #1d3845;  --btn-hover: #274959;  --well: #0a1722;  --sheet: #122633;  --menu: #142936;  --sign: #2b1230;
+  /* light: asking and focus glow, lanterns burn, signs buzz */
+  --glow: #8ff3ec;  --glow-rgb: 143, 243, 236;  --on-glow: #0b2a31;
+  --lantern-core: #ffe0c4;  --lantern-mid: #ffab73;  --lantern-deep: #f27c45;  --lantern-rgb: 255, 140, 76;  --on-lantern: #3a1206;
+  --neon-rgb: 255, 98, 173;
+  /* the dock's shelf and the curtain apps open through */
+  --shelf-1: 82, 42, 46;  --shelf-2: 44, 24, 32;  --shelf-rim: #6b3a3c;
+  --curtain-1: #0f2c39;  --curtain-2: #173b4a;  --curtain-3: #1f4c5c;
+  /* the paintings: a tall one and a wide one */
+  --wall-tall: url(/rain/alley.webp);  --wall-wide: url(/rain/roofs.webp);
+  --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", system-ui, -apple-system, sans-serif;
+  --font-display: "Kaisei Decol", "Hiragino Mincho ProN", Georgia, serif;
+  --font-clock: var(--font-display);
+  --font-num: var(--font);
+}
 
 @media (prefers-reduced-motion: reduce) {
   :root { --d-press: 0ms; --d-quick: 0ms; --d-move: 0ms; --d-settle: 0ms; }

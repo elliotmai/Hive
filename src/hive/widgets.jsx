@@ -9,6 +9,7 @@ import { agendaDays, dedupeEvents, mergeTodos } from '@/lib/agenda';
 import { nextBreeding, tripState } from '@/lib/derive';
 import { UI } from './glyphs';
 import { releaseLantern } from './lantern';
+import { useWorld } from './shell/theme';
 import { useWidgetActions } from './live';
 import { makeCalendar, makeNeeds, makeNotes, makeSensors, makeTasks, makeWorkbench } from './widgetsHive';
 
@@ -189,6 +190,7 @@ function Today({ data, now, size }) {
 
 /** Scrolls sideways: hours, or days. */
 function Strip({ items }) {
+  const painted = useWorld();
   const rainy = items.some((x) => x.sub || x.rain >= 20);
   return (
     <div className="w-scroll-x" tabIndex={0} aria-label="Forecast">
@@ -198,7 +200,7 @@ function Strip({ items }) {
         return (
           <div className="w-cell" key={x.key}>
             <small>{x.top}</small><I />
-            {rainy && <span className="w-pour" aria-hidden="true"><i style={{ transform: `scaleY(${Math.max(0.04, (x.rain || 0) / 100)})` }} /></span>}
+            {rainy && painted && <span className="w-pour" aria-hidden="true"><i style={{ transform: `scaleY(${Math.max(0.04, (x.rain || 0) / 100)})` }} /></span>}
             <b>{x.main}</b>
             {x.sub ? <small>{x.sub}</small> : x.rain >= 20 ? <small className="w-rain">{x.rain}%</small> : rainy && <small>&nbsp;</small>}
           </div>

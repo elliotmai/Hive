@@ -1,0 +1,211 @@
+/* The painted worlds on Hive's own screens (Rain City and the others in themes.js): home, sidebar, search,
+   menus, sheets, clock screen. Layout lives in hive.css and desk.css; this is what things are made of, and
+   loads after them. The shell every app shares has its own version at the end of shell.css. See docs/hive-design.md. */
+:root[data-world] { --wall-city: center / cover no-repeat var(--wall-tall) var(--bg); }
+@media (min-aspect-ratio: 1/1) { :root[data-world] { --wall-city: center bottom / cover no-repeat var(--wall-wide) var(--bg); } }
+:where(:root[data-world]) :where(.hive, .hive-layer) :is(h1, h2, .sheet-head h2, .keys-head h2, .frame-missing h2) { font-family: var(--font-display); font-weight: 700; letter-spacing: 0; }
+:where(:root[data-world]) .hive ::selection, :where(:root[data-world]) .hive-layer ::selection { background: rgba(var(--glow-rgb), .35); }
+
+/* ---------- the view out ---------- */
+:root[data-world] .wallpaper::before {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(rgba(var(--night), .62), rgba(var(--night), .2) 26%, rgba(var(--night), .22) 66%, rgba(var(--night), .72));
+}
+:where(:root[data-world]) .wallpaper.dim::after { background: rgba(var(--shade), .5); }
+.weather { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.weather i { position: absolute; top: 0; }
+.home-view.behind .weather i { animation-play-state: paused; }
+.weather.rain i { width: 1px; background: linear-gradient(rgba(214, 240, 246, 0), #d6f0f6); transform: translate3d(0, -140px, 0); animation: rain-fall 2s linear infinite; }
+@keyframes rain-fall { to { transform: translate3d(-40px, 110vh, 0); } }
+.weather.fireflies i { width: 5px; height: 5px; border-radius: 50%; background: #eaffb0; box-shadow: 0 0 10px 3px rgba(206, 255, 120, .6); animation: firefly-roam 9s ease-in-out infinite alternate, firefly-glow 3s ease-in-out infinite; }
+@keyframes firefly-roam { 33% { transform: translate3d(var(--w), -30px, 0); } 66% { transform: translate3d(calc(var(--w) * -.6), -64px, 0); } to { transform: translate3d(calc(var(--w) * .8), 18px, 0); } }
+@keyframes firefly-glow { 0%, 100% { opacity: 0; } 45%, 60% { opacity: .95; } }
+.weather.bubbles i { box-sizing: border-box; border-radius: 50%; border: 1.5px solid rgba(214, 246, 255, .6); background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, .7) 0 12%, rgba(214, 246, 255, .1) 30%); transform: translate3d(0, 106vh, 0); animation: bubble-rise 14s linear infinite; }
+@keyframes bubble-rise { 25% { transform: translate3d(14px, 76vh, 0); } 50% { transform: translate3d(-8px, 48vh, 0); } 75% { transform: translate3d(12px, 20vh, 0); } to { transform: translate3d(0, -8vh, 0); } }
+.weather.snow i { border-radius: 50%; background: #fff; transform: translate3d(0, -10px, 0); animation: snow-fall 12s linear infinite; }
+@keyframes snow-fall { to { transform: translate3d(var(--w), 104vh, 0); } }
+:where(:root[data-world]) .sky-lantern {
+  position: fixed; z-index: 90; width: 26px; height: 32px; border-radius: 12px; pointer-events: none; will-change: transform, opacity;
+  background: radial-gradient(var(--lantern-core), var(--lantern) 78%); border: solid var(--lacquer); border-width: 4px 0; box-sizing: border-box; box-shadow: 0 0 28px 8px rgba(var(--lantern-rgb), .5);
+}
+@media (prefers-reduced-motion: reduce) { .weather { display: none; } }
+
+/* ---------- lamps: an app's icon ----------
+   Paper stretched between two lacquered caps. Unlit it's a dark pane in the app's hue; lit (something is
+   waiting in there) it burns and the symbol goes dark against it. */
+:where(:root[data-world]) .icon:not(.folder-icon) {
+  --pane: color-mix(in srgb, var(--c) 42%, #14252f); --glyph: color-mix(in srgb, var(--c) 30%, #e4f0ee); --lamp: color-mix(in srgb, var(--c) 45%, #fff);
+  border-radius: 30% / 34%; color: var(--glyph);
+  background: linear-gradient(var(--lacquer) 0 8%, transparent 8% 92%, var(--lacquer) 92%), repeating-linear-gradient(rgba(var(--shade), .2) 0 1px, transparent 1px 17%), var(--pane);
+  box-shadow: 0 3px 8px rgba(var(--shade), .45);
+}
+@supports (color: oklch(from red l c h)) {
+  :where(:root[data-world]) .icon:not(.folder-icon) {
+    --pane: oklch(from var(--c) .39 min(max(c, .02), .075) h); --glyph: oklch(from var(--c) .86 min(max(c, .02), .08) h); --lamp: oklch(from var(--c) .82 min(max(c, .05), .125) h);
+  }
+}
+:where(:root[data-world]) .icon.lit:not(.folder-icon) {
+  color: #14131c;
+  background: linear-gradient(var(--lacquer) 0 8%, transparent 8% 92%, var(--lacquer) 92%), repeating-linear-gradient(rgba(60, 20, 10, .13) 0 1px, transparent 1px 17%), radial-gradient(circle at 50% 52%, rgba(255, 255, 255, .5), transparent 70%), var(--lamp);
+  box-shadow: 0 0 22px 2px color-mix(in srgb, var(--lamp) 55%, transparent), 0 3px 8px rgba(var(--shade), .4);
+}
+:where(:root[data-world]) .icon svg { width: 48%; height: 48%; }
+:where(:root[data-world]) .icon > .badge { background: var(--ink); color: var(--bg); font-weight: 900; box-shadow: 0 2px 6px rgba(var(--shade), .5); }
+:where(:root[data-world]) .tile-btn:focus-visible .icon { box-shadow: 0 0 0 3px var(--glow), var(--shadow-float); }
+:where(:root[data-world]) .ctx-preview .icon { box-shadow: var(--shadow-float); }
+:where(:root[data-world]) .folder-icon, :where(:root[data-world]) .on-dark .folder-icon { border-radius: 24% 20% 23% 21%; background: rgba(var(--night), .86); box-shadow: inset 0 0 0 1px rgba(var(--hair-rgb), .16), 0 3px 8px rgba(var(--shade), .4); }
+:where(:root[data-world]) .folder-icon.lit { box-shadow: inset 0 0 0 1.5px rgba(255, 182, 132, .75), 0 0 18px rgba(var(--lantern-rgb), .35); }
+:where(:root[data-world]) .folder-icon .icon:not(.folder-icon) { border-radius: 30%; background: var(--pane); box-shadow: none; }
+/* Unlit: every lamp out, whatever is waiting (the number still says). Tinted: one color, the wallpaper's. */
+:where(:root[data-world]) .hive[data-icons="dark"] .icon:not(.folder-icon), :where(:root[data-world]) .hive[data-icons="dark"] ~ .hive-layer .icon:not(.folder-icon) { color: var(--glyph); background: linear-gradient(var(--lacquer) 0 8%, transparent 8% 92%, var(--lacquer) 92%), var(--pane); box-shadow: 0 3px 8px rgba(var(--shade), .45); }
+:where(:root[data-world]) .hive[data-icons="tinted"] .icon:not(.folder-icon), :where(:root[data-world]) .hive[data-icons="tinted"] ~ .hive-layer .icon:not(.folder-icon) { color: color-mix(in srgb, var(--accent) 45%, #fff); background: linear-gradient(var(--lacquer) 0 8%, transparent 8% 92%, var(--lacquer) 92%), color-mix(in srgb, var(--accent) 28%, var(--bg)); box-shadow: 0 3px 8px rgba(var(--shade), .45); }
+
+/* ---------- the day ---------- */
+:where(:root[data-world]) .clock-digits { letter-spacing: 0; text-shadow: 0 3px 18px rgba(var(--shade), .7); }
+:where(:root[data-world]) .day-date, :where(:root[data-world]) .glance, :where(:root[data-world]) .on-dark .day-date { opacity: 1; text-shadow: 0 1px 8px rgba(var(--shade), .85); }
+:where(:root[data-world]) .on-dark .day-clock b small { opacity: .9; }
+:where(:root[data-world]) .tile-name, :where(:root[data-world]) .on-dark .tile-name, :where(:root[data-world]) .on-dark .lib-name { font-weight: 700; text-shadow: 0 1px 6px var(--well), 0 0 2px var(--well); }
+@media (min-width: 600px) { :where(:root[data-world]) .on-dark .glance { background: var(--panel); box-shadow: 0 6px 16px rgba(var(--shade), .35); border-radius: 14px 11px 13px 12px; text-shadow: none; } }
+:where(:root[data-world]) .on-dark .signin-link { background: var(--panel); box-shadow: inset 0 0 0 1.5px rgba(var(--glow-rgb), .5); }
+
+/* ---------- panels ---------- */
+:where(:root[data-world]) .widget { background: var(--panel); border-radius: var(--r-panel); box-shadow: none; padding: 12px 14px 12px; }
+:where(:root[data-world]) .widget-wrap, :where(:root[data-world]) .tile-widget { border-radius: var(--r-panel); }
+:where(:root[data-world]) .widget-head, :root[data-world].dark .widget-head { font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--ink); }
+:where(:root[data-world]) .widget-head > i { display: none; }
+:where(:root[data-world]) .size-s .widget-head { font-size: 16px; }
+:where(:root[data-world]) .w-daygroup h4 { background: var(--bg); }
+:where(:root[data-world]) .w-big, :where(:root[data-world]) .w-temp { font-family: var(--font-display); font-weight: 700; letter-spacing: 0; }
+:where(:root[data-world]) .w-count b { color: var(--ink); font-family: var(--font-display); font-weight: 700; }
+:where(:root[data-world]) .w-list > li + li { border-top-color: rgba(var(--hair-rgb), .16); }
+:where(:root[data-world]) .w-tonight .w-when, :root[data-world].dark .w-tonight .w-when, :where(:root[data-world]) .w-next .w-when, :root[data-world].dark .w-next .w-when { color: var(--warn); }
+:where(:root[data-world]) .w-tabs button { border-radius: 5px; }
+:where(:root[data-world]) .w-tabs button[aria-selected="true"] { background: var(--sign); color: #fff; box-shadow: inset 0 0 0 1.5px var(--neon); }
+:where(:root[data-world]) .w-add button, :where(:root[data-world]) .w-quick button, :where(:root[data-world]) .is-done .w-box { color: var(--on); }
+:where(:root[data-world]) .w-add button, :where(:root[data-world]) .w-quick button { background: var(--glow); }
+:where(:root[data-world]) .w-dot, :where(:root[data-world]) .w-bar i { background: color-mix(in srgb, var(--tint) 55%, #fff); }
+/* Something to do is a lamp still burning; do it and the lamp goes out. */
+:where(:root[data-world]) .w-box { width: 19px; height: 24px; margin-top: -2px; border-radius: 9px; box-shadow: none; box-sizing: border-box; border: solid var(--lacquer); border-width: 3px 0; background: radial-gradient(var(--lantern-core), var(--lantern) 78%); filter: drop-shadow(0 0 6px rgba(var(--lantern-rgb), .6)); }
+:where(:root[data-world]) .is-done .w-box { background: rgba(var(--hair-rgb), .22); filter: none; }
+:where(:root[data-world]) .w-box svg { width: 12px; height: 12px; color: #cfe0e2; }
+:where(:root[data-world]) .rest-stack .w-box { height: calc(var(--rs) * 1.35); }
+/* Rain, hour by hour: how likely, as water in a glass. */
+:where(:root[data-world]) .w-pour { width: 18px; height: 26px; border-radius: 4px 4px 3px 3px; background: rgba(var(--glow-rgb), .1); overflow: hidden; }
+:where(:root[data-world]) .w-pour i { display: block; width: 100%; height: 100%; transform-origin: 50% 100%; background: linear-gradient(var(--glow), #4596bd); }
+:where(:root[data-world]) .size-s .w-pour { height: 18px; }
+/* With room to spare the glasses grow. */
+:where(:root[data-world]) .widget:not(.size-s) .w-scroll-x:has(.w-pour) { flex: 1; min-height: 0; }
+:where(:root[data-world]) .widget:not(.size-s) .w-cell:has(.w-pour) { align-content: stretch; grid-template-rows: auto auto minmax(22px, 1fr) auto auto; }
+:where(:root[data-world]) .widget:not(.size-s) .w-cell .w-pour { height: 100%; max-height: 130px; }
+/* Needs you is mail: paper, with the postmark's pink edge. */
+:where(:root[data-world]) .widget.w-paper { background: var(--paper); color: var(--paper-ink); --ink: var(--paper-ink); --muted: var(--paper-muted); --line: #c3cfca; --sunken: #d5dfda; --press: rgba(28, 39, 51, .08); border-top: 4px solid #d63f86; border-radius: 5px 7px 6px 5px; }
+:where(:root[data-world]) .w-paper .widget-head, :root[data-world].dark .w-paper .widget-head { color: var(--paper-ink); }
+
+/* ---------- dots, dock, library ---------- */
+:where(:root[data-world]) .dots-pill, :where(:root[data-world]) .on-dark .dots-pill { height: 40px; background: var(--panel); box-shadow: 0 4px 12px rgba(var(--shade), .35); border-radius: 14px 11px 13px 12px; color: var(--ink); }
+:where(:root[data-world]) .dots-pill i.on { background: var(--warn); }
+/* A shelf in the shop front: old lacquered wood. */
+:where(:root[data-world]) .dock, :where(:root[data-world]) .on-dark .dock {
+  border-radius: 14px 12px 6px 6px; border-top: 3px solid var(--shelf-rim);
+  background: repeating-linear-gradient(2deg, rgba(var(--shade), .22) 0 1px, transparent 1px 7px), linear-gradient(rgba(var(--shelf-1), .95), rgba(var(--shelf-2), .96));
+  box-shadow: 0 12px 26px rgba(var(--shade), .5), inset 0 -4px 0 rgba(var(--shade), .5);
+}
+:where(:root[data-world]) .on-dark .lib-cells { background: var(--panel); box-shadow: none; border-radius: var(--r-panel); }
+:where(:root[data-world]) .lib-search { background: rgba(var(--night), .94); box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb), .4); border-radius: 14px 11px 13px 12px; }
+
+/* ---------- buttons ---------- */
+:where(:root[data-world]) .pill { border-radius: 14px 11px 13px 12px; background: var(--btn); box-shadow: none; font-weight: 700; }
+:where(:root[data-world]) .pill:hover { background: var(--btn-hover); }
+:where(:root[data-world]) .home-bar .pill { box-shadow: 0 4px 12px rgba(var(--shade), .35); }
+/* The one main button on a screen is a paper lantern. */
+:where(:root[data-world]) .pill.strong, :where(:root[data-world]) .pill.strong:hover, :where(:root[data-world]) .frame-stuck button {
+  color: var(--on-lantern); font-weight: 900; border-radius: 22px; padding: 0 26px;
+  background: repeating-linear-gradient(90deg, rgba(120, 30, 0, .15) 0 1px, rgba(120, 30, 0, 0) 1px 12px), radial-gradient(120% 130% at 50% 60%, var(--lantern-pale) 0%, var(--lantern-mid) 36%, var(--lantern-deep) 100%);
+  box-shadow: inset 9px 0 0 var(--lacquer), inset -9px 0 0 var(--lacquer), 0 0 20px rgba(var(--lantern-rgb), .32);
+}
+:where(:root[data-world]) .pill.strong:hover { filter: brightness(1.07); }
+:where(:root[data-world]) .pill.danger { background: #43202f; color: #ffc3cd; }
+:where(:root[data-world]) .chip-btn { background: var(--btn); color: var(--ink); }
+:where(:root[data-world]) .chip-btn[aria-pressed="true"] { background: var(--sign); color: #fff; box-shadow: inset 0 0 0 2px var(--neon); }
+:where(:root[data-world]) .switch-input { background: var(--well); }
+:where(:root[data-world]) .switch-input:checked { background: var(--lantern); }
+:where(:root[data-world]) .switch-input:checked::after, :root[data-world].dark .switch-input:checked::after { background: #2a1210; }
+/* Choices side by side: signs, the chosen one lit. */
+:where(:root[data-world]) .seg { gap: 6px; padding: 0; background: none; }
+:where(:root[data-world]) .seg button { min-height: 44px; border-radius: 6px; background: var(--menu); box-shadow: inset 0 0 0 1.5px rgba(169, 195, 200, .28); color: #cfdfe2; font-weight: 700; }
+:where(:root[data-world]) .seg button[aria-selected="true"], :where(:root[data-world]) .seg button[aria-checked="true"] { background: var(--sign); color: #fff; box-shadow: inset 0 0 0 2px var(--neon), inset 0 0 10px rgba(var(--neon-rgb), .28); }
+:where(:root[data-world]) .seg.seg-mini { background: none; }
+
+/* ---------- search, menus, sheets ---------- */
+:where(:root[data-world]) .spot { background: linear-gradient(rgba(var(--night), .93), rgba(var(--night), .96)), var(--wall-city); }
+:where(:root[data-world]) .desk .spot { background: var(--scrim); }
+:where(:root[data-world]) .desk .spot-panel { background: var(--sheet); border-radius: 26px 20px 24px 21px; }
+:where(:root[data-world]) .spot-bar { background: rgba(var(--night), .95); box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb), .55); border-radius: 14px 11px 13px 12px; }
+:where(:root[data-world]) .spot-bar:focus-within { box-shadow: inset 0 0 0 2px var(--glow), 0 0 18px rgba(var(--glow-rgb), .25); }
+:where(:root[data-world]) .spot-h, :where(:root[data-world]) .sheet-sub { font-family: var(--font-display); font-size: 17px; color: var(--ink); }
+:where(:root[data-world]) .spot-list, :where(:root[data-world]) .add-list { border-radius: var(--r-panel); box-shadow: none; }
+:where(:root[data-world]) .spot-row.active { background: rgba(var(--glow-rgb), .12); }
+:where(:root[data-world]) .ctx-menu { background: #14293680; background: var(--menu); border-radius: 18px 14px 17px 15px; box-shadow: var(--shadow-float), inset 0 0 0 1px rgba(var(--hair-rgb), .16); }
+:where(:root[data-world]) .sheet-panel { background: var(--sheet); }
+@media (min-width: 760px) { :where(:root[data-world]) .sheet-panel { border-radius: 26px 20px 24px 21px; } }
+:where(:root[data-world]) .see-through { background: rgba(var(--shade), .3); }
+:where(:root[data-world]) .wall-swatch { border-radius: 8px 6px 9px 7px; box-shadow: none; }
+:where(:root[data-world]) .wall.on .wall-swatch { box-shadow: 0 0 0 3px var(--sheet), 0 0 0 5px var(--lantern); }
+:where(:root[data-world]) .auth-form input, :where(:root[data-world]) .set-field input, :where(:root[data-world]) .w-add input, :where(:root[data-world]) .w-quick textarea { background: var(--well); }
+:where(:root[data-world]) .badge-remove, :where(:root[data-world]) .badge-out { box-shadow: 0 2px 6px rgba(var(--shade), .6); }
+
+/* ---------- the noren: opening and closing an app (Launch.jsx) ---------- */
+:where(:root[data-world]) .app-veil { background: none; opacity: 1; visibility: hidden; overflow: hidden; will-change: auto; }
+:where(:root[data-world]) .noren {
+  position: absolute; top: -3%; bottom: -3%; left: -1%; width: 51.2%; will-change: transform;
+  background: linear-gradient(90deg, transparent calc(100% - 3px), rgba(var(--shade), .55) 0), repeating-linear-gradient(90deg, rgba(0, 0, 0, .16) 0 2px, transparent 2px 46px), linear-gradient(var(--curtain-1) 0 5%, var(--curtain-2) 5% 88%, var(--curtain-3) 88% 89%, var(--curtain-2) 89%);
+}
+:where(:root[data-world]) .noren.right { left: auto; right: -1%; }
+:where(:root[data-world]) .app-veil-tile { position: relative; font-family: var(--font-display); font-size: 24px; }
+:where(:root[data-world]) .app-veil-tile .icon.lit { box-shadow: 0 0 44px 8px color-mix(in srgb, var(--lamp) 50%, transparent); }
+
+/* ---------- the app frame's bar ---------- */
+:where(:root[data-world]) .frame-bar { background: var(--bg); border-bottom-color: var(--well); }
+:where(:root[data-world]) .frame-title::before { background: color-mix(in srgb, var(--c) 50%, #fff); }
+:where(:root[data-world]) .frame { background: var(--bg); }
+:where(:root[data-world]) .frame-home { background: var(--btn); border-radius: 14px 11px 13px 12px; font-weight: 700; }
+
+/* ---------- laptop sidebar ---------- */
+:where(:root[data-world]) .rail :focus-visible { outline-color: var(--glow); }
+:where(:root[data-world]) .rail-word { font-family: var(--font-display); font-size: 26px; font-weight: 700; }
+:where(:root[data-world]) .rail-mark { background: radial-gradient(var(--lantern-core), var(--lantern) 85%); color: #2a1210; border: solid var(--lacquer); border-width: 3px 0; box-sizing: border-box; box-shadow: 0 0 14px rgba(var(--lantern-rgb), .4); }
+:where(:root[data-world]) .rail-search { background: var(--well); box-shadow: inset 0 0 0 1.5px rgba(var(--glow-rgb), .38); border-radius: 14px 11px 13px 12px; }
+:where(:root[data-world]) .rail-search:hover { box-shadow: inset 0 0 0 1.5px var(--glow); }
+:where(:root[data-world]) .rail-scroll { scrollbar-color: var(--line) transparent; }
+:where(:root[data-world]) .rail-item.on .rail-link { box-shadow: inset 3px 0 0 var(--lantern); }
+:where(:root[data-world]) .rail-link .icon.lit { box-shadow: 0 0 12px 1px color-mix(in srgb, var(--lamp) 45%, transparent); }
+:where(:root[data-world]) .rail-badge { background: none; color: var(--warn); font-weight: 900; font-size: 14px; }
+:where(:root[data-world]) .rail.slim .rail-badge { background: var(--ink); color: var(--bg); }
+:where(:root[data-world]) .rail-live { background: var(--glow); }
+:where(:root[data-world]) .beside-pick { background: var(--menu); }
+
+/* ---------- clock screen ---------- */
+:where(:root[data-world]) .rest { --bg: #060d13; --surface: #11222d; --sunken: #0a1722; --ink: #f1f7f3; --muted: #b4ccd0; --line: #2a434f; --farm: #7fe0b0; --kitchen: #ff9db5; --ahead: #9cc4ff; --late: #ff8fa0; --warn: #ffb684; }
+:where(:root[data-world]) .rest:not(.night) { background: linear-gradient(rgba(var(--shade), .45), rgba(var(--shade), .3) 50%, rgba(var(--shade), .7)), var(--wall-city); }
+:where(:root[data-world]) .rest .widget { background: rgba(var(--night), .9); }
+:where(:root[data-world]) .rest.night .widget { background: var(--bg); }
+
+/* ---------- settings ---------- */
+:where(:root[data-world]) .set-app { background: linear-gradient(rgba(var(--night), .84), rgba(var(--night), .7)), var(--wall-tall) center / cover no-repeat var(--bg); }
+:where(:root[data-world]) .set-app .hs { background: none; }
+:where(:root[data-world]) .set-app .hs-bar { background: linear-gradient(rgba(var(--night), .95) 70%, transparent); }
+:where(:root[data-world]) .set-list, :where(:root[data-world]) .set-card, :where(:root[data-world]) .set-state, :where(:root[data-world]) .set-steps { background: var(--panel); border-radius: var(--r-panel); box-shadow: none; }
+:where(:root[data-world]) .set-lines p { letter-spacing: 0; line-height: 1.85; }
+:where(:root[data-world]) .set-slot { background: var(--btn) !important; border-bottom-color: var(--lantern) !important; border-radius: 9px 7px 3px 3px !important; }
+:where(:root[data-world]) .set-slot:hover, :where(:root[data-world]) .set-slot[aria-expanded="true"] { background: var(--btn-hover) !important; }
+:where(:root[data-world]) .set-slot-menu { background: var(--surface); }
+:where(:root[data-world]) .set-label, :where(:root[data-world]) .set-head h3, :where(:root[data-world]) .set-hero h3 { font-family: var(--font-display); }
+:where(:root[data-world]) .set-label { font-size: 17px; font-weight: 700; color: var(--ink); }
+:where(:root[data-world]) .set-head h3, :where(:root[data-world]) .set-hero h3 { font-weight: 700; letter-spacing: 0; }
+/* The patch bay's panel: painted steel in the same night blue. */
+:where(:root[data-world]) .pb .pb-panel { background: linear-gradient(180deg, var(--line) 0%, var(--line) 55%, var(--btn) 100%); border-color: #4a6775; }
+
+/* ---------- toasts and cards over everything ---------- */
+:where(:root[data-world]) .frame-stuck { background: var(--menu); border-color: transparent; box-shadow: var(--shadow-float); }
+:where(:root[data-world]) .dev-tab { background: #7a2f63; }
+:where(:root[data-world]) .whats-new-title { font-family: var(--font-display); }

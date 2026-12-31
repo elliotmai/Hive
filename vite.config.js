@@ -24,8 +24,8 @@ export default defineConfig({
         name: 'Hive',
         short_name: 'Hive',
         description: 'Every app in one home screen: the farm, the kitchen, trips, school and more.',
-        theme_color: '#0f1f2b',
-        background_color: '#0f1f2b',
+        theme_color: '#e8ece6',
+        background_color: '#e8ece6',
         display: 'standalone',
         orientation: 'any', // landscape on the fridge, portrait on phones
         start_url: '/',

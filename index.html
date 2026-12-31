@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -26,12 +26,14 @@
       name="viewport"
       content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0f1f2b" />
+    <meta name="theme-color" content="#e8ece6" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preload" href="/rain/kaisei-700.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/rain/zenmaru-700.woff2" as="font" type="font/woff2" crossorigin />
-    <!-- Fridge Board's fonts (Hive's own are in /rain). They load without blocking first paint (swap shows system text meanwhile). -->
+    <script>
+      // The first moment, before the app is up, is already the picked theme's color (ThemeContext.jsx keeps it here).
+      try { var bg = localStorage.getItem('fridge-board.pageColor'); if (/^#[0-9a-f]{6}$/i.test(bg || '')) document.documentElement.style.background = bg; } catch (e) { /* no storage */ }
+    </script>
+    <!-- The original look's and the Fridge Board's fonts (the painted worlds' are in /rain). They load without blocking first paint (swap shows system text meanwhile). -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400..800&family=Barlow+Semi+Condensed:wght@600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400..800&family=Barlow+Semi+Condensed:wght@600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap" /></noscript>
     <!-- Installable / standalone on iOS + Android -->

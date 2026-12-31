@@ -1,9 +1,11 @@
+import { isWorld } from './shell/theme';
+
 /**
  * A finished chore's lamp goes out, and its lantern floats up over the
- * rooftops: one small glowing lantern from where you tapped, then gone.
+ * rooftops (painted worlds only): one small glowing lantern from where you tapped, then gone.
  */
 export function releaseLantern(from) {
-  if (!from?.getBoundingClientRect || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (!isWorld() || !from?.getBoundingClientRect || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   const r = from.getBoundingClientRect();
   const el = document.createElement('i');
   el.className = 'sky-lantern';

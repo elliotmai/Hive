@@ -3,10 +3,13 @@
    mouse) gets any of this; phones and the fridge tablet never do. */
 .hive.desk {
   --rail-w: 252px;
-  --rail-bg: #10212c; --rail-hover: #193240; --rail-on: #21404f; --rail-ink: #f1f7f3; --rail-muted: #a9c3cc; --rail-line: #203a48;
   padding-left: var(--rail-w); box-sizing: border-box;
 }
+/* A theme names its own sidebar (--t-rail…, themes.js). */
+:where(:root:not([data-world])) .hive.desk { --rail-bg: var(--t-rail, #13201a); --rail-hover: var(--t-rail-hover, #1b2b23); --rail-on: var(--t-rail-on, #24372d); --rail-ink: var(--t-rail-ink, #e4ebe6); --rail-muted: var(--t-rail-muted, #93a59a); --rail-line: var(--t-rail-line, #26362d); }
+:where(:root[data-world]) .hive.desk { --rail-bg: var(--t-rail, #10212c); --rail-hover: var(--t-rail-hover, #193240); --rail-on: var(--t-rail-on, #21404f); --rail-ink: var(--t-rail-ink, #f1f7f3); --rail-muted: var(--t-rail-muted, #a9c3cc); --rail-line: var(--t-rail-line, #203a48); }
 .hive.desk.slim { --rail-w: 72px; }
+:root:not([data-world]).dark .hive.desk { --rail-bg: var(--t-rail, #0b120e); --rail-hover: var(--t-rail-hover, #142019); --rail-on: var(--t-rail-on, #1c2c23); --rail-line: var(--t-rail-line, #1b2820); }
 
 /* Everything that used to fill the window now fills the space beside the sidebar. */
 .desk .home-view, .desk .frame-view, .desk .brain-view, .desk .insights-view, .desk .finances-view, .desk .calendar-view, .desk .tasks-view, .desk .notes-view, .desk .folks-view, .desk .workshop-view, .desk .app-veil { left: var(--rail-w); }
@@ -26,7 +29,7 @@
 .rail-home { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 var(--s2); border-radius: var(--r-sm); }
 .rail-home:hover { background: var(--rail-hover); }
 .rail-home.on { background: var(--rail-on); }
-.rail-mark { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: #e4ebe6; color: var(--rail-bg); flex: none; }
+.rail-mark { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--rail-ink); color: var(--rail-bg); flex: none; }
 .rail-mark svg { width: 18px; height: 18px; }
 .rail-word { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
 .rail-time { margin-left: auto; font-family: var(--font-num); font-size: var(--t-sm); font-weight: 600; color: var(--rail-muted); font-variant-numeric: tabular-nums; }
@@ -55,7 +58,7 @@
 .rail-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-link .rail-name { flex: 1; text-align: left; }
 .rail-live { width: 6px; height: 6px; border-radius: 50%; background: #7fcb95; flex: none; }
-.rail-badge { min-width: 22px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; display: inline-grid; place-items: center; background: #e4ebe6; color: var(--rail-bg); font: 700 12px/1 var(--font-num); flex: none; }
+.rail-badge { min-width: 22px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; display: inline-grid; place-items: center; background: var(--rail-ink); color: var(--rail-bg); font: 700 12px/1 var(--font-num); flex: none; }
 .rail-beside { position: absolute; right: 4px; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--rail-muted); background: var(--rail-on); opacity: 0; pointer-events: none; }
 .rail-beside svg { width: 18px; height: 18px; }
 .rail-item:hover .rail-beside, .rail-beside:focus-visible { opacity: 1; pointer-events: auto; }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeKeys, verifyPass } from './hiveAssertion.mjs';
 import { appAuth, passHeader } from './hiveUser.mjs';
 import { boardGate } from './household.mjs';
-import { bothView, claimScreen, householdPeople, initialsFor, looksLikeCode, mergeGoogle, mergeLearnleaf, mergeWander, normalizeCode, personFor, removeScreen, screenPass, SCREEN_EMAIL_DOMAIN, tagId, untagId, withMembers } from './screens.mjs';
+import { bothView, claimScreen, householdPeople, initialsFor, looksLikeCode, mergeGoogle, mergeLearnleaf, mergeWander, normalizeCode, personFor, removeScreen, screenPass, screenTheme, SCREEN_EMAIL_DOMAIN, tagId, untagId, withMembers } from './screens.mjs';
 
 const HID = '11111111-2222-3333-4444-555555555555';
 const SCREEN = { uid: '99999999-0000-0000-0000-000000000001', email: `screen-x@${SCREEN_EMAIL_DOMAIN}`, email_verified: true, name: 'Kitchen screen', screen: HID };
@@ -141,6 +141,24 @@ test('only an owner of its household removes a screen', async () => {
   assert.ok(!f.calls.some((c) => c.method === 'DELETE'));
   assert.equal(await removeScreen(SCREEN, SCREEN.uid, mk(true)), false, 'a screen can’t remove screens');
   assert.equal(await removeScreen(owner, 'not-a-uuid', mk(true)), false);
+});
+
+test('an owner picks a screen’s theme; nobody else does', async () => {
+  const mk = (own) => fakeSupabase({
+    '/rest/v1/screens': [{ household_id: HID }],
+    '/rest/v1/household_members': own ? [{ role: 'owner' }] : [],
+    '/auth/v1/admin/users/': (init) => ({ app_metadata: { hive_screen: HID, hive_theme: init.body ? JSON.parse(init.body).app_metadata.hive_theme : 'sea' } }),
+  });
+  const owner = { uid: 'owner-1' };
+  let f = mk(true);
+  assert.deepEqual(await screenTheme(owner, SCREEN.uid, undefined, f), { theme: 'sea' });
+  assert.deepEqual(await screenTheme(owner, SCREEN.uid, 'rain', f), { theme: 'rain' });
+  assert.deepEqual(f.calls.at(-1), { path: `/auth/v1/admin/users/${SCREEN.uid}`, method: 'PUT', body: { app_metadata: { hive_theme: 'rain' } } }, 'only the theme: never the household it belongs to');
+  f = mk(false);
+  assert.equal(await screenTheme(owner, SCREEN.uid, 'rain', f), null);
+  assert.ok(!f.calls.some((c) => c.path.startsWith('/auth')));
+  assert.equal(await screenTheme(SCREEN, SCREEN.uid, 'rain', mk(true)), null, 'a screen can’t');
+  assert.equal(await screenTheme(owner, SCREEN.uid, 'x"; drop', mk(true)), null);
 });
 
 /* ---------------------------------------------------------- Both view --- */
