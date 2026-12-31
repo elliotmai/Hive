@@ -819,7 +819,7 @@ function Screens({ h, onChange }) {
           ) : theming === s.id ? (
             <ScreenTheme key={s.id} screen={s} onDone={() => setTheming(null)} />
           ) : (
-            <Row key={s.id} icon="screen" title={s.name} sub={`Signed in as ${h.name}`}>
+            <Row key={s.id} icon="screen" title={s.name} sub={`Signed in as ${h.name}`} className={owner ? 'has-actions' : ''}>
               {owner && <button className="pill" disabled={busy} onClick={() => setTheming(s.id)}>Theme</button>}
               {owner && <button className="pill" disabled={busy} onClick={async () => { const r = await run(() => screenCode(h.id, s.name, s.id), householdMessage); if (r) { setAdding(false); setMade({ ...r, name: s.name }); } }}>New code</button>}
               {owner && <button className="pill" disabled={busy} onClick={() => setConfirm(s.id)}>Remove</button>}
