@@ -4,8 +4,9 @@
  * person makes in Settings → Wallpaper & home screen.
  */
 export const DEFAULT_LOOK = {
-  wallpaper: 'honey',
+  wallpaper: 'city',
   dim: false,
+  rain: true, // rain falling over the home screen
   iconSize: 'm', // s | m | l
   labels: true,
   cols: 'auto', // auto | 4 | 5 | 6 | 7 | 8
@@ -46,29 +47,30 @@ export function fromSaved(saved) {
     delete l.wallColour;
   }
   if (l.iconStyle === 'colour') l.iconStyle = 'color';
+  // The painted walls from before the rain city (2026-12-31) all become the city.
+  if (l.wallpaper && l.wallpaper !== 'photo' && !WALLPAPERS[l.wallpaper]) l.wallpaper = 'city';
   return l;
 }
 
 /**
- * Wallpapers. `dark` means light text reads better on it (labels turn white).
- * `accent` is the color Hive's own chrome takes from it (the dock, folders,
- * page dots, tinted icons), like a phone matching its colors to the
- * wallpaper. `photo` is the person's own picture, stored separately (it's
- * big), with its accent picked out when it was chosen.
+ * Wallpapers: paintings of the rain city, in public/rain (NAME.webp, and
+ * NAME-s.webp for the picker). `accent` is the color Hive's own chrome takes
+ * from it (the dock, folders, page dots, tinted icons), like a phone matching
+ * its colors to the wallpaper. `city` is the alley on a tall screen and the
+ * rooftops on a wide one (--wall-city, hive.css). `photo` is the person's own
+ * picture, stored separately (it's big), with its accent picked out when it
+ * was chosen.
  */
-const honeycomb = (stroke, opacity) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0l28 16v32L28 64 0 48V16zM28 64l28 16v32L28 128 0 112V80z' fill='none' stroke='%23${stroke}' stroke-opacity='${opacity}' stroke-width='1.4'/%3E%3C/svg%3E")`;
-// Flat painted colors, like a wall or a barn door. Keys stay the same so
-// saved choices carry over; only the paint changed.
+const painting = (name, file, accent, at = 'center') => ({ name, accent, thumb: `center / cover url(/rain/${file}-s.webp)`, css: `${at} / cover no-repeat url(/rain/${file}.webp) #0f1f2b` });
 export const WALLPAPERS = {
-  honey: { name: 'Limewash', accent: '#8a5a00', css: 'var(--bg)' },
-  comb: { name: 'Honeycomb', accent: '#a8741c', css: `${honeycomb('8a5a00', '.16')}, #efe6cf` },
-  meadow: { name: 'Pasture', accent: '#4d7a3c', css: '#cfdcc4' },
-  sand: { name: 'Oat', accent: '#94703f', css: '#e6dccb' },
-  ocean: { name: 'Pond', dark: true, accent: '#4b98aa', css: '#1e4652' },
-  barn: { name: 'Barn', dark: true, accent: '#c0604a', css: '#6e2a22' },
-  dusk: { name: 'Slate', dark: true, accent: '#7a90a6', css: '#36414c' },
-  night: { name: 'Night', dark: true, accent: '#6f8fa8', css: `${honeycomb('ffffff', '.05')}, #131a20` },
-  plain: { name: 'Plain', accent: '#8a5a00', css: 'var(--surface)' },
+  city: { ...painting('Rain city', 'alley', '#5fd6d2'), css: 'var(--wall-city)' },
+  alley: painting('The alley', 'alley', '#5fd6d2'),
+  roofs: painting('Rooftops', 'roofs', '#5fa8d8', 'center bottom'),
+  greenhouse: painting('Greenhouse', 'glass', '#6fcf9f'),
+  clear: painting('Clear dusk', 'dusk', '#b08ae0'),
+  mountain: painting('Mountain', 'path', '#7aa8e6'),
+  tree: painting('Old tree', 'tree', '#5fc9b4'),
+  plain: { name: 'Plain night', accent: '#5fd6d2', css: '#0f1f2b' },
 };
 
 export const ICON_PX = { s: 52, m: 60, l: 70 };
@@ -107,7 +109,7 @@ export function gridFor(width, height, look) {
   return { cols, rows, icon };
 }
 
-/** The color Hive's chrome takes: from the wallpaper (or photo), or Hive's own honey. */
+/** The color Hive's chrome takes: from the wallpaper (or photo), or Hive's own aqua. */
 export function accentFor(look, photo) {
   if (look.wallColor === false) return null;
   if (look.wallpaper === 'photo') return photo?.accent || null;

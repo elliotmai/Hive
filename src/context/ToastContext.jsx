@@ -45,7 +45,7 @@ export function ToastProvider({ children }) {
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[80] flex flex-col items-center gap-2 p-4 pb-safe">
         {toasts.map((t) =>
           t.action ? (
-            <div key={t.id} role="status" className="animate-toast-in pointer-events-auto flex max-w-[calc(100%-2rem)] items-center gap-4 rounded-sm bg-ink py-2 pl-5 pr-2 font-sans text-[15px] text-paper shadow-[var(--shadow-float)]">
+            <div key={t.id} role="status" className="animate-toast-in pointer-events-auto flex max-w-[calc(100%-2rem)] items-center gap-4 rounded-sm bg-surface py-2 pl-5 pr-2 font-sans text-[15px] text-ink shadow-[var(--shadow-float)]">
               <span className="truncate">{t.message}</span>
               <button
                 onClick={() => { t.action.onClick(); dismiss(t.id); }}
@@ -59,7 +59,7 @@ export function ToastProvider({ children }) {
               key={t.id}
               onClick={() => dismiss(t.id)}
               className={[
-                'animate-toast-in pointer-events-auto max-w-sm rounded-sm bg-ink py-3 pl-4 pr-5 text-left font-sans text-[15px] font-semibold text-paper shadow-[var(--shadow-float)]',
+                'animate-toast-in pointer-events-auto max-w-sm rounded-sm bg-surface py-3 pl-4 pr-5 text-left font-sans text-[15px] font-semibold text-ink shadow-[var(--shadow-float)]',
                 // A colored edge says what kind; the text stays high-contrast.
                 t.type === 'error'
                   ? 'border-l-4 border-late'

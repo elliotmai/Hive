@@ -7,7 +7,6 @@ import { Footer } from '@/components/Footer';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { APP_KEY } from '@/config/app';
 import { CATALOG, appIds, appLook, appUrl, opensInTab } from '@/config/catalog';
-import { useTheme } from '@/context/ThemeContext';
 import { mergeTodos } from '@/lib/agenda';
 import { useIsDesk, useIsPhone } from '@/hooks/useMedia';
 import { useStored } from '@/hooks/useStored';
@@ -25,6 +24,7 @@ import { ArrowClockwise, ArrowRight, ArrowSquareOut, House, SquareSplitHorizonta
 import { forwardBatch, hiveScreen, trackHive } from './usage';
 import { isBusy, markBusy } from './busy';
 import { AppearanceSheet, IconEditor } from './Customize';
+import { Rain } from './Rain';
 import { ClockScreen } from './ClockScreen';
 import { Home } from './Home';
 import { AppFades } from './Launch';
@@ -132,11 +132,10 @@ export function Hive() {
   const look = { ...DEFAULT_LOOK, ...fromSaved(storedLook) };
   const setLook = useCallback((f) => setStoredLook((l) => (typeof f === 'function' ? f({ ...DEFAULT_LOOK, ...fromSaved(l) }) : f)), [setStoredLook]);
   const [photo, setPhoto] = useStored('hive.wallpaperPhoto', null);
-  const { dark: themeDark } = useTheme();
-  const wall = look.wallpaper === 'photo' && photo ? { css: `center / cover no-repeat url(${photo.dataUrl})`, dark: photo.dark } : WALLPAPERS[look.wallpaper] || WALLPAPERS.honey;
+  const wall = look.wallpaper === 'photo' && photo ? { css: `center / cover no-repeat url(${photo.dataUrl})`, light: !photo.dark } : WALLPAPERS[look.wallpaper] || WALLPAPERS.city;
   const accent = accentFor(look, photo);
   const inTab = useCallback((id) => opensInTab(id, look), [look.inside, look.external]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wallDark = look.dim || (['honey', 'plain'].includes(look.wallpaper) || !WALLPAPERS[look.wallpaper] && look.wallpaper !== 'photo' ? themeDark : !!wall.dark);
+  const dim = look.dim || wall.light; // labels are always light, so a bright photo is always dimmed
   // The fridge tablet (opens to the board, or drifts back to it) keeps the icon home unless someone picks the map.
   const mapHome = homeStyle(look, s.start === 'board' || idle === 'board') === 'map';
 
@@ -519,9 +518,10 @@ export function Hive() {
           <HiveMap layout={layout} sig={sig} badges={look.badges ? badges : {}} now={now} greet={faces.person} active={!view}
             onOpen={open} onSearch={() => { setFolder(null); setSheet('search'); }} />
         ) : <>
-        <div className={`wallpaper ${look.dim ? 'dim' : ''}`} aria-hidden="true" />
+        <div className={`wallpaper ${dim ? 'dim' : ''}`} aria-hidden="true" />
+        {look.rain !== false && <Rain />}
         <WidgetActions.Provider value={act}>
-        <Home layout={layout} setLayout={setLayout} data={data} now={now} greet={faces.person} sig={sig} look={desk ? { ...look, dock: false } : look} badges={badges} dark={wallDark}
+        <Home layout={layout} setLayout={setLayout} data={data} now={now} greet={faces.person} sig={sig} look={desk ? { ...look, dock: false } : look} badges={badges} dark
           onEditStack={setStackEdit} onStackWith={setStackOn} onClock={() => setResting(true)}
           editing={editing} setEditing={setEditing} onOpen={open}
           onOpenFolder={(key, el) => setFolder({ key, rect: el?.getBoundingClientRect?.() || null })}

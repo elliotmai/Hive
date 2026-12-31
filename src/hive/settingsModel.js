@@ -10,7 +10,7 @@ export const START_CHOICES = [['home', 'the home screen'], ['board', 'Fridge Boa
 export const HOME_CHOICES = [['map', 'the map'], ['icons', 'app icons']];
 export const IDLE_CHOICES = [['clock', 'the clock'], ['board', 'Fridge Board'], ['off', 'stay put']];
 export const THEME_CHOICES = [['light', 'light'], ['dark', 'dark']];
-/** When light mode goes dark at night (until 6 am); 'none' keeps it light. */
+/** When a light Fridge Board goes dark at night (until 6 am); 'none' keeps it light. */
 export const NIGHT_CHOICES = [['none', 'day and night'], ...[19, 20, 21, 22, 23].map((h) => [String(h), `from ${hourText(h)} to 6 am`])];
 export const QUIET_FROM = [17, 18, 19, 20, 21, 22, 23, 0];
 export const QUIET_UNTIL = [5, 6, 7, 8, 9, 10];
@@ -34,7 +34,7 @@ export const EXTRAS = [
   { id: 's:start', kind: 'sentence', title: 'Open Hive to…', words: 'open start launch first opens' },
   { id: 's:home', kind: 'sentence', title: 'Home shows the map or app icons', words: 'map icons home islands grid' },
   { id: 's:idle', kind: 'sentence', title: 'When nobody touches this screen', words: 'idle clock screensaver left alone timeout' },
-  { id: 's:theme', kind: 'sentence', title: 'Light or dark mode, dark at night', words: 'dark light night dim mode theme' },
+  { id: 's:theme', kind: 'sentence', title: 'Fridge Board in light or dark', words: 'dark light night dim mode theme' },
   { id: 's:quiet', kind: 'sentence', title: 'Hold phone notifications overnight', words: 'quiet hours night notifications overnight sleep' },
   { id: 'look', kind: 'tool', title: 'Wallpaper & look', words: 'wallpaper colors photo icons columns dock badges clock dim' },
   { id: 'edit', kind: 'tool', title: 'Edit home screen', words: 'move arrange icons widgets edit' },

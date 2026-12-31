@@ -20,7 +20,7 @@ function RailItem({ id, custom, badge, active, loaded, n, collapsed, canSplit, o
       <button className="rail-link" onClick={(e) => (e.shiftKey && canSplit ? onBeside(id) : onOpen(id))}
         aria-current={active ? 'page' : undefined}
         title={collapsed ? `${look.name}${n ? ` (${ALT} ${n})` : ''}` : n ? `${ALT} ${n}` : undefined}>
-        <AppIcon id={id} custom={custom} size={28} />
+        <AppIcon id={id} custom={custom} size={28} lit={badge > 0} />
         <span className="rail-name">{look.name}</span>
         {loaded && !active && <i className="rail-live" aria-label="Open" />}
         {badge > 0 && <span className="rail-badge" aria-label={`${badge} waiting`}>{badge > 99 ? '99+' : badge}</span>}

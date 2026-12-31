@@ -6,6 +6,15 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2026.12.31',
+    date: 'December 2026',
+    items: [
+      'Hive has a new look: a rainy painted city at night. Every app icon is a paper lantern that lights up only when something in it is waiting, and ticking a chore sends its lantern up into the sky.',
+      'The TV shows your projects as lanterns over the rooftops: pink when one needs you, peach while Claude is working, aqua when it is done.',
+      'Wallpaper & home screen has eight new paintings and a switch for the rain. Fridge Board keeps its own light and dark look.',
+    ],
+  },
+  {
     version: '2026.12.27.1',
     date: 'December 2026',
     items: [

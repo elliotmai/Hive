@@ -1,0 +1,65 @@
+/* Fridge Board keeps its own look: light or dark (its Theme setting), Atkinson type and open-zero
+   numbers. Hive around it is always the rain city (tokens.css), so these apply only inside the board. */
+/* Numerals with an open zero. Atkinson's zero is slashed and reads as Ø across
+   a room, so prominent numbers take their digits (0-9 only, via unicode-range)
+   from Barlow Semi Condensed and everything else from Atkinson. */
+@font-face {
+  font-family: "Hive Numerals"; font-style: normal; font-weight: 400 650; font-display: swap; unicode-range: U+0030-0039;
+  src: url(https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfp66_B2sl.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Hive Numerals"; font-style: normal; font-weight: 651 900; font-display: swap; unicode-range: U+0030-0039;
+  src: url(https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfw6-_B2sl.woff2) format("woff2");
+}
+
+.board-view {
+  --bg: #e8ece6;
+  --surface: #fafbf8;
+  --sunken: #dde2da;
+  --ink: #1c2420;
+  --muted: #525c55;
+  --line: #c9d0c6;
+  --honey: #8a5a00;
+  --farm: #2c6a43;    --farm-zone: #e1ebe2;
+  --kitchen: #8e3553; --kitchen-zone: #f2e6ea;
+  --ahead: #2a5890;   --ahead-zone: #e2e9f3;
+  --late: #b3261e;
+  --warn: #7f5200;
+  --ok: #2c6a43;
+  --on: #ffffff;
+  --badge-bg: #1c2420;
+  --badge-fg: #fafbf8;
+  --scrim: rgba(20, 26, 22, .5);
+  --press: color-mix(in srgb, var(--ink) 8%, transparent);
+  --shadow-float: 0 1px 2px rgba(20, 26, 22, .12), 0 12px 32px -8px rgba(20, 26, 22, .28);
+  --font: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-clock: "Barlow Semi Condensed", var(--font);
+  --font-num: "Hive Numerals", var(--font);
+  --font-display: "Bricolage Grotesque", var(--font);
+  --focus: var(--honey);
+  --accent: var(--honey);
+  color-scheme: light;
+  background: var(--bg); color: var(--ink); font-family: var(--font);
+}
+
+:root.board-dark .board-view {
+  --bg: #121513;
+  --surface: #1d221e;
+  --sunken: #0c0e0d;
+  --ink: #e7ebe6;
+  --muted: #a3ada6;
+  --line: #323a34;
+  --honey: #e7b04a;
+  --farm: #7fcb95;    --farm-zone: #16211a;
+  --kitchen: #e893b1; --kitchen-zone: #24171d;
+  --ahead: #93b6ee;   --ahead-zone: #141c27;
+  --late: #ff8f80;
+  --warn: #e9b65c;
+  --ok: #7fcb95;
+  --on: #121513;
+  --badge-bg: #e7ebe6;
+  --badge-fg: #121513;
+  --scrim: rgba(0, 0, 0, .62);
+  --shadow-float: 0 1px 2px rgba(0, 0, 0, .5), 0 12px 32px -8px rgba(0, 0, 0, .7);
+  color-scheme: dark;
+}

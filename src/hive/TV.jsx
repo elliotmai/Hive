@@ -86,7 +86,7 @@ function Pair() {
   };
   return (
     <div className="tv-pair">
-      <Television size={120} weight="duotone" />
+      <Television size={120} weight="fill" />
       <h1>Hive TV</h1>
       <p>On your phone, open Hive, then Settings, Household screen, and add a screen. Type its code here with the remote.</p>
       <form onSubmit={submit}>
@@ -198,7 +198,7 @@ function Dashboard({ scale, demo, strip = false }) {
   if (strip) {
     return (
       <footer className="tv-strip" aria-label="Hive notices">
-        <div className="lbl"><Megaphone size={34} weight="fill" />HIVE</div>
+        <div className="lbl"><Megaphone size={34} weight="fill" />Hive</div>
         <div className="tally">
           <span className={T.you ? 'you on' : 'you'}><b>{T.you}</b> need{T.you === 1 ? 's' : ''} you</span>
           <span className="claude"><b>{T.claude}</b> Claude working</span>
@@ -216,14 +216,19 @@ function Dashboard({ scale, demo, strip = false }) {
   return (
     <div className="tv-mix" style={{ '--dx': `${x}px`, '--dy': `${y}px` }}>
       <header className="tv-head">
-        <div className="tv-live"><i className={live ? 'on' : ''} />HIVE · LIVE</div>
-        <div className="tv-tally">
-          <div className="you"><b>{T.you}</b>you</div>
-          <div className="claude"><b>{T.claude}</b>claude</div>
-          <div className="done"><b>{T.nothing}</b>done</div>
-        </div>
-        {wx && <div className="tv-wx"><WxIcon size={40} weight="duotone" /><b>{wx.now}°</b>{today ? `low ${today.lo}°` : wx.desc}</div>}
         <div className="tv-clock">{tvClock(date)}</div>
+        <div className="tv-when">
+          <b>{date.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</b>
+          <span>
+            {wx && <><WxIcon size={34} weight="fill" />{wx.now}°{today ? ` low ${today.lo}°` : ` ${wx.desc}`}</>}
+            <i className={live ? 'on' : ''} />{live ? 'Live' : 'Connecting'}
+          </span>
+        </div>
+        <div className="tv-tally">
+          <div className="you"><b>{T.you}</b>You</div>
+          <div className="claude"><b>{T.claude}</b>Claude</div>
+          <div className="done"><b>{T.nothing}</b>Done</div>
+        </div>
       </header>
 
       <div className="tv-sky">
@@ -232,19 +237,19 @@ function Dashboard({ scale, demo, strip = false }) {
         {out && (
           <div className="tv-limit" role="status">
             <BatteryWarning size={40} weight="fill" />
-            <span><b>Claude is out of usage</b>{out.resetsAt ? ` · back ${backAt(out.resetsAt, now)}` : ' · back soon'}</span>
+            <span><b>Claude is out of usage</b>{out.resetsAt ? `, back ${backAt(out.resetsAt, now)}` : ', back soon'}</span>
           </div>
         )}
         {C.length > 0 && <CrawlCard crawls={C} />}
         {brain && (
           <div className="tv-chips" aria-label="Today">
-            <div className="tv-chip"><Terminal size={34} weight="duotone" /><b>{compactCount(S.sessions)}</b><span>sessions</span></div>
-            <div className="tv-chip"><ChatsCircle size={34} weight="duotone" /><b>{compactCount(demo ? S.prompts : Math.max(extras.prompts ?? 0, S.prompts))}</b><span>prompts</span></div>
-            <div className="tv-chip"><Brain size={34} weight="duotone" /><b>{compactCount(S.replies)}</b><span>replies</span></div>
-            {tickets?.open != null && <div className="tv-chip"><Ticket size={34} weight="duotone" /><b>{compactCount(tickets.open)}</b><span>ticket{tickets.open === 1 ? '' : 's'} open</span></div>}
-            <div className="tv-chip"><Lightbulb size={34} weight="duotone" /><b>{compactCount(S.facts)}</b><span>learned</span></div>
-            <div className="tv-chip"><Flask size={34} weight="duotone" /><b>{compactCount(ideaCount)}</b><span>new idea{ideaCount === 1 ? '' : 's'}</span></div>
-            {(drinks != null || me) && <div className="tv-chip drinks"><BeerStein size={34} weight="duotone" /><b>{drinks == null ? '–' : compactCount(drinks)}</b><span>drink{drinks === 1 ? '' : 's'} today</span></div>}
+            <div className="tv-chip"><Terminal size={34} weight="fill" /><b>{compactCount(S.sessions)}</b><span>sessions</span></div>
+            <div className="tv-chip"><ChatsCircle size={34} weight="fill" /><b>{compactCount(demo ? S.prompts : Math.max(extras.prompts ?? 0, S.prompts))}</b><span>prompts</span></div>
+            <div className="tv-chip"><Brain size={34} weight="fill" /><b>{compactCount(S.replies)}</b><span>replies</span></div>
+            {tickets?.open != null && <div className="tv-chip"><Ticket size={34} weight="fill" /><b>{compactCount(tickets.open)}</b><span>ticket{tickets.open === 1 ? '' : 's'} open</span></div>}
+            <div className="tv-chip"><Lightbulb size={34} weight="fill" /><b>{compactCount(S.facts)}</b><span>learned</span></div>
+            <div className="tv-chip"><Flask size={34} weight="fill" /><b>{compactCount(ideaCount)}</b><span>new idea{ideaCount === 1 ? '' : 's'}</span></div>
+            {(drinks != null || me) && <div className="tv-chip drinks"><BeerStein size={34} weight="fill" /><b>{drinks == null ? '–' : compactCount(drinks)}</b><span>drink{drinks === 1 ? '' : 's'} today</span></div>}
           </div>
         )}
       </div>
@@ -253,10 +258,10 @@ function Dashboard({ scale, demo, strip = false }) {
         <div className="tv-lanes">
           {L.map((l) => (
             <div key={l.id} className={`tv-lane ${l.owner}${lit[l.id] ? ' hit' : ''}`} style={{ '--c': l.color }}>
-              <div className="bar" />
+              <i className="lamp" />
               <div className="txt">
                 <h4>{l.title}</h4>
-                <p>{[l.planet, l.step, ago(l.at, now)].filter(Boolean).join(' · ')}</p>
+                <p>{[l.planet, l.step, ago(l.at, now)].filter(Boolean).join(', ')}</p>
               </div>
               <div className="st">
                 <b>{l.status}</b>
@@ -279,7 +284,7 @@ function Dashboard({ scale, demo, strip = false }) {
       </aside>
 
       <footer className="tv-ticker">
-        <div className="lbl"><Megaphone size={34} weight="fill" />NOTICE</div>
+        <div className="lbl"><Megaphone size={34} weight="fill" />Notices</div>
         <div className="track">
           <div className="run" style={{ animationDuration: `${Math.max(30, notices.length * 9)}s` }}>
             {[0, 1].map((k) => notices.map((n, i) => <span key={`${k}-${i}`} className={n.tone}>{n.text}</span>))}
@@ -338,7 +343,7 @@ function CrawlCard({ crawls: list }) {
   return (
     <div className="tv-crawl" aria-label="Breed crawls">
       <h3>
-        <Cow size={26} weight="duotone" /> Crawling
+        <Cow size={26} weight="fill" /> Crawling
         {list.length > 1 && (
           <span className="dots" aria-hidden="true">{list.map((x) => <i key={x.id} className={x.id === c.id ? 'on' : ''} />)}</span>
         )}
@@ -420,7 +425,7 @@ function useExtras(on) {
 
 /* -------------------------------------------------------------- solar --- */
 
-const W = 1280, H = 872;
+const W = 1220, H = 850;
 
 /* The solar system is SolarCanvas (shared with the Brain app). */
 function Solar({ planets, fireRef, scale }) {

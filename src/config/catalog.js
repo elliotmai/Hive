@@ -44,8 +44,8 @@ export const CATALOG = {
   // own address. Its sign-in cookie is fine in Hive's frame: the same site.
   galaxyfarm: { name: 'GalaxyFarm', url: APPS.galaxyfarm.url, hive: true, start: '/admin', color: '#3d6b2f', glyph: 'barn', audience: 'household', blurb: 'Cattle, flocks, chores and the housesitter guide.',
     shortcuts: [{ label: 'Chores', path: APPS.galaxyfarm.paths.chores }, { label: 'Housesitter guide', path: APPS.galaxyfarm.paths.housesitter }] },
-  znt: { name: 'ZNT', url: APPS.znt.url, color: '#7a4e1d', glyph: 'cow', audience: 'household', blurb: 'Breeding groups, heat tracking and feeding.' },
-  cattlegraph: { name: 'Cattle Graph', url: 'https://cattle.flyingdoublemranch.com', color: '#5a4632', glyph: 'graph', audience: 'household', blurb: 'Pedigrees across every breed association.' },
+  znt: { name: 'ZNT', url: APPS.znt.url, color: '#8a3f2c', glyph: 'cow', audience: 'household', blurb: 'Breeding groups, heat tracking and feeding.' },
+  cattlegraph: { name: 'Cattle Graph', url: 'https://cattle.flyingdoublemranch.com', color: '#5c3f52', glyph: 'graph', audience: 'household', blurb: 'Pedigrees across every breed association.' },
   kitchenhub: { name: 'KitchenHub', url: APPS.kitchenhub.url, color: '#9c3a5c', glyph: 'pot', audience: 'anyone', blurb: 'What is in the fridge, meal plans and shopping.',
     shortcuts: [{ label: 'Shopping list', path: APPS.kitchenhub.paths.shopping }, { label: 'Meal plan', path: APPS.kitchenhub.paths.mealPlan }, { label: 'Events', path: APPS.kitchenhub.paths.events }, { label: 'What’s in the fridge', path: APPS.kitchenhub.paths.inventory }] },
   // Let's Eat is part of KitchenHub now: the tile opens KitchenHub's events.
@@ -63,7 +63,7 @@ export const CATALOG = {
   journal: { name: 'Journal Together', url: 'https://journal.flyingdoublemranch.com', color: '#8a5a44', glyph: 'book', audience: 'anyone', personal: true, blurb: 'A shared journal.' },
   stimultrack: { name: 'StimulTrack', url: 'https://stimul.flyingdoublemranch.com', color: '#6b4226', glyph: 'cup', audience: 'anyone', personal: true, blurb: 'How much caffeine is in you right now.' },
   alcohol: { name: 'Drink Tracker', url: 'https://drinks.flyingdoublemranch.com', color: '#8e2f3c', glyph: 'glass', audience: 'anyone', personal: true, face: true, blurb: 'Track drinks over time.' },
-  sidequest: { name: 'Side Quest', url: 'https://sidequest.flyingdoublemranch.com', color: '#c27c0e', glyph: 'dice', audience: 'anyone', blurb: 'Points games for trips, game days and hangouts.' },
+  sidequest: { name: 'Side Quest', url: 'https://sidequest.flyingdoublemranch.com', color: '#c2603a', glyph: 'dice', audience: 'anyone', blurb: 'Points games for trips, game days and hangouts.' },
   // Hive Brain: every Claude session and agent the household's work reports, and what they've learned.
   brain: { name: 'Brain', url: 'https://hive-brain-six.vercel.app', session: true, color: '#2b2f5e', glyph: 'orbit', audience: 'household', blurb: 'Every Claude session and agent at work, what needs you, usage, and what the brain knows.' },
   // Insights: how the household uses Hive and its apps (public/hive-track.js). Actions only, never what anyone typed.
