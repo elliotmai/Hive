@@ -1,15 +1,36 @@
 # Hive design
 
 Hive is the household's home screen: a phone in a pocket, a laptop, a tablet
-in the kitchen and a TV. Since 2026-12-31 it looks like **Rain City**: a rainy
-painted city at night where every app is a place (Eli picked it: "Love the rain
-city!!"). It is always night. The **Fridge Board is the exception**: it keeps
-its own light and dark look, from `src/styles/board-tokens.css`.
+in the kitchen and a TV. Since 2026-12-31 everyone
+picks its **theme** per device (Settings, Theme & home screen). The **Fridge
+Board is the exception**: it keeps its own look, from `board-tokens.css`.
 
-Tokens live in `src/styles/tokens.css`. `rain.css` is Hive's own look (home,
-menus, curtain, clock screen), `shell.css` the frame every built-in app
-shares, `tv.css` the TV. Nothing else should pick its own color, size, radius
-or timing.
+## Themes
+
+Two families of styles, and every theme is one of them plus its own values for
+the tokens:
+
+- **The original** (`:root:not([data-world])`): light or dark, flat cards,
+  Bricolage Grotesque and Atkinson Hyperlegible. The default, and what the
+  one-color, playful and easy-to-read themes are built on.
+- **Painted worlds** (`:root[data-world]`): Rain City (Eli picked it: "Love the
+  rain city!!"), Firefly Ranch, Deep Sea and Snow Village. Always night, paper
+  lanterns, panels over a painting. `world.css` is their home screen.
+
+`src/hive/themes.js` lists the themes by category; add one there with `flat()`
+or `world()` and it is in the picker, the TV (worlds only) and the apps.
+`themes.test.js` fails if any text in it drops under 4.5:1. `shell/theme.js`
+puts a theme on the page. Hive hands the same theme to the apps built from
+hive-kit (`hive:theme`, `bridge.js`); an app opened on its own wears the
+original. A rule that differs by family goes in both, as
+`:where(:root:not([data-world]))` and `:where(:root[data-world])`, so neither
+outranks a plain rule. An owner picks a TV's or fridge screen's theme from a
+phone (`useScreenTheme.js`).
+
+Everything from here on, unless it says otherwise, describes the painted
+worlds, with Rain City's values. Tokens live in `src/styles/tokens.css`,
+`shell.css` is the frame every built-in app shares, `tv.css` the TV. Nothing
+else should pick its own color, size, radius or timing.
 
 ## Principles
 
@@ -23,8 +44,8 @@ or timing.
 4. **Materials, not cards.** Tabs are neon shop signs, main buttons are
    lanterns, Needs you is paper mail, the dock is a wooden shelf, an app opens
    through a noren curtain (`Launch.jsx`).
-5. **Little moves on its own.** Only the rain on the glass (14 CSS drops, off
-   in Wallpaper & home screen) and the TV. `prefers-reduced-motion` stops
+5. **Little moves on its own.** Only the weather (rain, fireflies, bubbles or
+   snow in 14 CSS drops, off in Theme & home screen) and the TV. `prefers-reduced-motion` stops
    both and turns the curtain into a fade. Never canvas `shadowBlur`: it
    froze iPhones.
 6. **Plain words, sentence case.** No all-caps labels. No gold or brass.

@@ -3,6 +3,8 @@ import { CATALOG } from '@/config/catalog';
 import { passFor, supabase } from './account';
 import { isPreview } from '@/config/channel';
 import { sessionValue, withoutRefresh } from './sessionShare';
+import { currentTheme, onTheme } from './shell/theme';
+import { themeForFrame } from './themes';
 
 /*
  * The conversation between Hive and an app in one of its frames. Messages are
@@ -20,6 +22,9 @@ import { sessionValue, withoutRefresh } from './sessionShare';
  *   app → Hive   { type: 'hive:session?' }       "send me the sign-in": a dev deploy on the dev/sandbox Hive, or an app
  *                                                 the catalog marks `session` (Live Canvas), on any Hive
  *   Hive → app   { type: 'hive:session', value }  the session cookie value, no refresh token (sessionShare.js)
+ *
+ *   Hive → app   { type: 'hive:theme', theme }    the theme this Hive wears (shell/theme.js), to the same `session` apps:
+ *                                                  with every ask or hello, and again whenever another is picked
  *
  *   Hive → app   { type: 'hive:face', id, session } who is looking at this household screen (a person's id, or
  *                                                  null) and that person's sign-in { access_token, refresh_token },
@@ -64,6 +69,14 @@ function pushSession(frame) {
 }
 const pushAll = () => document.querySelectorAll('iframe[data-app]').forEach(pushSession);
 
+/** Hand Hive's theme to an app that wears it: the ones built from hive-kit, which are the `session` ones. */
+function pushTheme(frame) {
+  const app = CATALOG[frame.dataset.app];
+  const origin = originOf(frame.dataset.app);
+  if (!origin || !frame.contentWindow || app.made || !app.session) return;
+  frame.contentWindow.postMessage({ type: 'hive:theme', v: 1, theme: themeForFrame(currentTheme(), location.origin) }, origin);
+}
+
 /** An app asked: renew a sign-in that has run out before handing it over (Hive may have been asleep for hours). */
 async function sendSession(frame) {
   try { await (await supabase()).auth.getSession(); } catch { /* offline: send what there is */ }
@@ -87,10 +100,11 @@ export function startBridge(isSignedIn) {
     }).catch(() => { following = false; });
   };
   if (isPreview) follow();
+  const offTheme = onTheme(() => document.querySelectorAll('iframe[data-app]').forEach(pushTheme));
   const onMessage = (e) => {
     if (e.data?.type === 'hive:session?') {
       const f = frameFor(e.source);
-      if (f && e.origin === originOf(f.dataset.app)) { if (CATALOG[f.dataset.app].session) follow(); sendSession(f); }
+      if (f && e.origin === originOf(f.dataset.app)) { if (CATALOG[f.dataset.app].session) follow(); pushTheme(f); sendSession(f); }
       return;
     }
     if (e.data?.type === 'hive:edge') {
@@ -103,12 +117,13 @@ export function startBridge(isSignedIn) {
     const frame = frameFor(e.source);
     if (frame?.dataset.app) markFrameReady(frame.dataset.app); // it's up: the open can reveal it
     if (!frame || e.origin !== originOf(frame.dataset.app)) return;
+    pushTheme(frame);
     const signedIn = isSignedIn();
     if (signedIn === null) return; // still loading: announce() answers every frame once it knows
     answer(frame, signedIn);
   };
   window.addEventListener('message', onMessage);
-  return () => { off(); window.removeEventListener('message', onMessage); };
+  return () => { off(); offTheme(); window.removeEventListener('message', onMessage); };
 }
 
 /** Tell every open app the Hive sign-in changed. */

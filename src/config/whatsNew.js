@@ -9,9 +9,10 @@ export const WHATS_NEW = [
     version: '2026.12.31',
     date: 'December 2026',
     items: [
-      'Hive has a new look: a rainy painted city at night. Every app icon is a paper lantern that lights up only when something in it is waiting, and ticking a chore sends its lantern up into the sky.',
-      'The TV shows your projects as lanterns over the rooftops: pink when one needs you, peach while Claude is working, aqua when it is done.',
-      'Wallpaper & home screen has eight new paintings and a switch for the rain. Fridge Board keeps its own light and dark look.',
+      'Hive has themes. Settings, Theme & home screen has fifteen in five categories: the original, painted worlds, all one color, playful and easy to read. Pick one and all of Hive changes on that device, the Hive apps inside it too. If you change nothing, Hive looks the way it always has.',
+      'Four themes are painted worlds: Rain City, Firefly Ranch, Deep Sea and Snow Village. App icons there are paper lanterns that light up only when something in them is waiting, and ticking a chore sends its lantern up into the sky.',
+      'The household’s owner can change what a TV or fridge screen wears from a phone: Settings, Household screen, Theme.',
+      'Every earlier wallpaper is still here, with eleven new paintings next to them.',
     ],
   },
   {

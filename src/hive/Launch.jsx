@@ -2,13 +2,15 @@ import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } fr
 import { appLook } from '@/config/catalog';
 import { AppIcon } from './Home';
 import { whenFrameReady } from './frameReady';
+import { isWorld, useWorld } from './shell/theme';
 
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-const COVER_MS = 200; // the curtain closes over the home screen
-const REVEAL_MS = 340; // and parts on the app
-const CLOSE_IN_MS = 150; // closing: shut over the app
-const CLOSE_OUT_MS = 280; // then parts on the home screen
+// [the plain cover's fade, the curtain's move in a painted world]
+const COVER_MS = [170, 200]; // the cover fades, or the curtain closes, over the home screen
+const REVEAL_MS = [200, 340]; // and off the app
+const CLOSE_IN_MS = [110, 150]; // closing: shut over the app
+const CLOSE_OUT_MS = [170, 280]; // then off the home screen
 const REDUCED_MS = 60; // each step, with reduced motion
 const AWAY = 1.15; // how far a half slides out, in its own widths (it slants as it goes)
 const WAIT_CAP_MS = 1500; // the longest the cover waits for an app to load
@@ -18,9 +20,9 @@ const mark = (name) => { try { performance.mark(`hive-fade:${name}`); } catch { 
 const settle = () => new Promise((r) => setTimeout(r, 0)).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 /**
- * Opening and closing apps, through a noren: the two halves of a shop
- * curtain fall shut over the screen, and part again on what's behind them.
- * (With reduced motion the closed curtain just fades in and out.) Nothing
+ * Opening and closing apps: a plain cover in the page's color fades over the screen and off
+ * again. In a painted world it's a noren: the two halves of a shop curtain fall shut, and
+ * part again on what's behind them (with reduced motion it just fades). Nothing
  * heavy happens while anything moves:
  *
  *   open   1. the curtain closes over the home screen (transforms only;
@@ -65,12 +67,13 @@ function AppFade({ fade, custom, onCovered, onSettled }) {
   const latest = useRef({ fade, onCovered, onSettled });
   latest.current = { fade, onCovered, onSettled };
 
-  const ms = (n) => (reducedMotion() ? REDUCED_MS : n);
+  const fades = () => reducedMotion() || !isWorld();
+  const ms = (n) => (reducedMotion() ? REDUCED_MS : n[isWorld() ? 1 : 0]);
   /** How far shut the curtain is now, 0 (open) to 1 (shut), even halfway through a move. */
   const shutNow = () => {
     const v = veil.current;
     if (!v || v.style.visibility !== 'visible') return 0;
-    if (reducedMotion()) return Number(getComputedStyle(v).opacity);
+    if (fades()) return Number(getComputedStyle(v).opacity);
     const half = v.firstElementChild;
     const x = new DOMMatrixReadOnly(getComputedStyle(half).transform).m41;
     return Math.max(0, Math.min(1, 1 + x / (half.offsetWidth * AWAY)));
@@ -86,7 +89,7 @@ function AppFade({ fade, custom, onCovered, onSettled }) {
     if (!v) return Promise.resolve(true);
     v.style.visibility = 'visible';
     const opts = { duration: Math.max(1, duration * Math.abs(to - from)), easing, fill: 'forwards' };
-    if (reducedMotion()) s.anims = [v.animate([{ opacity: from }, { opacity: to }], opts)];
+    if (fades()) s.anims = [v.animate([{ opacity: from }, { opacity: to }], opts)];
     else {
       const [left, right, tile] = v.children;
       const at = (side, p) => ({ transform: `translateX(${side * (1 - p) * AWAY * 100}%) skewX(${side * (p - 1) * 7}deg)` });
@@ -133,7 +136,7 @@ function AppFade({ fade, custom, onCovered, onSettled }) {
       if (f.dir === 'reveal') {
         // The app already went: draw the curtain shut before this frame paints, then part it on the home screen.
         s.anims?.forEach((a) => a.cancel());
-        if (v) v.style.visibility = 'visible'; // shut, as drawn
+        if (v) { v.style.visibility = 'visible'; v.style.opacity = '1'; } // shut, as drawn
         mark('close');
         const run = ++s.run;
         await settle();
@@ -163,13 +166,14 @@ function AppFade({ fade, custom, onCovered, onSettled }) {
     })();
   }, [fade.dir, fade.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const world = useWorld();
   const look = fade.id ? appLook(fade.id, custom) : null;
   return (
     <div className="app-veil" ref={veil} aria-hidden="true">
-      <i className="noren" /><i className="noren right" />
+      {world && <><i className="noren" /><i className="noren right" /></>}
       {look && (
         <div className="app-veil-tile">
-          <AppIcon id={fade.id} custom={custom} size={88} lit />
+          <AppIcon id={fade.id} custom={custom} size={88} lit={world} />
           <b>{look.name}</b>
         </div>
       )}

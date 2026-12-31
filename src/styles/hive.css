@@ -108,7 +108,7 @@ button.day-clock:active { transform: scale(.98); }
 /* App icon: a flat painted tile with a darker lower edge, like an enamel sign. */
 .icon {
   position: relative; width: var(--icon); height: var(--icon); border-radius: var(--r-icon); display: grid; place-items: center; color: #fff;
-  background: var(--c);
+  background: var(--c); filter: var(--icon-tone, none);
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .2), 0 1px 1px rgba(0, 0, 0, .12);
   transition: transform var(--d-press) var(--ease-out), filter var(--d-quick) var(--ease-out);
 }
@@ -137,12 +137,27 @@ button.day-clock:active { transform: scale(.98); }
 /* Badges as a dot: something's waiting, without the number. */
 .hive[data-badges="dot"] .icon > .badge { min-width: 0; width: 14px; height: 14px; padding: 0; font-size: 0; top: -3px; right: -3px; border-radius: 50%; }
 
+/* What a flat theme can add to the original's shapes (themes.js): a heading face, an edge round cards, a hard
+   shadow under them (--lift), gray icons (--icon-tone). Unset, nothing changes. */
+:root[style*="--font-head"] :is(.hive, .hive-layer, .hs) :is(h1, h2, h3, .rail-word, .app-veil-tile, .sheet-sub, .spot-h), :root[style*="--font-head"] .whats-new-title { font-family: var(--font-head); font-weight: 700; letter-spacing: 0; }
+:root[style*="--lift"] :is(.widget, .dock, .set-list, .hs-card) { box-shadow: var(--lift); }
+:root[style*="--edge"] :is(.dock, .set-list, .set-card, .hs-card, .spot-list, .ctx-menu, .sheet-panel, .lib-cells, .dots-pill, .pill) { border: var(--edge); }
+/* The paintings, for a wall in any theme: tall on a tall screen, wide on a wide one. */
+:root { --wall-rain: center / cover no-repeat url(/rain/alley.webp) #0f1f2b; --wall-ranch: center / cover no-repeat url(/rain/ranch.webp) #13241f; --wall-sea: center / cover no-repeat url(/rain/sea.webp) #0b1d3a; --wall-snow: center / cover no-repeat url(/rain/snow.webp) #1c1d3a; }
+@media (min-aspect-ratio: 1/1) { :root { --wall-rain: center bottom / cover no-repeat url(/rain/roofs.webp) #0f1f2b; --wall-ranch: center bottom / cover no-repeat url(/rain/ranch-wide.webp) #13241f; --wall-sea: center bottom / cover no-repeat url(/rain/sea-wide.webp) #0b1d3a; --wall-snow: center bottom / cover no-repeat url(/rain/snow-wide.webp) #1c1d3a; } }
+/* A painting is busy: shade it where the words are. */
+.wallpaper.painted::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(8, 16, 24, .6), rgba(8, 16, 24, .22) 26%, rgba(8, 16, 24, .24) 66%, rgba(8, 16, 24, .7)); }
+
+/* A passing message: ink on paper turned round, or the night's own card in a painted world. */
+.toast { background: var(--ink); color: var(--bg); }
+:root[data-world] .toast { background: var(--surface); color: var(--ink); }
+
 /* ---------- widgets ---------- */
 .widget-wrap { height: 100%; width: 100%; min-height: 0; align-content: stretch; grid-template-rows: minmax(0, 1fr); overflow: hidden; border-radius: var(--r-md); }
 .widget {
   width: 100%; height: 100%; min-width: 0; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px;
   background: var(--surface); border-radius: var(--r-md); padding: 10px var(--s3) var(--s3);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent);
+  border: var(--edge, 0); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent);
   /* Never spill into the next row. Nothing is clipped inside, though: lists scroll. */
   overflow: hidden; container-type: inline-size;
   transition: transform var(--d-press) var(--ease-out);
@@ -504,6 +519,25 @@ p.w-note { text-decoration: none; }
 
 /* ---------- customize ---------- */
 .see-through { background: rgba(0, 0, 0, .1); }
+.walls-group { margin: var(--s4) 0 var(--s2); font-size: var(--t-sm); font-weight: 700; color: var(--muted); }
+/* The theme picker: each card is a small home screen in that theme (ThemePicker.jsx). */
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: var(--s3); }
+.theme-card { display: grid; gap: 8px; padding: 0; text-align: left; border-radius: 12px; cursor: pointer; color: var(--ink); }
+.theme-card:disabled { opacity: .6; }
+.tp-pic { position: relative; display: grid; align-content: space-between; height: 104px; padding: 9px 10px 10px; box-sizing: border-box; border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); transition: transform var(--d-press) var(--ease-out); }
+.theme-card:active .tp-pic { transform: scale(.97); }
+.theme-card.on .tp-pic { outline: 3px solid var(--ink); outline-offset: 3px; }
+.tp-pic > b { font-size: 21px; line-height: 1; font-weight: 700; }
+.tp-card { display: grid; gap: 4px; padding: 6px 7px; box-sizing: border-box; }
+.tp-card i { height: 3px; border-radius: 2px; background: currentColor; opacity: .75; }
+.tp-card i + i { width: 60%; opacity: .4; }
+.tp-icons { display: flex; gap: 6px; }
+.tp-icons i { width: 16px; height: 16px; }
+.tp-lamps { align-self: end; grid-row: 2; display: flex; gap: 6px; }
+.tp-pic:has(.tp-lamps) { grid-template-rows: 1fr auto; }
+.tp-lamps i { width: 15px; height: 18px; border-radius: 6px; box-sizing: border-box; border: solid #120f15; border-width: 2px 0; background: rgba(20, 37, 47, .92); }
+.tp-lamps i.lit { background: var(--lamp); box-shadow: 0 0 10px 2px var(--lamp); }
+.theme-name { display: flex; align-items: center; gap: 6px; min-height: 22px; font-size: 14px; font-weight: 700; }
 .walls { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: var(--s3) 10px; }
 .wall { display: grid; gap: 6px; justify-items: center; cursor: pointer; }
 .wall-swatch { width: 100%; aspect-ratio: 9 / 16; max-height: 124px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); display: grid; place-items: center; font-size: 26px; color: var(--muted); background-size: cover; background-position: center; transition: box-shadow var(--d-quick) var(--ease-out); }

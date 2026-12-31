@@ -89,6 +89,6 @@ file).
 
 `src/hive/HiveMap.jsx`, regions and lines in `mapModel.js`. Off by default
 (Eli, 2026-12-20: the icon home is the default everywhere); anyone can turn it
-on with "Home: Map" in Wallpaper & home screen. An island's live line comes from
+on with "Home: Map" in Theme & home screen. An island's live line comes from
 `islandLine()`: add your app's case there (from `signals()` or `badges` in
 Hive.jsx) when you have something real to say.

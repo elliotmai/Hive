@@ -9,7 +9,9 @@
 @media (min-width: 720px) { .ask-layer { align-items: center; } .ask-sheet { border-radius: 28px; height: min(760px, calc(100dvh - 64px)); } }
 .ask-sheet :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .ask-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px 20px; }
-.ask-head h2 { flex: 1; margin: 0; font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; }
+.ask-head h2 { flex: 1; margin: 0; }
+:where(:root:not([data-world])) .ask-head h2 { font-size: 1.1rem; font-weight: 800; }
+:where(:root[data-world]) .ask-head h2 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; }
 .ask-mark { color: var(--ask); }
 .ask-ib { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .ask-ib:hover, .ask-ib[aria-pressed="true"] { background: color-mix(in srgb, var(--ink, #1c2420) 8%, transparent); }
@@ -22,31 +24,48 @@
 .ask-msg.user { align-items: flex-end; }
 .ask-msg.assistant { align-items: flex-start; }
 .ask-bubble { max-width: 90%; padding: 10px 14px; border-radius: 18px; white-space: pre-wrap; line-height: 1.45; background: var(--card, #fff); box-shadow: var(--shadow-card, 0 1px 3px rgba(0,0,0,.15)); }
-.ask-msg.user .ask-bubble { background: var(--ask); color: var(--on, #0b1c26); font-weight: 600; box-shadow: none; }
+.ask-msg.user .ask-bubble { background: var(--ask); font-weight: 600; box-shadow: none; }
+:where(:root:not([data-world])) .ask-msg.user .ask-bubble { color: #fff; }
+:where(:root[data-world]) .ask-msg.user .ask-bubble { color: var(--on, var(--well)); }
 .ask-previews { display: flex; gap: 8px; flex-wrap: wrap; }
 .ask-previews img { height: 64px; border-radius: 10px; display: block; }
 .ask-draft { align-self: stretch; padding: 12px 14px; border-radius: 16px; background: var(--card, #fff); border: 2px solid color-mix(in srgb, var(--ask) 45%, transparent); }
-.ask-draft.is-danger { border-color: var(--late); }
-.ask-draft-tag { margin: 0; font-size: .85rem; font-weight: 700; color: var(--ask); }
-.ask-draft.is-danger .ask-draft-tag { color: var(--late); }
+:where(:root:not([data-world])) .ask-draft.is-danger { border-color: #b3261e; }
+:where(:root[data-world]) .ask-draft.is-danger { border-color: var(--late); }
+.ask-draft-tag { margin: 0; color: var(--ask); }
+:where(:root:not([data-world])) .ask-draft-tag { font-size: .75rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+:where(:root[data-world]) .ask-draft-tag { font-size: .85rem; font-weight: 700; }
+:where(:root:not([data-world])) .ask-draft.is-danger .ask-draft-tag { color: #b3261e; }
+:where(:root[data-world]) .ask-draft.is-danger .ask-draft-tag { color: var(--late); }
 .ask-draft-text { margin: 4px 0 0; white-space: pre-wrap; }
 .ask-acts { display: flex; gap: 8px; margin-top: 12px; }
-.ask-btn { min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 700; background: var(--ask); color: var(--on, #0b1c26); }
-.ask-draft.is-danger .ask-btn:not(.quiet) { background: var(--late); }
+.ask-btn { min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 700; background: var(--ask); }
+:where(:root:not([data-world])) .ask-btn { color: #fff; }
+:where(:root[data-world]) .ask-btn { color: var(--on, var(--well)); }
+:where(:root:not([data-world])) .ask-draft.is-danger .ask-btn:not(.quiet) { background: #b3261e; }
+:where(:root[data-world]) .ask-draft.is-danger .ask-btn:not(.quiet) { background: var(--late); }
 .ask-btn.quiet { background: color-mix(in srgb, var(--ink, #1c2420) 8%, transparent); color: var(--ink, #1c2420); }
 .ask-btn:disabled { opacity: .6; }
-.ask-ok { margin: 8px 0 0; display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ok); }
-.ask-warn { margin: 8px 0 0; color: var(--warn); font-weight: 600; }
+.ask-ok { margin: 8px 0 0; display: flex; align-items: center; gap: 6px; font-weight: 700; }
+:where(:root:not([data-world])) .ask-ok { color: #1d6b3a; }
+:where(:root[data-world]) .ask-ok { color: var(--ok); }
+.ask-warn { margin: 8px 0 0; font-weight: 600; }
+:where(:root:not([data-world])) .ask-warn { color: #8a4b00; }
+:where(:root[data-world]) .ask-warn { color: var(--warn); }
 .ask-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted, #5a655d); }
 .ask-spin { animation: ask-spin 900ms linear infinite; }
-.ask-error { padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--late) 18%, var(--surface)); color: var(--ink); font-weight: 600; }
+.ask-error { padding: 10px 14px; border-radius: 12px; font-weight: 600; }
+:where(:root:not([data-world])) .ask-error { background: #fde7e4; color: #8c1d18; }
+:where(:root[data-world]) .ask-error { background: color-mix(in srgb, var(--late) 18%, var(--surface)); color: var(--ink); }
 .ask-mem { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--card, #fff); box-shadow: var(--shadow-card, 0 1px 3px rgba(0,0,0,.15)); }
 .ask-fact { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .ask-foot { flex: none; padding: 10px 12px 12px; border-top: 1px solid color-mix(in srgb, var(--ink, #1c2420) 9%, transparent); display: flex; flex-direction: column; gap: 8px; }
 .ask-row { display: flex; align-items: center; gap: 2px; }
 .ask-input { flex: 1; min-width: 0; min-height: 48px; padding: 0 16px; border-radius: 24px; border: 0; background: var(--card, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink, #1c2420) 14%, transparent); font: inherit; color: inherit; outline: none; }
 .ask-input:focus { box-shadow: inset 0 0 0 2px var(--ask); }
-.ask-go { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--ask) !important; color: var(--on, #0b1c26) !important; }
+.ask-go { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--ask) !important; }
+:where(:root:not([data-world])) .ask-go { color: #fff !important; }
+:where(:root[data-world]) .ask-go { color: var(--on, var(--well)) !important; }
 .ask-go:disabled { opacity: .45; }
 .ask-thumb { position: relative; display: inline-block; }
 .ask-thumb img { height: 56px; border-radius: 10px; display: block; }

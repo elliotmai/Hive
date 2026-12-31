@@ -7,11 +7,13 @@
  *          the code is the proof (8 characters, 10 minutes, one use).
  *   DELETE /api/hive/screens/:id               Authorization: Bearer <owner's Hive token>
  *          An owner removes one of their household's screens; its sign-in ends.
+ *   GET    /api/hive/screens/:id               → { theme }, the theme picked for it (the same sign-in)
+ *   PATCH  /api/hive/screens/:id  { theme }    pick one; the screen follows within a minute
  *
  * Environment: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (as /api/auth/carry-over).
  */
 import { hiveSession } from '../lib/hiveUser.mjs';
-import { claimScreen, removeScreen } from '../lib/screens.mjs';
+import { claimScreen, removeScreen, screenTheme } from '../lib/screens.mjs';
 import { env, json } from '../lib/shared.mjs';
 
 export const config = { path: ['/api/hive/screens/claim', '/api/hive/screens/:id'] };
@@ -59,6 +61,19 @@ export default async (req, context) => {
     } catch (e) {
       console.error('[screens] remove failed:', e);
       return json(502, { error: 'Couldn’t remove the screen. Try again in a minute.' });
+    }
+  }
+
+  if ((req.method === 'GET' || req.method === 'PATCH') && context.params?.id) {
+    const { user } = await hiveSession(req);
+    if (!user) return json(401, { error: 'Sign in to Hive first' });
+    const theme = req.method === 'PATCH' ? String((await req.json().catch(() => null))?.theme || '') : undefined;
+    try {
+      const r = await screenTheme(user, context.params.id, theme, { call });
+      return r ? json(200, r) : json(403, { error: 'Only the household’s owner can pick its screens’ themes' });
+    } catch (e) {
+      console.error('[screens] theme failed:', e);
+      return json(502, { error: 'Couldn’t reach the screen’s settings. Try again in a minute.' });
     }
   }
 

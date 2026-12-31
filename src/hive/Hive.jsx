@@ -7,6 +7,7 @@ import { Footer } from '@/components/Footer';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { APP_KEY } from '@/config/app';
 import { CATALOG, appIds, appLook, appUrl, opensInTab } from '@/config/catalog';
+import { useTheme } from '@/context/ThemeContext';
 import { mergeTodos } from '@/lib/agenda';
 import { useIsDesk, useIsPhone } from '@/hooks/useMedia';
 import { useStored } from '@/hooks/useStored';
@@ -17,6 +18,7 @@ import { connectGoogle } from './googleConnect';
 import { connectRequest } from './googleReturn';
 import { useBrainBadge } from './brainBadge';
 import { rememberJoinCode } from './joinCode';
+import { useScreenTheme } from './useScreenTheme';
 import { announce, listenForBusy, listenForChrome, listenForClose, listenForUsage, startBridge, announceFace, startFaceHints } from './bridge';
 import { ContextMenu } from './Menu';
 import { FrameAsk } from './FrameAsk';
@@ -24,12 +26,12 @@ import { ArrowClockwise, ArrowRight, ArrowSquareOut, House, SquareSplitHorizonta
 import { forwardBatch, hiveScreen, trackHive } from './usage';
 import { isBusy, markBusy } from './busy';
 import { AppearanceSheet, IconEditor } from './Customize';
-import { Rain } from './Rain';
+import { Weather } from './Weather';
 import { ClockScreen } from './ClockScreen';
 import { Home } from './Home';
 import { AppFades } from './Launch';
 import { addApp, addStack, addToFolder, addWidget, createFolder, defaultLayout, deleteFolder, locate, normalize, rename, stackWith, takeOut } from './layout';
-import { DEFAULT_LOOK, WALLPAPERS, accentFor, fromSaved, homeStyle } from './look';
+import { DEFAULT_LOOK, accentFor, fromSaved, homeStyle, wallOf } from './look';
 import { HiveMap } from './HiveMap';
 import { ASK_EVENT } from './shell';
 import { AddSheet, AppFrame, FolderView, NewFolderSheet, StackSheet, StackWithSheet } from './Sheets';
@@ -127,15 +129,20 @@ export function Hive() {
   const slim = !!deskPrefs.slim;
   const split = Math.min(0.75, Math.max(0.25, Number(deskPrefs.split) || 0.5));
 
-  // How the home screen looks (Settings → Wallpaper & home screen).
+  // How the home screen looks (Settings → Theme & home screen).
   const [storedLook, setStoredLook] = useStored('hive.look', DEFAULT_LOOK);
   const look = { ...DEFAULT_LOOK, ...fromSaved(storedLook) };
   const setLook = useCallback((f) => setStoredLook((l) => (typeof f === 'function' ? f({ ...DEFAULT_LOOK, ...fromSaved(l) }) : f)), [setStoredLook]);
   const [photo, setPhoto] = useStored('hive.wallpaperPhoto', null);
-  const wall = look.wallpaper === 'photo' && photo ? { css: `center / cover no-repeat url(${photo.dataUrl})`, light: !photo.dark } : WALLPAPERS[look.wallpaper] || WALLPAPERS.city;
+  const { page, setHiveTheme } = useTheme();
+  useLayoutEffect(() => setHiveTheme(look.theme), [look.theme, setHiveTheme]);
+  useScreenTheme(Boolean(user?.screen), (theme) => setLook((l) => ({ ...l, theme, wallpaper: 'own' }))); // picked from its owner's phone
+  const wall = wallOf(look, photo, page.dark);
   const accent = accentFor(look, photo);
   const inTab = useCallback((id) => opensInTab(id, look), [look.inside, look.external]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dim = look.dim || wall.light; // labels are always light, so a bright photo is always dimmed
+  // Words on the wall are light on a dark one. In a painted world they always are, so a bright photo is dimmed there.
+  const wallDark = !!(page.world || look.dim || wall.dark);
+  const dim = look.dim || (page.world && !wall.dark);
   // The fridge tablet (opens to the board, or drifts back to it) keeps the icon home unless someone picks the map.
   const mapHome = homeStyle(look, s.start === 'board' || idle === 'board') === 'map';
 
@@ -518,10 +525,10 @@ export function Hive() {
           <HiveMap layout={layout} sig={sig} badges={look.badges ? badges : {}} now={now} greet={faces.person} active={!view}
             onOpen={open} onSearch={() => { setFolder(null); setSheet('search'); }} />
         ) : <>
-        <div className={`wallpaper ${dim ? 'dim' : ''}`} aria-hidden="true" />
-        {look.rain !== false && <Rain />}
+        <div className={`wallpaper ${dim ? 'dim' : ''} ${wall.painted ? 'painted' : ''}`} aria-hidden="true" />
+        {page.world && look.rain !== false && <Weather kind={page.world} />}
         <WidgetActions.Provider value={act}>
-        <Home layout={layout} setLayout={setLayout} data={data} now={now} greet={faces.person} sig={sig} look={desk ? { ...look, dock: false } : look} badges={badges} dark
+        <Home layout={layout} setLayout={setLayout} data={data} now={now} greet={faces.person} sig={sig} look={desk ? { ...look, dock: false } : look} badges={badges} dark={wallDark}
           onEditStack={setStackEdit} onStackWith={setStackOn} onClock={() => setResting(true)}
           editing={editing} setEditing={setEditing} onOpen={open}
           onOpenFolder={(key, el) => setFolder({ key, rect: el?.getBoundingClientRect?.() || null })}

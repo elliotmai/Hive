@@ -115,13 +115,14 @@ test('clock, night and drift', () => {
 
 test('planetStyle: fixed per project, listed or worked out from the name', () => {
   const { planetStyle, PLANET_STYLES } = mod;
-  assert.deepEqual(planetStyle('repo:elliotmai/Fridge-Board'), PLANET_STYLES['fridge-board']);
-  assert.deepEqual(planetStyle('repo:elliotmai/GalaxyFarm'), PLANET_STYLES.galaxyfarm);
+  assert.deepEqual(planetStyle('repo:elliotmai/Fridge-Board'), { look: 'gas', rings: true, ...PLANET_STYLES['fridge-board'] });
+  assert.deepEqual(planetStyle('repo:elliotmai/GalaxyFarm'), { look: 'terra', rings: false, ...PLANET_STYLES.galaxyfarm });
   const a = planetStyle('repo:someone/new-thing');
   assert.deepEqual(planetStyle('repo:someone/new-thing'), a);
-  assert.ok(a.glyph && a.size >= 0.8 && a.color.startsWith('#'));
+  assert.ok(a.glyph && a.look && a.size >= 0.8 && a.color.startsWith('#'));
   const p = planets(nodes, events, NOW);
   assert.equal(p[0].style.glyph, 'ticket'); // ticket-booth
+  assert.equal(p[0].style.look, 'violet');
 });
 
 test('stats count today only', () => {

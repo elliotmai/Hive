@@ -1,17 +1,5 @@
 /* Fridge Board keeps its own look: light or dark (its Theme setting), Atkinson type and open-zero
    numbers. Hive around it is always the rain city (tokens.css), so these apply only inside the board. */
-/* Numerals with an open zero. Atkinson's zero is slashed and reads as Ø across
-   a room, so prominent numbers take their digits (0-9 only, via unicode-range)
-   from Barlow Semi Condensed and everything else from Atkinson. */
-@font-face {
-  font-family: "Hive Numerals"; font-style: normal; font-weight: 400 650; font-display: swap; unicode-range: U+0030-0039;
-  src: url(https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfp66_B2sl.woff2) format("woff2");
-}
-@font-face {
-  font-family: "Hive Numerals"; font-style: normal; font-weight: 651 900; font-display: swap; unicode-range: U+0030-0039;
-  src: url(https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfw6-_B2sl.woff2) format("woff2");
-}
-
 .board-view {
   --bg: #e8ece6;
   --surface: #fafbf8;

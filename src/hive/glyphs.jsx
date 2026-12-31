@@ -8,11 +8,12 @@ import {
   Briefcase, CursorClick, MapTrifold, Wallet, Waves, Wine, Wrench,
   Bell, Camera, Car, ChatCircle, Compass, Drop, Envelope, Fire, Gift, GameController, Globe, Lightbulb, Package, PawPrint, Plant, ShoppingCart, Sun, Tree, Users, Bird,
 } from '@phosphor-icons/react';
+import { useWorld } from './shell/theme';
 
 const G = (Icon) => function Glyph(props) { return <Icon weight="bold" aria-hidden="true" {...props} />; };
 
-/** App symbols are solid, cut out of the lamp's paper. */
-const F = (Icon) => function Glyph(props) { return <Icon weight="fill" aria-hidden="true" {...props} />; };
+/** App symbols: bold lines on a painted tile; solid, cut out of the lamp's paper, in the painted worlds. */
+const F = (Icon) => function Glyph(props) { return <Icon weight={useWorld() ? 'fill' : 'bold'} aria-hidden="true" {...props} />; };
 
 export const GLYPHS = {
   board: F(Kanban),

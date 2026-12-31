@@ -34,9 +34,9 @@ export const EXTRAS = [
   { id: 's:start', kind: 'sentence', title: 'Open Hive to…', words: 'open start launch first opens' },
   { id: 's:home', kind: 'sentence', title: 'Home shows the map or app icons', words: 'map icons home islands grid' },
   { id: 's:idle', kind: 'sentence', title: 'When nobody touches this screen', words: 'idle clock screensaver left alone timeout' },
-  { id: 's:theme', kind: 'sentence', title: 'Fridge Board in light or dark', words: 'dark light night dim mode theme' },
+  { id: 's:theme', kind: 'sentence', title: 'Light or dark', words: 'dark light night dim mode fridge board' },
   { id: 's:quiet', kind: 'sentence', title: 'Hold phone notifications overnight', words: 'quiet hours night notifications overnight sleep' },
-  { id: 'look', kind: 'tool', title: 'Wallpaper & look', words: 'wallpaper colors photo icons columns dock badges clock dim' },
+  { id: 'look', kind: 'tool', title: 'Theme & home screen', words: 'theme themes rain city look wallpaper colors photo icons columns dock badges clock dim painted original classic' },
   { id: 'edit', kind: 'tool', title: 'Edit home screen', words: 'move arrange icons widgets edit' },
 ];
 
