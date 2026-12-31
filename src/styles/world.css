@@ -31,12 +31,12 @@
 @media (prefers-reduced-motion: reduce) { .weather { display: none; } }
 
 /* ---------- lamps: an app's icon ----------
-   Paper stretched between two lacquered caps. Unlit it's a dark pane in the app's hue; lit (something is
+   Ribbed paper, right to the edges of the tile. Unlit it's a dark pane in the app's hue; lit (something is
    waiting in there) it burns and the symbol goes dark against it. */
 :where(:root[data-world]) .icon:not(.folder-icon) {
   --pane: color-mix(in srgb, var(--c) 42%, #14252f); --glyph: color-mix(in srgb, var(--c) 30%, #e4f0ee); --lamp: color-mix(in srgb, var(--c) 45%, #fff);
-  border-radius: 30% / 34%; color: var(--glyph);
-  background: linear-gradient(var(--lacquer) 0 8%, transparent 8% 92%, var(--lacquer) 92%), repeating-linear-gradient(rgba(var(--shade), .2) 0 1px, transparent 1px 17%), var(--pane);
+  border-radius: 26%; color: var(--glyph);
+  background: repeating-linear-gradient(rgba(var(--shade), .2) 0 1px, transparent 1px 17%), var(--pane);
   box-shadow: 0 3px 8px rgba(var(--shade), .45);
 }
 @supports (color: oklch(from red l c h)) {
@@ -46,19 +46,22 @@
 }
 :where(:root[data-world]) .icon.lit:not(.folder-icon) {
   color: #14131c;
-  background: linear-gradient(var(--lacquer) 0 8%, transparent 8% 92%, var(--lacquer) 92%), repeating-linear-gradient(rgba(60, 20, 10, .13) 0 1px, transparent 1px 17%), radial-gradient(circle at 50% 52%, rgba(255, 255, 255, .5), transparent 70%), var(--lamp);
+  background: repeating-linear-gradient(rgba(60, 20, 10, .13) 0 1px, transparent 1px 17%), radial-gradient(circle at 50% 52%, rgba(255, 255, 255, .5), transparent 70%), var(--lamp);
   box-shadow: 0 0 22px 2px color-mix(in srgb, var(--lamp) 55%, transparent), 0 3px 8px rgba(var(--shade), .4);
 }
-:where(:root[data-world]) .icon svg { width: 48%; height: 48%; }
+:where(:root[data-world]) .icon svg { width: 62%; height: 62%; }
 :where(:root[data-world]) .icon > .badge { background: var(--ink); color: var(--bg); font-weight: 900; box-shadow: 0 2px 6px rgba(var(--shade), .5); }
 :where(:root[data-world]) .tile-btn:focus-visible .icon { box-shadow: 0 0 0 3px var(--glow), var(--shadow-float); }
 :where(:root[data-world]) .ctx-preview .icon { box-shadow: var(--shadow-float); }
 :where(:root[data-world]) .folder-icon, :where(:root[data-world]) .on-dark .folder-icon { border-radius: 24% 20% 23% 21%; background: rgba(var(--night), .86); box-shadow: inset 0 0 0 1px rgba(var(--hair-rgb), .16), 0 3px 8px rgba(var(--shade), .4); }
 :where(:root[data-world]) .folder-icon.lit { box-shadow: inset 0 0 0 1.5px rgba(255, 182, 132, .75), 0 0 18px rgba(var(--lantern-rgb), .35); }
+/* Four apps or fewer: two across, so they fill the folder. */
+:where(:root[data-world]) .folder-icon.few { grid-template-columns: repeat(2, 1fr); grid-auto-rows: auto; gap: calc(var(--icon) * .07); padding: calc(var(--icon) * .13); align-content: center; }
+:where(:root[data-world]) .folder-icon .icon svg { width: 74%; height: 74%; }
 :where(:root[data-world]) .folder-icon .icon:not(.folder-icon) { border-radius: 30%; background: var(--pane); box-shadow: none; }
 /* Unlit: every lamp out, whatever is waiting (the number still says). Tinted: one color, the wallpaper's. */
-:where(:root[data-world]) .hive[data-icons="dark"] .icon:not(.folder-icon), :where(:root[data-world]) .hive[data-icons="dark"] ~ .hive-layer .icon:not(.folder-icon) { color: var(--glyph); background: linear-gradient(var(--lacquer) 0 8%, transparent 8% 92%, var(--lacquer) 92%), var(--pane); box-shadow: 0 3px 8px rgba(var(--shade), .45); }
-:where(:root[data-world]) .hive[data-icons="tinted"] .icon:not(.folder-icon), :where(:root[data-world]) .hive[data-icons="tinted"] ~ .hive-layer .icon:not(.folder-icon) { color: color-mix(in srgb, var(--accent) 45%, #fff); background: linear-gradient(var(--lacquer) 0 8%, transparent 8% 92%, var(--lacquer) 92%), color-mix(in srgb, var(--accent) 28%, var(--bg)); box-shadow: 0 3px 8px rgba(var(--shade), .45); }
+:where(:root[data-world]) .hive[data-icons="dark"] .icon:not(.folder-icon), :where(:root[data-world]) .hive[data-icons="dark"] ~ .hive-layer .icon:not(.folder-icon) { color: var(--glyph); background: var(--pane); box-shadow: 0 3px 8px rgba(var(--shade), .45); }
+:where(:root[data-world]) .hive[data-icons="tinted"] .icon:not(.folder-icon), :where(:root[data-world]) .hive[data-icons="tinted"] ~ .hive-layer .icon:not(.folder-icon) { color: color-mix(in srgb, var(--accent) 45%, #fff); background: color-mix(in srgb, var(--accent) 28%, var(--bg)); box-shadow: 0 3px 8px rgba(var(--shade), .45); }
 
 /* ---------- the day ---------- */
 :where(:root[data-world]) .clock-digits { letter-spacing: 0; text-shadow: 0 3px 18px rgba(var(--shade), .7); }
