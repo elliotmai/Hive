@@ -68,7 +68,7 @@ export function DetailSheet({ app, title, status, tabs, tab, onTab, actions, onC
   };
 
   return (
-    <div className={`hs-sheet-layer hive-layer ${leaving ? 'leaving' : ''}`} style={color ? { '--app': color } : undefined}>
+    <div className={`hs-sheet-layer hive-layer ${leaving ? 'leaving' : ''}`} style={color ? { '--app-base': color } : undefined}>
       <div className="hs-scrim" onClick={close} aria-hidden="true" />
       <section ref={panel} className="hs-sheet" role="dialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-label={label} tabIndex={-1}
         style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>

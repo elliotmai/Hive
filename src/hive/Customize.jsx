@@ -84,7 +84,7 @@ export function AppearanceSheet({ fridge, look, setLook, photo, setPhoto, onClos
         <div className="walls">
           {Object.entries(WALLPAPERS).map(([k, w]) => (
             <button key={k} className={`wall ${look.wallpaper === k ? 'on' : ''}`} onClick={() => set('wallpaper')(k)} aria-pressed={look.wallpaper === k}>
-              <span className="wall-swatch" style={{ background: w.css }} />
+              <span className="wall-swatch" style={{ background: w.thumb || w.css }} />
               <small>{w.name}</small>
             </button>
           ))}
@@ -94,14 +94,15 @@ export function AppearanceSheet({ fridge, look, setLook, photo, setPhoto, onClos
             <input type="file" accept="image/*" hidden onChange={pick} />
           </label>
         </div>
-        {photo && look.wallpaper === 'photo' && <button className="link-btn" onClick={() => { setPhoto(null); set('wallpaper')('honey'); }}>Remove your photo</button>}
+        {photo && look.wallpaper === 'photo' && <button className="link-btn" onClick={() => { setPhoto(null); set('wallpaper')('city'); }}>Remove your photo</button>}
         {err && <p className="auth-msg bad" role="alert">{err}</p>}
         <Toggle label="Dim wallpaper" hint="Darker behind the icons, easier on the eyes at night." checked={look.dim} onChange={set('dim')} />
+        <Toggle label="Rain on the glass" hint="Rain falling over the home screen. It stops if this device asks for less motion." checked={look.rain !== false} onChange={set('rain')} />
         <Toggle label="Color from wallpaper" hint="The dock, folders and page dots take their color from the wallpaper or your photo." checked={look.wallColor !== false} onChange={set('wallColor')} />
 
         <h3 className="sheet-sub">Icons</h3>
-        <div className="set-row stack"><span><b>Style</b><small>Dark and tinted keep each symbol, so apps stay easy to find.</small></span>
-          <Seg label="Icon style" value={look.iconStyle || 'color'} onChange={set('iconStyle')} options={[['color', 'Color'], ['dark', 'Dark'], ['tinted', 'Tinted']]} /></div>
+        <div className="set-row stack"><span><b>Style</b><small>A lamp lights when something is waiting in its app. Unlit keeps them all dark; Tinted takes the wallpaper’s color.</small></span>
+          <Seg label="Icon style" value={look.iconStyle || 'color'} onChange={set('iconStyle')} options={[['color', 'Lamps'], ['dark', 'Unlit'], ['tinted', 'Tinted']]} /></div>
         <div className="set-row stack"><span><b>Size</b></span><Seg label="Icon size" value={look.iconSize} onChange={set('iconSize')} options={[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]} /></div>
         <div className="set-row stack"><span><b>Columns</b><small>Auto fits the screen: 4 on a phone, more on a tablet.</small></span>
           <Seg label="Columns" value={look.cols} onChange={set('cols')} options={[['auto', 'Auto'], ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8']]} /></div>
@@ -121,8 +122,8 @@ export function AppearanceSheet({ fridge, look, setLook, photo, setPhoto, onClos
         <Toggle label="Dock" checked={look.dock} onChange={set('dock')} />
         <Toggle label="Search" hint="Swipe down, or tap the dots, to search apps and everything in them." checked={look.search} onChange={set('search')} />
         <Toggle label="App Library" hint="A last page with every app, grouped." checked={look.library} onChange={set('library')} />
-        <div className="set-row stack"><span><b>Appearance</b></span>
-          <Seg label="Theme" value={theme} onChange={setTheme} options={[['light', 'Light'], ['dark', 'Dark']]} /></div>
+        <div className="set-row stack"><span><b>Fridge Board</b><small>Hive is always night. The board can be light or dark.</small></span>
+          <Seg label="Fridge Board theme" value={theme} onChange={setTheme} options={[['light', 'Light'], ['dark', 'Dark']]} /></div>
 
         <h3 className="sheet-sub">Clock screen</h3>
         <p className="sheet-note">For a wall display: the time, big, and two stacks of widgets that turn to what matters by the hour. Set it to show when the screen is left alone in Hive settings, or tap the clock on a tablet.</p>
@@ -145,7 +146,8 @@ export function AppearanceSheet({ fridge, look, setLook, photo, setPhoto, onClos
   );
 }
 
-const SWATCHES = ['#2f7a4a', '#3d6b2f', '#9c3a5c', '#c2553a', '#c27c0e', '#b77a0c', '#1f7fa6', '#2c5e9e', '#4b3b78', '#8e2f3c', '#355147', '#24292f', '#56606b', '#8e8e93'];
+// Lamp colors: the icon keeps the hue and Hive sets how brightly it burns.
+const SWATCHES = ['#2f7a4a', '#3d6b2f', '#9c3a5c', '#c2553a', '#0e7c7b', '#7a55c4', '#1f7fa6', '#2c5e9e', '#4b3b78', '#8e2f3c', '#355147', '#24292f', '#56606b', '#8e8e93'];
 
 /** Rename an app and change its icon's color and glyph. Changes apply as you go. */
 export function IconEditor({ id, layout, setLayout, onClose }) {

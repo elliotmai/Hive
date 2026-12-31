@@ -1,44 +1,40 @@
 # Hive design
 
-Hive is the household's home screen: a phone in a pocket, and a tablet on the
-fridge that people read from across the kitchen. The look follows from that:
-painted, flat and calm, like enamel signs on a barn wall, with type that reads
-at three meters.
+Hive is the household's home screen: a phone in a pocket, a laptop, a tablet
+in the kitchen and a TV. Since 2026-12-31 it looks like **Rain City**: a rainy
+painted city at night where every app is a place (Eli picked it: "Love the rain
+city!!"). It is always night. The **Fridge Board is the exception**: it keeps
+its own light and dark look, from `src/styles/board-tokens.css`.
 
-Tokens live in `src/styles/tokens.css` (one file, light and dark). `board.css`
-and `hive.css` use them; nothing else should pick its own color, size, radius
+Tokens live in `src/styles/tokens.css`. `rain.css` is Hive's own look (home,
+menus, curtain, clock screen), `shell.css` the frame every built-in app
+shares, `tv.css` the TV. Nothing else should pick its own color, size, radius
 or timing.
 
 ## Principles
 
-1. **Read across the room.** The clock, tonight's dinner and counts are the
+1. **A lamp is lit only where something is waiting.** App icons and chores are
+   paper lanterns. A count lights the lamp; nothing waiting, it stays dark.
+   Ticking a chore sends its lantern up over the rooftops (`lantern.js`).
+2. **Read across the room.** The clock, tonight's dinner and counts are the
    largest things on any screen. Everything else steps down clearly.
-2. **Color says which app.** Farm green, kitchen beet, coming-up blue, and
-   each app's own icon color. Hive's own color (honey) is kept for focus and
-   the current selection, nowhere decorative.
-3. **Tone, not shadow.** Surfaces separate by tone (paper, surface, sunken).
-   Only things that float over everything (menus, the drag ghost, sheets on a
-   tablet) get the single `--shadow-float`. No blur, no glass.
-4. **Motion answers a touch.** Nothing moves on its own except the clock and a
-   finished timer. (A stack that turns by itself swaps what it shows without
-   animating.) Presses respond in under 100 ms; apps open through a paper
-   cover: home fades out (170ms), the app loads under it, then the cover
-   fades off (200ms); closing is the reverse; menus and folders grow from
-   where they came from; pages follow the finger. No bounce, no jiggle: only
-   a hard flick may carry a few pixels past its page, as momentum.
-   `prefers-reduced-motion` turns every transition into an instant change.
-5. **Plain words, sentence case.** No all-caps labels, no tracked eyebrows.
+3. **The painting stays behind.** Text sits on dark panels (`--panel`), never
+   straight on a painting except the clock and icon names, which have a scrim.
+4. **Materials, not cards.** Tabs are neon shop signs, main buttons are
+   lanterns, Needs you is paper mail, the dock is a wooden shelf, an app opens
+   through a noren curtain (`Launch.jsx`).
+5. **Little moves on its own.** Only the rain on the glass (14 CSS drops, off
+   in Wallpaper & home screen) and the TV. `prefers-reduced-motion` stops
+   both and turns the curtain into a fade. Never canvas `shadowBlur`: it
+   froze iPhones.
+6. **Plain words, sentence case.** No all-caps labels. No gold or brass.
 
 ## Type
 
-[Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next),
-one family, weights 400 to 800. It was drawn for low-vision readers: open
-counters, distinct 1/l/I and 0/O, which is what a wall display needs. Numbers
-are tabular everywhere.
-
-The clock alone uses **Barlow Semi Condensed** 700 (`--font-clock`): signage
-letters, like a road sign, with an open zero. Atkinson's zero is slashed,
-which across a kitchen reads as Ø in "10:05".
+**Kaisei Decol** 700 (`--font-display`, `--font-clock`) for the clock, titles
+and big numbers; **Zen Maru Gothic** 500, 700 and 900 (`--font`) for
+everything else. Both are self-hosted Latin subsets in `public/rain/`. The
+Fridge Board keeps Atkinson Hyperlegible and Barlow Semi Condensed.
 
 | Token | Size | Use |
 | --- | --- | --- |
@@ -46,42 +42,32 @@ which across a kitchen reads as Ø in "10:05".
 | `--t-sm` | 14px | Secondary lines, section labels |
 | `--t-md` | 16px | Body, rows, inputs (16px stops iOS zoom) |
 | `--t-lg` | 20px | Sheet and zone titles |
-| `--t-xl` | 28px | Big numbers in widgets, tonight's dinner on phones |
-| `--t-2xl` | 40px | Tonight's dinner on the fridge, cook-mode step |
+| `--t-xl` | 28px | Big numbers in widgets |
+| `--t-2xl` | 40px | The largest numbers |
 | `--t-clock` | clamp(44px, 7vw, 96px) | The clock |
-
-Weights: 400 body, 600 labels and row titles, 800 the clock and big numbers.
-Section labels are 14px/600 in `--muted`, sentence case.
 
 ## Color
 
-| Token | Light | Dark | Role |
-| --- | --- | --- | --- |
-| `--bg` (paper) | `#E8ECE6` limewash | `#121513` | Page |
-| `--surface` | `#FAFBF8` | `#1D221E` | Widgets, rows, sheets |
-| `--sunken` | `#DDE2DA` | `#0C0E0D` | Inputs, tracks, segmented controls |
-| `--ink` | `#1C2420` | `#E7EBE6` | Text |
-| `--muted` | `#525C55` | `#A3ADA6` | Secondary text (AA on paper and surface) |
-| `--line` | `#C9D0C6` | `#323A34` | Hairlines between rows |
-| `--honey` | `#8A5A00` | `#E7B04A` | Focus, selection, Hive's own accent |
-| `--farm` | `#2C6A43` | `#7FCB95` | GalaxyFarm, chores |
-| `--kitchen` | `#8E3553` | `#E893B1` | KitchenHub, meals, shopping |
-| `--ahead` | `#2A5890` | `#93B6EE` | Calendar, trips, to do |
-| `--late` | `#B3261E` | `#FF8F80` | Late, overdue, destructive |
-| `--warn` | `#7F5200` | `#E9B65C` | Not updating, use soon |
+| Token | Value | Role |
+| --- | --- | --- |
+| `--bg` | `#0f1f2b` | Behind everything |
+| `--surface` / `--sunken` | `#162d3a` / `#0a1722` | Panels, rows, sheets / inputs, tracks |
+| `--ink` / `--muted` | `#f1f7f3` / `#b4ccd0` | Text / secondary text |
+| `--line` | `#2f4a57` | Hairlines |
+| `--honey` | `#8ff3ec` aqua | Focus, selection (the old name is kept) |
+| `--lantern` | `#ff9458` | Lit lamps, main buttons |
+| `--neon` | `#ff62ad` | The chosen tab, notices |
+| `--paper` | paper white-green | Mail |
+| `--farm` `--kitchen` `--ahead` | green, pink, blue | Which app a line is from |
+| `--late` `--warn` | rose, peach | Late or destructive, not updating |
+| `--on` | `#0b1c26` | Text on any bright fill |
 
-`--accent` is Hive's chrome color (the dock shelf, folder tiles, the current
-page dot, tinted icons). It is honey unless "Color from wallpaper" is on,
-when it comes from the wallpaper (each has one in `look.js`) or is picked out
-of the person's photo. It only ever tints chrome, never text.
+An app's own color comes from the catalog as `--app-base`; `--app` is a
+lighter version of it that reads at night. Text on `var(--app)` is
+`var(--on)`, never white. Whose move it is: pink for you, peach for Claude,
+aqua for done (the TV and Brain).
 
-Icon styles: **Color** (each app's own tile), **Dark** (a dark tile, the
-symbol in the app's color, so color still finds the app), **Tinted** (tile
-and symbol in the accent). The clock screen is always dark, and at night dim
-red on black.
-
-Badges are ink on paper-white (`--badge-bg`, `--badge-fg`), not alarm red: a
-count of chores is information, not an emergency.
+Paintings: `src/hive/shell/places.js` says which one each app stands in.
 
 ## Space and shape
 
@@ -91,7 +77,7 @@ Spacing steps of 4: `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 24,
 Radii follow hierarchy, smallest inside, largest outside: `--r-xs` 6 (checks,
 tags), `--r-sm` 10 (buttons, inputs, rows), `--r-md` 16 (widgets, zones on
 the fridge tablet, lists), `--r-lg` 24 (sheets, dock). App icons are
-squircles at 26% with a 2px darker lower edge, like a painted enamel tile.
+paper lanterns with dark caps.
 
 Tap targets are 44px or more everywhere (40px only on the small Fire tablet
 layout, where the whole board must fit one screen).
@@ -121,4 +107,4 @@ still.
 
 Every focusable element shows a 3px `--honey` outline, 2px out, on
 `:focus-visible`. A focused app icon also lifts (grows 8% and floats), like a
-focused poster on a TV. Honey on paper and on dark both clear 3:1.
+focused poster on a TV.

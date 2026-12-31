@@ -3,6 +3,7 @@ import { CaretLeft, ListBullets, PaperPlaneRight, Sparkle, SquaresFour } from '@
 import { CATALOG } from '@/config/catalog';
 import { ASK_EVENT } from './state';
 import { AskPanel } from './AskPanel';
+import { placeOf } from './places';
 import { askConfig, askFor, canAsk } from './askApi';
 import '@/styles/shell.css';
 
@@ -16,7 +17,7 @@ import '@/styles/shell.css';
  *   │                                       │
  *   └ ( Ask about … ............ ) ( + )    ┘   Ask bar and one main action
  *
- * The app's color comes from the catalog (`app` id) as --app on the root, so
+ * The app's color comes from the catalog (`app` id) as --app-base on the root; shell.css lights it as --app, so
  * every part of the shell and the app inside can use var(--app).
  */
 export function AppShell({ app, title, onHome, actions, list, ask, fab, tone = 'paper', className = '', children }) {
@@ -24,7 +25,7 @@ export function AppShell({ app, title, onHome, actions, list, ask, fab, tone = '
   const name = title ?? CATALOG[app]?.name ?? '';
   const askOn = ask !== false;
   return (
-    <div className={`hs ${tone === 'ink' ? 'hs-ink' : ''} ${askOn || fab ? 'hs-has-dock' : ''} ${className}`} style={{ '--app': color }} data-shell-app={app}>
+    <div className={`hs ${tone === 'ink' ? 'hs-ink' : ''} ${askOn || fab ? 'hs-has-dock' : ''} ${className}`} style={{ '--app-base': color, '--place': placeOf(app) }} data-shell-app={app}>
       <header className="hs-bar">
         <HiveButton onClick={onHome} />
         <h1 className="hs-title">{name}</h1>

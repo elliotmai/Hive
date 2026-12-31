@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gridFor } from './look.js';
+import { WALLPAPERS, fromSaved, gridFor } from './look.js';
 
 const look = { cols: 'auto', iconSize: 'm', labels: true, density: 'comfortable' };
 
@@ -15,4 +15,10 @@ test('rows and columns depend on the size class, not exact pixels', () => {
 test('a chosen column count wins; a very short screen drops rows', () => {
   assert.equal(gridFor(390, 700, { ...look, cols: '5' }).cols, 5);
   assert.ok(gridFor(800, 200, look).rows < 5);
+});
+
+test('a wallpaper from before the rain city becomes the city; a photo and a chosen painting stay', () => {
+  assert.equal(fromSaved({ wallpaper: 'pasture' }).wallpaper, 'city');
+  assert.equal(fromSaved({ wallpaper: 'photo' }).wallpaper, 'photo');
+  for (const w of Object.keys(WALLPAPERS)) assert.equal(fromSaved({ wallpaper: w }).wallpaper, w);
 });

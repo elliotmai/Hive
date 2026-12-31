@@ -257,7 +257,7 @@ export const HiveMap = memo(function HiveMap({ layout, sig, badges, now, active,
         </div>
       )}
 
-      <div className="hs-dock" style={{ '--app': '#2b2f5e' }}>
+      <div className="hs-dock" style={{ '--app-base': '#1f7f8a' }}>
         <AskBar app="home" placeholder="Ask Hive anything" />
       </div>
 

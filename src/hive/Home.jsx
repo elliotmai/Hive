@@ -25,11 +25,11 @@ const SETTLE = { duration: 300, easing: 'cubic-bezier(.2, 0, 0, 1)' }; // things
 const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch { /* not allowed */ } };
 
 /** The colored tile for one app, with its badge. Also used in folders, menus and the library. */
-export function AppIcon({ id, custom, size, badge }) {
+export function AppIcon({ id, custom, size, badge, lit = badge > 0 }) {
   const look = appLook(id, custom);
   const Glyph = GLYPHS[look.glyph] ?? Fallback;
   return (
-    <span className="icon" style={{ '--c': look.color, ...(size ? { '--icon': `${size}px` } : {}) }}>
+    <span className={`icon${lit ? ' lit' : ''}`} style={{ '--c': look.color, ...(size ? { '--icon': `${size}px` } : {}) }}>
       <Glyph />
       {badge > 0 && <span className="badge" aria-label={`${badge} waiting`}>{badge > 99 ? '99+' : badge}</span>}
     </span>
@@ -71,7 +71,7 @@ function DayClock({ now, onClock, wide, line, lineColor, onLine, greet }) {
 
 function FolderIcon({ apps, custom, badge }) {
   return (
-    <span className="icon folder-icon">
+    <span className={`icon folder-icon${badge > 0 ? ' lit' : ''}`}>
       {apps.slice(0, 9).map((id) => <AppIcon key={id} id={id} custom={custom} />)}
       {badge > 0 && <span className="badge">{badge > 99 ? '99+' : badge}</span>}
     </span>

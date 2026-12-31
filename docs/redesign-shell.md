@@ -79,10 +79,11 @@ laptops it is a centered panel.
 ## Tokens
 
 In `src/styles/tokens.css` (colors, space `--s1…--s7`, radii, motion) plus
-`src/styles/shell.css`: `--font-display` (Bricolage Grotesque, titles and
-big numbers only), `--card`, `--r-xl`, `--shadow-card`, `--shadow-dock`,
-`--ease-zoom`, `--d-zoom`. Inside an app use `var(--app)` and
-`var(--app-tint)`, never hard-coded colors. Dark mode comes from `:root.dark`.
+`src/styles/shell.css` (the Rain City frame; see `hive-design.md`). Inside an
+app use `var(--app)` and `var(--app-tint)`, never hard-coded colors, and
+`var(--on)` for text on `var(--app)`. It is always night. `AppShell` puts the
+app's painting behind it (`places.js`; the app's own `public/rain/` holds the
+file).
 
 ## The Hive map (home)
 

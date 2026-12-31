@@ -20,36 +20,53 @@ const HOUR = 60 * MIN;
 
 /** Planet colors (no golds). */
 export const PLANET_COLORS = ['#5ee0c0', '#ff9f6b', '#6bc4ff', '#f78fd8', '#b9b4d8', '#c48cff', '#7c8cff', '#8fe36b', '#ff7a7a'];
-export const OWNER_COLOR = { you: '#ff6b81', claude: '#7c8cff', nothing: '#5ee0c0' };
+export const OWNER_COLOR = { you: '#ff8cc3', claude: '#ffa873', nothing: '#7deee4' };
 
 /**
- * Each project's planet, fixed so it always looks the same: its type (the
- * surface tvSolar.js paints), size, rings and color. Keyed by repo or
+ * Each project's lantern, fixed so it always looks the same: its symbol (a
+ * glyphs.jsx name), size, the name people know it by, and that name's color
+ * in the feed. `sun` is Hive itself, the big lantern in the middle. Keyed by repo or
  * project name in lowercase. A project not listed gets one worked out from
  * its name, which never changes either.
  */
 export const PLANET_STYLES = {
-  'fridge-board': { look: 'gas', size: 1.5, rings: true, color: '#c48cff' },
-  hive: { look: 'gas', size: 1.5, rings: true, color: '#c48cff' }, // Fridge-Board is shown as Hive
-  galaxyfarm: { look: 'terra', size: 1.2, rings: false, color: '#8fe36b' },
-  mykitchenhub: { look: 'desert', size: 1.0, rings: false, color: '#ff9f6b' },
-  muster: { look: 'ice', size: 1.1, rings: true, color: '#6bc4ff' },
-  'ticket-booth': { look: 'violet', size: 1.05, rings: false, color: '#f78fd8' },
-  'house-sensors': { look: 'ocean', size: 1.0, rings: false, color: '#5ee0c0' },
-  'pool-heater-monitor': { look: 'ocean', size: 1.0, rings: false, color: '#5ee0c0' },
-  'learnleaf-organizer': { look: 'terra', size: 0.95, rings: false, color: '#7c8cff' },
-  tripplan: { look: 'ocean', size: 1.1, rings: false, color: '#6bc4ff' },
-  sidequest: { look: 'desert', size: 0.9, rings: false, color: '#ff7a7a' },
-  journaltogether: { look: 'rock', size: 0.8, rings: false, color: '#b9b4d8' },
-  alcoholtracker: { look: 'desert', size: 0.8, rings: false, color: '#ff7a7a' },
-  'property-maintenance': { look: 'rock', size: 0.9, rings: false, color: '#b9b4d8' },
-  'znt-manager': { look: 'terra', size: 0.85, rings: false, color: '#5ee0c0' },
-  'cattle-graph': { look: 'rock', size: 0.75, rings: false, color: '#8fe36b' },
-  'aerologger.github.io': { look: 'ice', size: 0.95, rings: false, color: '#7c8cff' },
-  ourden: { look: 'violet', size: 0.9, rings: true, color: '#c48cff' },
-  'app-template': { look: 'rock', size: 0.7, rings: false, color: '#b9b4d8' },
+  'fridge-board': { sun: true, glyph: 'home', size: 1.5, color: '#c48cff' },
+  hive: { sun: true, glyph: 'home', size: 1.5, color: '#c48cff' }, // Fridge-Board is shown as Hive
+  galaxyfarm: { name: 'GalaxyFarm', glyph: 'barn', size: 1.2, color: '#8fe36b' },
+  mykitchenhub: { name: 'KitchenHub', glyph: 'pot', size: 1.0, color: '#ff9f6b' },
+  muster: { name: 'Muster', glyph: 'pulse', size: 1.1, color: '#6bc4ff' },
+  'ticket-booth': { name: 'Ticket Booth', glyph: 'ticket', size: 1.05, color: '#b7b2ff' },
+  'house-sensors': { name: 'House Sensors', glyph: 'thermo', size: 1.0, color: '#5ee0c0' },
+  'pool-heater-monitor': { name: 'House Sensors', glyph: 'thermo', size: 1.0, color: '#5ee0c0' },
+  'learnleaf-organizer': { name: 'LearnLeaf', glyph: 'leaf', size: 0.95, color: '#7c8cff' },
+  tripplan: { name: 'Wander', glyph: 'plane', size: 1.1, color: '#6bc4ff' },
+  sidequest: { name: 'Side Quest', glyph: 'dice', size: 0.9, color: '#ff7a7a' },
+  journaltogether: { name: 'Journal Together', glyph: 'book', size: 0.8, color: '#b9b4d8' },
+  alcoholtracker: { name: 'Drink Tracker', glyph: 'glass', size: 0.8, color: '#ff7a7a' },
+  'property-maintenance': { name: 'Property Care', glyph: 'wrench', size: 0.9, color: '#b9b4d8' },
+  'znt-manager': { name: 'ZNT', glyph: 'cow', size: 0.85, color: '#5ee0c0' },
+  'cattle-graph': { name: 'Cattle Graph', glyph: 'graph', size: 0.75, color: '#8fe36b' },
+  'aerologger.github.io': { name: 'AeroLogger', glyph: 'binoculars', size: 0.95, color: '#7c8cff' },
+  ourden: { name: 'Our Den', glyph: 'moon', size: 0.9, color: '#c48cff' },
+  'live-canvas': { name: 'Live Canvas', glyph: 'cursor', size: 0.9, color: '#5ee0c0' },
+  wren: { name: 'Wren', glyph: 'bird', size: 0.9, color: '#ff9f6b' },
+  flightwall: { name: 'FlightWall', glyph: 'plane', size: 0.9, color: '#6bc4ff' },
+  'hive-brain': { name: 'Brain', glyph: 'orbit', size: 0.9, color: '#f78fd8' },
+  'hive-calendar': { name: 'Calendar', glyph: 'calendar', size: 0.9, color: '#b9b4d8' },
+  'hive-tasks': { name: 'Tasks', glyph: 'tasklist', size: 0.9, color: '#c48cff' },
+  'hive-notes': { name: 'Notes', glyph: 'note', size: 0.9, color: '#8fe36b' },
+  'hive-folks': { name: 'Folks', glyph: 'people', size: 0.9, color: '#ff7a7a' },
+  'hive-land': { name: 'Land', glyph: 'map', size: 0.9, color: '#5ee0c0' },
+  'hive-jobs': { name: 'Job Search', glyph: 'briefcase', size: 0.9, color: '#ff9f6b' },
+  'hive-finances': { name: 'Finances', glyph: 'wallet', size: 0.9, color: '#6bc4ff' },
+  'hive-insights': { name: 'Insights', glyph: 'chart', size: 0.9, color: '#f78fd8' },
+  'hive-workshop': { name: 'Workshop', glyph: 'flask', size: 0.9, color: '#b9b4d8' },
+  'hive-auctions': { name: 'Auction Watch', glyph: 'gavel', size: 0.9, color: '#c48cff' },
+  'hive-flights': { name: 'Flight Watch', glyph: 'plane', size: 0.9, color: '#8fe36b' },
+  stimultrack: { name: 'StimulTrack', glyph: 'cup', size: 0.9, color: '#ff7a7a' },
+  marquee: { name: 'Marquee', glyph: 'star', size: 0.9, color: '#5ee0c0' },
+  'app-template': { glyph: 'box', size: 0.7, color: '#b9b4d8' },
 };
-const LOOKS = ['terra', 'gas', 'ice', 'desert', 'rock', 'violet', 'gas', 'ocean'];
 const hash = (str) => { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
 /** A planet's fixed style from its node key (repo:owner/Name, project:…). */
@@ -57,9 +74,11 @@ export function planetStyle(key) {
   const name = String(key ?? '').replace(/^[a-z]+:/, '').split('/').pop().toLowerCase();
   if (PLANET_STYLES[name]) return PLANET_STYLES[name];
   const h = hash(name);
-  const look = LOOKS[h % LOOKS.length];
-  return { look, size: 0.8 + ((h >>> 8) % 5) * 0.1, rings: ['gas', 'ice', 'violet'].includes(look) && ((h >>> 4) & 1) === 1, color: PLANET_COLORS[(h >>> 12) % PLANET_COLORS.length] };
+  return { glyph: 'box', size: 0.8 + ((h >>> 8) % 5) * 0.1, color: PLANET_COLORS[(h >>> 12) % PLANET_COLORS.length] };
 }
+
+/** What the TV calls a planet: the app's own name, not its repo's. */
+const nameOf = (n) => (n && planetStyle(n.key).name) || label(n);
 
 /** The latest event of any kind per node (private ones left out). */
 function lastEvents(events) {
@@ -179,7 +198,7 @@ export function lanes(nodes, events, now = Date.now(), { max = 6, recentMs = 6 *
       const step = m?.event?.next_line || (last && last.type !== 'prompt' ? last.summary : '') || '';
       return {
         id: n.id, title: clip(n.title, 70), owner: o, status: oldAsk.has(n.id) ? `Needs you · ${oldAsk.get(n.id)}d` : statusText(o, n, last), stale: oldAsk.has(n.id),
-        planet: planet ? label(planet) : null,
+        planet: planet ? nameOf(planet) : null,
         color: OWNER_COLOR[o] || OWNER_COLOR.claude, // the same colors as the tally: you, claude, done
         step: clip(step, 90), at: n.last_seen_at, work: workKey(n),
         // How recent, for the order within a group: when it asked you, or its latest activity.
@@ -248,7 +267,7 @@ export function feed(nodes, events, { max = 5 } = {}) {
     if (!said) continue;
     // A subagent's line is from its session's project.
     const planet = planetOf.get(n.id) || (n.kind === 'subagent' ? planetOf.get(n.parent_id) : null) || null;
-    const who = planet ? clip(label(planet), 28) : NO_PROJECT;
+    const who = planet ? clip(nameOf(planet), 28) : NO_PROJECT;
     const asks = e.type !== 'prompt' && e.next_owner === 'you' && e.next_line ? ` · YOU: ${e.next_line}` : '';
     const text = clip(`${said}${asks}`, 110);
     const same = `${who}|${text}`;
@@ -268,19 +287,24 @@ const ACTIVE_MS = 3 * HOUR;
 export function planets(nodes, events, now = Date.now(), { max = 40, moons = 4, edges = [] } = {}) {
   const named = readableTitles(nodes, events);
   const moves = movesOf(nodes, events);
-  const colorOf = (key) => planetStyle(key).color;
-  // Every project shows; one with nothing working in the last few hours is dimmed.
+  const toneOf = (m) => (m?.held ? 'off' : m?.owner === 'you' || m?.owner === 'nothing' ? m.owner : 'claude');
+  // Every project shows; one with nothing going on is an unlit lantern.
   const busy = (p) => p.moons.filter((m) => (m.node.status === 'working' || m.node.status === 'waiting') && now - Date.parse(m.node.last_seen_at || 0) < ACTIVE_MS).length;
   return system(named, edges) // an app with no sessions of its own rides on the repo that ships it
     .filter((p) => p.node.id !== 'other')
     .slice(0, max)
-    .map((p) => ({
-      id: p.node.id, key: p.node.key, name: label(p.node), color: colorOf(p.node.key), style: planetStyle(p.node.key), active: busy(p), dim: busy(p) === 0,
-      moons: p.moons
+    .map((p) => {
+      const lamps = p.moons
         .filter((m) => now - Date.parse(m.node.last_seen_at || 0) < 24 * HOUR)
-        .slice(0, moons)
-        .map((m) => ({ id: m.node.id, color: OWNER_COLOR[moves.get(m.node.id)?.owner || 'claude'] })),
-    }));
+        .map((m) => ({ id: m.node.id, tone: toneOf(moves.get(m.node.id)) }));
+      const active = busy(p);
+      // A lantern is lit while something is going on in it, in the color that matters most.
+      const tone = lamps.some((m) => m.tone === 'you') ? 'you' : active ? 'claude' : lamps.some((m) => m.tone === 'nothing') ? 'nothing' : null;
+      return {
+        id: p.node.id, key: p.node.key, name: nameOf(p.node), color: planetStyle(p.node.key).color, style: planetStyle(p.node.key),
+        active, tone, dim: !tone, moons: lamps.slice(0, moons),
+      };
+    });
 }
 
 /** The planet an event lights up: its session's planet, or the planet itself. */

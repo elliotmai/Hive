@@ -234,7 +234,7 @@ function SettingsHome({ ctx, pages, onPick }) {
           )) : (
             <div className="set-none" role="status">
               <b>Nothing called &ldquo;{q.trim()}&rdquo;.</b>
-              <span>Try &ldquo;notifications&rdquo;, &ldquo;household&rdquo; or &ldquo;dark&rdquo;.</span>
+              <span>Try &ldquo;notifications&rdquo;, &ldquo;household&rdquo; or &ldquo;wallpaper&rdquo;.</span>
             </div>
           )}
         </Module>
@@ -284,7 +284,7 @@ function SettingsHome({ ctx, pages, onPick }) {
           <Module title="This device">
             <ShellRow lead={<span className="set-lead"><PaintBrush size={20} weight="bold" /></span>} title="Wallpaper & look" detail="Colors, icons, columns, dock, badges, the clock screen" trail={<Chev />} onClick={onLook} />
             <ShellRow lead={<span className="set-lead"><SquaresFour size={20} weight="bold" /></span>} title="Edit home screen" detail="Or press and hold any empty space" trail={<Chev />} onClick={onEdit} />
-            <ShellRow lead={<span className="set-lead"><House size={20} weight="bold" /></span>} title="Home screen" detail="Opens to, when left alone, theme, reset layout" trail={<Chev />} onClick={pick('device')} />
+            <ShellRow lead={<span className="set-lead"><House size={20} weight="bold" /></span>} title="Home screen" detail="Opens to, when left alone, Fridge Board colors, reset layout" trail={<Chev />} onClick={pick('device')} />
           </Module>
 
           <p className="set-end">
@@ -339,8 +339,8 @@ function Sentences({ ctx, quiet, flash }) {
         ? <>When nobody touches this screen, <Slot label="When nobody touches this screen" value="off" choices={IDLE_CHOICES} onPick={set('idle')} />.</>
         : <>When nobody touches this screen for a few minutes, show <Slot label="What shows when nobody touches this screen" value={settings.idle} choices={IDLE_CHOICES} onPick={set('idle')} />.</>)}
       {line('theme', theme === 'dark'
-        ? <>Use <Slot label="Light or dark mode" value="dark" choices={THEME_CHOICES} onPick={setTheme} /> mode.</>
-        : <>Use <Slot label="Light or dark mode" value="light" choices={THEME_CHOICES} onPick={setTheme} /> mode{night === null ? ' ' : ', going dark '}<Slot label="When to go dark at night" value={night === null ? 'none' : String(night)} choices={NIGHT_CHOICES} onPick={(v) => setNight(v === 'none' ? null : Number(v))} />.</>)}
+        ? <>Show the Fridge Board in <Slot label="Fridge Board, light or dark" value="dark" choices={THEME_CHOICES} onPick={setTheme} />.</>
+        : <>Show the Fridge Board in <Slot label="Fridge Board, light or dark" value="light" choices={THEME_CHOICES} onPick={setTheme} />{night === null ? ' ' : ', going dark '}<Slot label="When to go dark at night" value={night === null ? 'none' : String(night)} choices={NIGHT_CHOICES} onPick={(v) => setNight(v === 'none' ? null : Number(v))} />.</>)}
       {p && line('quiet', quietOn
         ? <>Hold phone notifications from <Slot label="Hold notifications from" value={String(p.quiet_start)} disabled={quiet.busy}
             choices={[...QUIET_FROM.filter((h) => h !== p.quiet_end).map((h) => [String(h), hourText(h)]), ['off', 'never (send them any time)']]}
@@ -1461,15 +1461,15 @@ function DevicePage({ ctx }) {
           </select>
         </label>
         <div className="set-item">
-          <span className="set-text"><b>Theme</b></span>
-          <span className="seg" role="radiogroup" aria-label="Theme">
+          <span className="set-text"><b>Fridge Board</b><small>The rest of Hive is always night</small></span>
+          <span className="seg" role="radiogroup" aria-label="Fridge Board, light or dark">
             <button role="radio" aria-checked={theme === 'light'} onClick={() => setTheme('light')}>Light</button>
             <button role="radio" aria-checked={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button>
           </span>
         </div>
         {theme === 'light' && (
           <label className="set-item">
-            <span className="set-text"><b>Dark at night</b><small>Until 6 AM, on this device</small></span>
+            <span className="set-text"><b>Fridge Board dark at night</b><small>Until 6 AM, on this device</small></span>
             <select value={night === null ? 'none' : String(night)} onChange={(e) => setNight(e.target.value === 'none' ? null : Number(e.target.value))}>
               {NIGHT_CHOICES.map(([v]) => <option key={v} value={v}>{v === 'none' ? 'Never' : `From ${hourText(Number(v))}`}</option>)}
             </select>

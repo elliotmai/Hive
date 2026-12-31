@@ -67,7 +67,7 @@ export function WhatsNew() {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 pt-6">
-          <h2 id="whats-new-title" className="text-2xl font-extrabold tracking-tight">What&apos;s new in Hive</h2>
+          <h2 id="whats-new-title" className="whats-new-title text-2xl font-bold">What&apos;s new in Hive</h2>
           {!stacked && latest.date && <p className="mt-1 text-sm font-semibold text-muted">{latest.date}</p>}
         </div>
 
@@ -89,7 +89,7 @@ export function WhatsNew() {
         <div className="p-4 pt-2">
           <button
             onClick={dismiss}
-            className="h-12 w-full rounded-sm bg-ink px-4 font-bold text-paper transition-transform duration-75 active:scale-[0.98]"
+            className="pill strong wide"
           >
             Got it
           </button>

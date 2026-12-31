@@ -3,11 +3,10 @@
    mouse) gets any of this; phones and the fridge tablet never do. */
 .hive.desk {
   --rail-w: 252px;
-  --rail-bg: #13201a; --rail-hover: #1b2b23; --rail-on: #24372d; --rail-ink: #e4ebe6; --rail-muted: #93a59a; --rail-line: #26362d;
+  --rail-bg: #10212c; --rail-hover: #193240; --rail-on: #21404f; --rail-ink: #f1f7f3; --rail-muted: #a9c3cc; --rail-line: #203a48;
   padding-left: var(--rail-w); box-sizing: border-box;
 }
 .hive.desk.slim { --rail-w: 72px; }
-:root.dark .hive.desk { --rail-bg: #0b120e; --rail-hover: #142019; --rail-on: #1c2c23; --rail-line: #1b2820; }
 
 /* Everything that used to fill the window now fills the space beside the sidebar. */
 .desk .home-view, .desk .frame-view, .desk .brain-view, .desk .insights-view, .desk .finances-view, .desk .calendar-view, .desk .tasks-view, .desk .notes-view, .desk .folks-view, .desk .workshop-view, .desk .app-veil { left: var(--rail-w); }

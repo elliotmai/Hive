@@ -2,31 +2,29 @@
    (src/hive/HiveMap.jsx). Builds on tokens.css; adds only what the redesign
    needs. Every app sets --app (its catalog color) on .hs. */
 :root {
-  --font-display: "Bricolage Grotesque", var(--font);
-  --card: #ffffff;
-  --water: #d8e8f0;
-  --water-dot: rgba(43, 47, 94, .14);
+  --card: #172f3c;
+  --water: #0c2531;
+  --water-dot: rgba(143, 243, 236, .12);
   --r-xl: 28px;
-  --shadow-card: 0 1px 1px rgba(20, 26, 22, .05), 0 4px 10px -4px rgba(20, 26, 22, .12);
-  --shadow-dock: 0 1px 2px rgba(20, 26, 22, .12), 0 14px 28px -10px rgba(20, 26, 22, .34);
+  --shadow-card: 0 1px 1px rgba(4, 11, 18, .3), 0 8px 18px -8px rgba(4, 11, 18, .6);
+  --shadow-dock: 0 2px 4px rgba(4, 11, 18, .4), 0 16px 32px -10px rgba(4, 11, 18, .8);
   --ease-zoom: cubic-bezier(.22, 1, .36, 1);
   --d-zoom: 240ms;
   --hs-bar-h: 60px;
   --hs-dock-h: 88px;
 }
-:root.dark {
-  --card: #232925;
-  --water: #101a1f;
-  --water-dot: rgba(160, 190, 220, .12);
-  --shadow-card: 0 1px 1px rgba(0, 0, 0, .4), 0 4px 10px -4px rgba(0, 0, 0, .6);
-  --shadow-dock: 0 1px 2px rgba(0, 0, 0, .5), 0 14px 28px -10px rgba(0, 0, 0, .8);
-}
 @media (prefers-reduced-motion: reduce) { :root { --d-zoom: 0ms; } }
+
+/* An app's catalog color, lit: every hue at the same brightness, so it reads as text and as a lamp on the night.
+   Things filled with --app carry dark text (--on). */
+.hs, .hs-sheet-layer, .hs-dock { --app: color-mix(in srgb, var(--app-base, #8ff3ec) 48%, #fff); }
+@supports (color: oklch(from red l c h)) {
+  .hs, .hs-sheet-layer, .hs-dock { --app: oklch(from var(--app-base, #8ff3ec) .82 min(max(c, .05), .13) h); }
+}
 
 /* ---------- App shell ---------- */
 .hs {
-  --app: var(--ink);
-  --app-tint: color-mix(in oklch, var(--app) 14%, var(--surface));
+  --app-tint: color-mix(in srgb, var(--app) 16%, var(--surface));
   position: relative; display: flex; flex-direction: column; height: 100%; min-height: 100%;
   background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.5;
 }
@@ -60,7 +58,7 @@
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 22px;
   background: var(--card); box-shadow: var(--shadow-card); font-weight: 700; font-size: var(--t-sm);
 }
-.hs-switch[aria-pressed="true"] { background: var(--app); color: #fff; }
+.hs-switch[aria-pressed="true"] { background: var(--app); color: var(--on); }
 :is(.hs-hive, .hs-ib, .hs-switch, .hs-fab, .hs-row, .hs-btn):active:not(:disabled) { transform: scale(.96); }
 
 .hs-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 0 max(var(--s4), env(safe-area-inset-right, 0px)) var(--s4) max(var(--s4), env(safe-area-inset-left, 0px)); }
@@ -87,10 +85,10 @@
 }
 .hs-ask input::placeholder { color: var(--muted); opacity: 1; }
 .hs-ask:focus-within { outline: 3px solid var(--app); outline-offset: 2px; }
-.hs-ask-go { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--app) !important; color: #fff !important; }
+.hs-ask-go { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--app) !important; color: var(--on) !important; }
 .hs-fab {
   width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; flex: none;
-  background: var(--app) !important; color: #fff !important; box-shadow: var(--shadow-dock);
+  background: var(--app) !important; color: var(--on) !important; box-shadow: var(--shadow-dock);
   transition: transform var(--d-press) var(--ease-out);
 }
 .hs-fab:disabled { opacity: .5; }
@@ -115,7 +113,7 @@ button.hs-row:hover { background: color-mix(in srgb, var(--app) 5%, transparent)
 .hs-row.done .hs-row-text b { text-decoration: line-through; color: var(--muted); }
 .hs-btn {
   min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;
-  background: var(--app); color: #fff; transition: transform var(--d-press) var(--ease-out);
+  background: var(--app); color: var(--on); transition: transform var(--d-press) var(--ease-out);
 }
 .hs-btn.quiet { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
 
@@ -123,7 +121,7 @@ button.hs-row:hover { background: color-mix(in srgb, var(--app) 5%, transparent)
 .hs-sheet-layer { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; font-family: var(--font); color: var(--ink); }
 .hs-scrim { position: absolute; inset: 0; background: var(--scrim); animation: hs-fade var(--d-move) var(--ease-out); }
 .hs-sheet {
-  --app-tint: color-mix(in oklch, var(--app, var(--ink)) 14%, var(--surface));
+  --app-tint: color-mix(in srgb, var(--app, var(--ink)) 16%, var(--surface));
   position: relative; width: 100%; max-width: 720px; max-height: calc(100% - 48px - env(safe-area-inset-top, 0px));
   display: flex; flex-direction: column; outline: none;
   background: color-mix(in oklch, var(--app, var(--ink)) 4%, var(--bg)); border-radius: var(--r-xl) var(--r-xl) 0 0;
@@ -216,8 +214,7 @@ button.hs-row:hover { background: color-mix(in srgb, var(--app) 5%, transparent)
 .hisle:hover .hisle-blob { transform: scale(1.05); }
 .hisle:active .hisle-blob { transform: scale(.95); }
 .hisle-name { font-family: var(--font-display); font-weight: 700; font-size: 14px; line-height: 1.15; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.hisle-line { font-size: 12.5px; font-weight: 700; color: var(--c); line-height: 1.2; min-height: 15px; font-variant-numeric: tabular-nums; filter: brightness(.85); }
-:root.dark .hisle-line { filter: brightness(1.5); }
+.hisle-line { font-size: 12.5px; font-weight: 700; color: var(--muted); line-height: 1.2; min-height: 15px; font-variant-numeric: tabular-nums; }
 .hisle-badge {
   position: absolute; top: -4px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 11px;
   display: grid; place-items: center; background: var(--badge-bg); color: var(--badge-fg); font: 700 12px/1 var(--font-num); border: 2px solid var(--water);
@@ -240,7 +237,7 @@ button.hs-row:hover { background: color-mix(in srgb, var(--app) 5%, transparent)
 /* The list, one tap away */
 .hmap-list { max-width: 720px; margin: 0 auto; padding: var(--s2) max(var(--s4), env(safe-area-inset-right, 0px)) calc(var(--hs-dock-h) + var(--s5) + env(safe-area-inset-bottom, 0px)) max(var(--s4), env(safe-area-inset-left, 0px)); }
 .hmap-list .hs-row-lead { color: #fff; background: var(--c); border-radius: 12px; }
-.hmap-list .hs-row-trail { color: var(--c); filter: brightness(.85); }
+.hmap-list .hs-row-trail { color: var(--warn); }
 .hmap .hs-dock { position: absolute; }
 
 /* Wider screens: regions sit side by side like a real map. */
@@ -256,3 +253,46 @@ button.hs-row:hover { background: color-mix(in srgb, var(--app) 5%, transparent)
 }
 @media (min-width: 700px) and (hover: hover) { .hmap-zoombtns { display: flex; } }
 
+
+/* ---------- The rain city: what the shell is made of ----------
+   Behind every app, a painting of the place it lives in (--place, shell/places.js), dimmed enough to
+   read on. Over it: dark panels with hand-cut corners, neon shop signs for tabs, a paper lantern for
+   the main action, aqua neon for asking. */
+.hs {
+  background: linear-gradient(rgba(11, 24, 35, .82), rgba(11, 24, 35, .58) 30%, rgba(11, 24, 35, .66) 70%, rgba(9, 20, 30, .9)), var(--place, none) center / cover no-repeat var(--bg);
+}
+.hs-bar { background: none; }
+.hs-title, .hs-sheet-title { font-weight: 700; letter-spacing: 0; }
+.hs-title { font-size: 22px; text-shadow: 0 2px 14px rgba(8, 16, 30, .8); }
+.hs-hive, .hs-switch, .hs-bar .hs-ib { background: var(--panel); border-radius: 14px 11px 13px 12px; }
+.hs-hive:hover, .hs-switch:hover, .hs-bar .hs-ib:hover { background: #1c3a49; }
+.hs-switch[aria-pressed="true"], .hs-bar .hs-ib[aria-pressed="true"] { background: var(--app); color: var(--on); }
+.hs-card { background: var(--panel); border-radius: var(--r-panel); }
+.hs-module-title { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
+.hs-row + .hs-row { border-top-color: rgba(190, 222, 224, .16); }
+.hs-ask { border-radius: 14px 11px 13px 12px; background: rgba(9, 21, 33, .95); box-shadow: inset 0 0 0 2px rgba(143, 243, 236, .5), var(--shadow-dock); padding-left: 16px; }
+.hs-ask-mark { color: #8ff3ec; }
+.hs-ask:focus-within { outline: none; box-shadow: inset 0 0 0 2px #8ff3ec, 0 0 18px rgba(143, 243, 236, .35), var(--shadow-dock); }
+.hs-ask-go { background: #8ff3ec !important; color: #0b2a31 !important; border-radius: 11px; }
+/* The main action is a paper lantern: ribs, a warm middle, lacquered rims. */
+.hs-fab {
+  border-radius: 24px; color: #3a1206 !important;
+  background: repeating-linear-gradient(0deg, rgba(120, 30, 0, .16) 0 1px, rgba(120, 30, 0, 0) 1px 9px), radial-gradient(120% 120% at 50% 55%, #ffd0a6 0%, #ffab73 40%, #f27c45 100%) !important;
+  box-shadow: inset 0 6px 0 var(--lacquer), inset 0 -6px 0 var(--lacquer), 0 0 26px rgba(255, 140, 76, .45);
+}
+.hs-fab svg { width: 24px; height: 24px; }
+.hs-sheet { background: #122633; border-radius: 26px 20px 0 0; box-shadow: 0 -10px 34px -10px rgba(3, 9, 15, .8); }
+@media (min-width: 900px) { .hs-sheet { border-radius: 26px 20px 24px 21px; } }
+.hs-sheet-title { font-size: 25px; }
+/* Tabs are shop signs hung from a wire; the one that's on is lit. */
+.hs-tabs { gap: 10px; padding: 11px 2px 6px; margin-top: var(--s2); border-radius: 0; background: linear-gradient(#0a1119, #0a1119) 0 0 / 100% 2px no-repeat; scrollbar-width: none; }
+.hs-tabs button {
+  position: relative; min-height: 44px; border-radius: 6px; font-weight: 800; color: #cfdfe2; background: rgba(12, 22, 34, .92);
+  box-shadow: inset 0 0 0 2px rgba(169, 195, 200, .34);
+}
+.hs-tabs button::before, .hs-tabs button::after { content: ""; position: absolute; top: -9px; width: 2px; height: 9px; background: #0a1119; }
+.hs-tabs button::before { left: 12px; }
+.hs-tabs button::after { right: 12px; }
+.hs-tabs button.on { color: #fff; background: #2b1230; box-shadow: inset 0 0 0 2px var(--neon), inset 0 0 12px rgba(255, 98, 173, .3), 0 0 16px rgba(255, 98, 173, .4); }
+.hmap { background-image: linear-gradient(rgba(10, 26, 36, .78), rgba(10, 26, 36, .78)), url(/rain/dusk.webp); background-size: cover; background-position: center; }
+.hmap-region::before { background: rgba(14, 34, 45, .7); }

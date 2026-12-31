@@ -29,7 +29,9 @@ function getInitialNight() {
 }
 
 /**
- * App-wide light/dark theme: system default, user-toggleable, persisted.
+ * Fridge Board's light/dark theme: system default, user-toggleable, persisted.
+ * Hive itself is always the rain city at night, so the page always carries
+ * `dark`; the board follows `board-dark` (styles/board-tokens.css).
  * `theme` is what the person picked; `night` (an hour, or null) also goes dark
  * from that hour until 6 AM on this device; `dark` is what is showing now.
  */
@@ -50,7 +52,8 @@ export function ThemeProvider({ children }) {
   const dark = theme === 'dark' || (night !== null && isNight(hour, night));
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.classList.add('dark');
+    document.documentElement.classList.toggle('board-dark', dark);
   }, [dark]);
 
   useEffect(() => {
