@@ -29,6 +29,8 @@
   background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.5;
 }
 .hs :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+/* A sheet can sit outside .hs, so its buttons lose the browser's own frame here. */
+:where(.hs-sheet-layer button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .hs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .hs-bar {
@@ -62,6 +64,8 @@
 :is(.hs-hive, .hs-ib, .hs-switch, .hs-fab, .hs-row, .hs-btn):active:not(:disabled) { transform: scale(.96); }
 
 .hs-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 0 max(var(--s4), env(safe-area-inset-right, 0px)) var(--s4) max(var(--s4), env(safe-area-inset-left, 0px)); }
+/* A sheet opened from inside the body covers the Ask bar too. */
+.hs:has(.hs-body .hs-sheet-layer) .hs-dock { visibility: hidden; }
 .hs-has-dock .hs-body { padding-bottom: calc(var(--hs-dock-h) + var(--s4) + env(safe-area-inset-bottom, 0px)); }
 
 /* Ask bar + main action, floating at the bottom */
@@ -259,9 +263,10 @@ button.hs-row:hover { background: color-mix(in srgb, var(--app) 5%, transparent)
    read on. Over it: dark panels with hand-cut corners, neon shop signs for tabs, a paper lantern for
    the main action, aqua neon for asking. */
 .hs {
-  background: linear-gradient(rgba(11, 24, 35, .82), rgba(11, 24, 35, .58) 30%, rgba(11, 24, 35, .66) 70%, rgba(9, 20, 30, .9)), var(--place, none) center / cover no-repeat var(--bg);
+  background: linear-gradient(rgba(11, 24, 35, .84), rgba(11, 24, 35, .7) 26%, rgba(11, 24, 35, .72) 74%, rgba(9, 20, 30, .92)), var(--place, none) center / cover no-repeat var(--bg);
 }
 .hs-bar { background: none; }
+:where(.hs-body, .hs-sheet) :where(h2) { font-family: var(--font-display); }
 .hs-title, .hs-sheet-title { font-weight: 700; letter-spacing: 0; }
 .hs-title { font-size: 22px; text-shadow: 0 2px 14px rgba(8, 16, 30, .8); }
 .hs-hive, .hs-switch, .hs-bar .hs-ib { background: var(--panel); border-radius: 14px 11px 13px 12px; }
