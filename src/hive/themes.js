@@ -121,11 +121,11 @@ export const THEMES = {
   },
 
   arcade: {
-    name: 'Arcade', category: 'playful', dark: true, font: 'Pixelify+Sans:wght@400..700',
+    name: 'Arcade', category: 'playful', dark: true, font: 'Jersey+10&family=Pixelify+Sans:wght@400..700',
     vars: flat({
       bg: '#170b2e', surface: '#26154a', ink: '#f3edff', muted: '#c3b2ec', line: '#4d3390', accent: '#4dffb0', dark: true, rail: '#0e0620',
       wall: `linear-gradient(rgba(0, 0, 0, .22) 50%, transparent 50%) 0 0 / 100% 4px, ${lines('rgba(124, 77, 255, .22)', 32, '#170b2e')}`,
-      vars: { ...SQUARE, '--font-head': '"Pixelify Sans", var(--font)', '--font-clock': '"Pixelify Sans", var(--font)', '--font-num': '"Pixelify Sans", var(--font)', '--edge': '2px solid #7c4dff', '--late': '#ff8a9c', '--kitchen': '#ff8ad0', '--ahead': '#7fd0ff', '--farm': '#4dffb0', '--ok': '#4dffb0', '--warn': '#ffac7a' },
+      vars: { ...SQUARE, '--font-head': '"Pixelify Sans", var(--font)', '--font-clock': '"Jersey 10", var(--font)', '--font-num': 'var(--font)', '--edge': '2px solid #7c4dff', '--late': '#ff8a9c', '--kitchen': '#ff8ad0', '--ahead': '#7fd0ff', '--farm': '#4dffb0', '--ok': '#4dffb0', '--warn': '#ffac7a' },
     }),
   },
   comic: {

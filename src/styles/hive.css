@@ -139,9 +139,9 @@ button.day-clock:active { transform: scale(.98); }
 
 /* What a flat theme can add to the original's shapes (themes.js): a heading face, an edge round cards, a hard
    shadow under them (--lift), gray icons (--icon-tone). Unset, nothing changes. */
-:root[style*="--font-head"] :is(.hive, .hive-layer, .hs) :is(h1, h2, h3, .rail-word, .app-veil-tile, .sheet-sub, .spot-h), :root[style*="--font-head"] .whats-new-title { font-family: var(--font-head); font-weight: 700; letter-spacing: 0; }
-:root[style*="--lift"] :is(.widget, .dock, .set-list, .hs-card) { box-shadow: var(--lift); }
-:root[style*="--edge"] :is(.dock, .set-list, .set-card, .hs-card, .spot-list, .ctx-menu, .sheet-panel, .lib-cells, .dots-pill, .pill) { border: var(--edge); }
+:root[style*="--font-head"] :is(.hive, .hive-layer) :is(h1, h2, .rail-word, .app-veil-tile), :root[style*="--font-head"] .whats-new-title { font-family: var(--font-head); font-weight: 700; letter-spacing: 0; }
+:root[style*="--lift"] :is(.widget, .dock, .set-list) { box-shadow: var(--lift); }
+:root[style*="--edge"] :is(.dock, .set-list, .set-card, .spot-list, .ctx-menu, .sheet-panel, .lib-cells, .dots-pill, .pill) { border: var(--edge); }
 /* The paintings, for a wall in any theme: tall on a tall screen, wide on a wide one. */
 :root { --wall-rain: center / cover no-repeat url(/rain/alley.webp) #0f1f2b; --wall-ranch: center / cover no-repeat url(/rain/ranch.webp) #13241f; --wall-sea: center / cover no-repeat url(/rain/sea.webp) #0b1d3a; --wall-snow: center / cover no-repeat url(/rain/snow.webp) #1c1d3a; }
 @media (min-aspect-ratio: 1/1) { :root { --wall-rain: center bottom / cover no-repeat url(/rain/roofs.webp) #0f1f2b; --wall-ranch: center bottom / cover no-repeat url(/rain/ranch-wide.webp) #13241f; --wall-sea: center bottom / cover no-repeat url(/rain/sea-wide.webp) #0b1d3a; --wall-snow: center bottom / cover no-repeat url(/rain/snow-wide.webp) #1c1d3a; } }

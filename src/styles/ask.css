@@ -25,7 +25,7 @@
 .ask-msg.assistant { align-items: flex-start; }
 .ask-bubble { max-width: 90%; padding: 10px 14px; border-radius: 18px; white-space: pre-wrap; line-height: 1.45; background: var(--card, #fff); box-shadow: var(--shadow-card, 0 1px 3px rgba(0,0,0,.15)); }
 .ask-msg.user .ask-bubble { background: var(--ask); font-weight: 600; box-shadow: none; }
-:where(:root:not([data-world])) .ask-msg.user .ask-bubble { color: #fff; }
+:where(:root:not([data-world])) .ask-msg.user .ask-bubble { color: var(--bg, #fff); }
 :where(:root[data-world]) .ask-msg.user .ask-bubble { color: var(--on, var(--well)); }
 .ask-previews { display: flex; gap: 8px; flex-wrap: wrap; }
 .ask-previews img { height: 64px; border-radius: 10px; display: block; }
@@ -40,7 +40,7 @@
 .ask-draft-text { margin: 4px 0 0; white-space: pre-wrap; }
 .ask-acts { display: flex; gap: 8px; margin-top: 12px; }
 .ask-btn { min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 700; background: var(--ask); }
-:where(:root:not([data-world])) .ask-btn { color: #fff; }
+:where(:root:not([data-world])) .ask-btn { color: var(--bg, #fff); }
 :where(:root[data-world]) .ask-btn { color: var(--on, var(--well)); }
 :where(:root:not([data-world])) .ask-draft.is-danger .ask-btn:not(.quiet) { background: #b3261e; }
 :where(:root[data-world]) .ask-draft.is-danger .ask-btn:not(.quiet) { background: var(--late); }
@@ -64,7 +64,7 @@
 .ask-input { flex: 1; min-width: 0; min-height: 48px; padding: 0 16px; border-radius: 24px; border: 0; background: var(--card, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink, #1c2420) 14%, transparent); font: inherit; color: inherit; outline: none; }
 .ask-input:focus { box-shadow: inset 0 0 0 2px var(--ask); }
 .ask-go { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--ask) !important; }
-:where(:root:not([data-world])) .ask-go { color: #fff !important; }
+:where(:root:not([data-world])) .ask-go { color: var(--bg, #fff) !important; }
 :where(:root[data-world]) .ask-go { color: var(--on, var(--well)) !important; }
 .ask-go:disabled { opacity: .45; }
 .ask-thumb { position: relative; display: inline-block; }

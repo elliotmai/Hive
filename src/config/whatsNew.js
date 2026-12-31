@@ -12,7 +12,7 @@ export const WHATS_NEW = [
       'Hive has themes. Settings, Theme & home screen has fifteen in five categories: the original, painted worlds, all one color, playful and easy to read. Pick one and all of Hive changes on that device, the Hive apps inside it too. If you change nothing, Hive looks the way it always has.',
       'Four themes are painted worlds: Rain City, Firefly Ranch, Deep Sea and Snow Village. App icons there are paper lanterns that light up only when something in them is waiting, and ticking a chore sends its lantern up into the sky.',
       'The household’s owner can change what a TV or fridge screen wears from a phone: Settings, Household screen, Theme.',
-      'Every earlier wallpaper is still here, with eleven new paintings next to them.',
+      'Every earlier wallpaper is still here, with ten new paintings next to them.',
     ],
   },
   {
