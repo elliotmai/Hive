@@ -71,7 +71,7 @@ function DayClock({ now, onClock, wide, line, lineColor, onLine, greet }) {
 
 function FolderIcon({ apps, custom, badge }) {
   return (
-    <span className={`icon folder-icon${badge > 0 ? ' lit' : ''}`}>
+    <span className={`icon folder-icon${apps.length <= 4 ? ' few' : ''}${badge > 0 ? ' lit' : ''}`}>
       {apps.slice(0, 9).map((id) => <AppIcon key={id} id={id} custom={custom} />)}
       {badge > 0 && <span className="badge">{badge > 99 ? '99+' : badge}</span>}
     </span>
