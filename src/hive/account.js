@@ -330,7 +330,9 @@ export async function revokeBrainKey(hash) {
  */
 export async function linkAlexaVoice(code) {
   const sb = await supabase();
-  return must(await sb.schema('brain').rpc('alexa_link', { code: String(code || '').replace(/\D/g, '') }));
+  const r = must(await sb.schema('brain').rpc('alexa_link', { code: String(code || '').replace(/\D/g, '') }));
+  if (r !== 'linked') throw new Error('That code did not work. Ask the Echo for a new one.');
+  return r;
 }
 
 /** How many Alexa voices are linked to me. */

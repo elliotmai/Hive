@@ -84,8 +84,9 @@ begin
   h := encode(extensions.digest(btrim(coalesce(code, '')), 'sha256'), 'hex');
   select voice_id into v from brain.alexa_codes where code_hash = h and expires_at > now();
   if v is null then
+    -- Answer instead of raising: a raise would roll the counted try back too.
     insert into brain.alexa_attempts (user_id) values (auth.uid());
-    raise exception 'that code did not work' using errcode = 'no_data_found';
+    return 'wrong';
   end if;
   delete from brain.alexa_codes where code_hash = h;
   insert into brain.alexa_voices (voice_id, user_id) values (v, auth.uid())

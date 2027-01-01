@@ -1475,6 +1475,13 @@ function BrainPage({ ctx }) {
  * the Echo reads out, and that voice then acts as you. Without it an Echo
  * answers as the household.
  */
+const alexaMessage = (e) => {
+  const t = String(e?.message || '');
+  if (/^That code/.test(t)) return t;
+  if (/too many tries/i.test(t)) return 'Too many tries. Wait ten minutes, then ask the Echo for a new code.';
+  return authMessage(e);
+};
+
 function AlexaPage() {
   const [code, setCode] = useState('');
   const [linked, setLinked] = useState(undefined);
@@ -1487,7 +1494,7 @@ function AlexaPage() {
     <>
       <PageHead title="Alexa voice" intro="An Echo answers as the household by default. Link your voice and it answers as you, with your tasks and lists. Journal and other personal apps never open by voice." />
       <Group label="Link your voice">
-        <form className="set-item set-form col" onSubmit={async (e) => { e.preventDefault(); const r = await run(() => linkAlexaVoice(digits)); if (r) { setCode(''); load(); } }}>
+        <form className="set-item set-form col" onSubmit={async (e) => { e.preventDefault(); const r = await run(() => linkAlexaVoice(digits), alexaMessage); if (r) { setCode(''); load(); } }}>
           <p className="set-help">Say &ldquo;Alexa, ask ranch hive to link my voice.&rdquo; The Echo reads out six digits. Type them here within ten minutes.</p>
           <div className="auth-form">
             <label>Code from the Echo
