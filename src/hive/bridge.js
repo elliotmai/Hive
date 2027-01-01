@@ -216,11 +216,12 @@ export function listenForChrome({ onAsk, onHome, onMenu }) {
 }
 
 let lastFace = null, screenFaces = false;
-const recent = new Map(); // person id -> { at, promise }: one session per person per minute, however many frames ask
+const recent = new Map(); // person + app -> { at, promise }: one session per person per app per minute (two apps never share one sign-in: a shared refresh token would be revoked)
 
 /** A session for this person from Hive's server (netlify/lib/faceSession.mjs): only a household screen gets one. */
-async function faceSessionFor(personId) {
-  const hit = recent.get(personId);
+async function faceSessionFor(personId, app) {
+  const k = `${personId}:${app}`;
+  const hit = recent.get(k);
   if (hit && Date.now() - hit.at < 60000) return hit.promise;
   const promise = (async () => {
     const { data } = await (await supabase()).auth.getSession();
@@ -231,8 +232,8 @@ async function faceSessionFor(personId) {
     const s = await res.json();
     return { access_token: s.access_token, refresh_token: s.refresh_token };
   })();
-  recent.set(personId, { at: Date.now(), promise });
-  promise.catch(() => recent.delete(personId));
+  recent.set(k, { at: Date.now(), promise });
+  promise.catch(() => recent.delete(k));
   return promise;
 }
 
@@ -242,7 +243,7 @@ async function sendFace(frame) {
   if (!origin || !frame.contentWindow || !CATALOG[id]?.face || CATALOG[id].made || !screenFaces) return;
   const who = lastFace;
   let session = null;
-  try { session = who ? await faceSessionFor(who) : null; } catch (e) { console.warn(`[hive] no face sign-in for ${id}:`, e.message); }
+  try { session = who ? await faceSessionFor(who, id) : null; } catch (e) { console.warn(`[hive] no face sign-in for ${id}:`, e.message); }
   if (who !== lastFace) return; // they moved on while the session was made
   frame.contentWindow?.postMessage({ type: 'hive:face', v: 1, id: session ? who : null, session }, origin);
 }
