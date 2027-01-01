@@ -1,0 +1,30 @@
+{
+  "manifest": {
+    "manifestVersion": "1.0",
+    "publishingInformation": {
+      "locales": {
+        "en-US": {
+          "name": "Hive",
+          "summary": "Ask the household's Hive about tasks, shopping, dinner and the farm.",
+          "description": "Our family's own skill. Ask Hive what is on the list, what is for dinner or when the next trip is, and add tasks or shopping by voice.",
+          "examplePhrases": ["Alexa, open Hive", "Alexa, ask Hive what is for dinner", "Alexa, tell Hive to add milk to the shopping list"],
+          "keywords": ["hive", "household"]
+        }
+      },
+      "isAvailableWorldwide": false,
+      "testingInstructions": "Private skill for one household. Speak to it from the Alexa developer console test tab.",
+      "category": "ORGANIZERS_AND_ASSISTANTS",
+      "distributionCountries": []
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://dev--fridge-board-7u23.netlify.app/api/alexa",
+          "sslCertificateType": "Wildcard"
+        },
+        "interfaces": []
+      }
+    },
+    "privacyAndCompliance": { "allowsPurchases": false, "usesPersonalInfo": false, "isChildDirected": false, "isExportCompliant": true, "containsAds": false }
+  }
+}
