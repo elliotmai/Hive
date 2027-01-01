@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, CalendarCheck, CaretRight, ChartBar, Check, Envelope, GoogleLogo, House, Key, MagnifyingGlass, Monitor, PaintBrush, SquaresFour, UserCircle, Users, X } from '@phosphor-icons/react';
+import { Bell, CalendarCheck, CaretRight, ChartBar, Check, Envelope, GoogleLogo, House, Key, MagnifyingGlass, Microphone, Monitor, PaintBrush, SquaresFour, UserCircle, Users, X } from '@phosphor-icons/react';
 import { forgetUsage, setUsageOn, usageOn } from './usage';
 import { linkGoogle, loginToOffer } from './googleLink';
 import { ACCOUNT_COLORS } from './calendarModel';
@@ -13,7 +13,7 @@ import { AppShell, DetailSheet, Module, Row as ShellRow } from './shell';
 import { PatchBay } from './PatchBay';
 import { HOME_CHOICES, IDLE_CHOICES, NIGHT_CHOICES, PAGES, QUIET_FROM, QUIET_UNTIL, START_CHOICES, THEME_CHOICES, hourText, searchSettings } from './settingsModel';
 import {
-  authMessage, brainKeys, makeBrainKey, revokeBrainKey, createAccount, createHousehold, eventPartners, householdMessage, makeEventPartner, removeEventPartner, removeMember, inviteCode, newInviteCode, joinHousehold, myHousehold,
+  authMessage, brainKeys, makeBrainKey, revokeBrainKey, linkAlexaVoice, alexaVoices, unlinkAlexaVoices, createAccount, createHousehold, eventPartners, householdMessage, makeEventPartner, removeEventPartner, removeMember, inviteCode, newInviteCode, joinHousehold, myHousehold,
   pairAsScreen, removeScreen, screenCode, setScreenShare, showCode, resendConfirmation, resetPassword, setMyName, setNewPassword, signInWithEmail, signInWithGoogle, signOut,
   screenTheme,
 } from './account';
@@ -94,7 +94,7 @@ function visiblePages(account, user) {
   if (!account?.on) return ['device'];
   if (!user) return ['account', 'screen', 'device'];
   if (user.screen) return ['account', 'device'];
-  return ['account', 'household', 'screen', 'google', 'gaccounts', 'email', 'notify', 'brain', 'usage', 'device'];
+  return ['account', 'household', 'screen', 'google', 'gaccounts', 'email', 'notify', 'brain', 'alexa', 'usage', 'device'];
 }
 
 function useLoad(fn, onError = () => null) {
@@ -280,6 +280,7 @@ function SettingsHome({ ctx, pages, onPick }) {
               <ShellRow lead={<span className="set-lead"><Bell size={20} weight="bold" /></span>} title="Phone notifications" detail="With the free ntfy app, plus app keys" trail={<Chev />} onClick={pick('notify')} />
               <ShellRow lead={<span className="set-lead"><Key size={20} weight="bold" /></span>} title="Brain keys"
                 detail={keys === undefined ? 'For each computer that reports to Hive Brain' : keys.length ? `${keys.length} ${keys.length === 1 ? 'key' : 'keys'}` : 'None yet'} trail={<Chev />} onClick={pick('brain')} />
+              <ShellRow lead={<span className="set-lead"><Microphone size={20} weight="bold" /></span>} title="Alexa voice" detail="Link your voice so an Echo answers as you" trail={<Chev />} onClick={pick('alexa')} />
               <ShellRow lead={<span className="set-lead"><ChartBar size={20} weight="bold" /></span>} title="Help improve the apps" detail="Which screens and buttons get used, never what you type" trail={<Chev />} onClick={pick('usage')} />
             </Module>
           )}
@@ -319,7 +320,7 @@ function HitIcon({ hit }) {
   const C = hit.kind === 'sentence' ? Check : hit.id === 'look' ? PaintBrush : hit.id === 'edit' ? SquaresFour : PAGE_ICONS[hit.id] || House;
   return <span className="set-lead"><C size={20} weight="bold" /></span>;
 }
-const PAGE_ICONS = { account: UserCircle, household: Users, screen: Monitor, google: CalendarCheck, gaccounts: GoogleLogo, email: Envelope, notify: Bell, brain: Key, usage: ChartBar, device: House };
+const PAGE_ICONS = { account: UserCircle, household: Users, screen: Monitor, google: CalendarCheck, gaccounts: GoogleLogo, email: Envelope, notify: Bell, brain: Key, alexa: Microphone, usage: ChartBar, device: House };
 
 /* ---------------------------------------------------------- sentences -- */
 
@@ -438,6 +439,7 @@ function Page({ id, ctx }) {
   if (id === 'email') return <EmailPage ctx={ctx} />;
   if (id === 'notify') return <NotifyPage />;
   if (id === 'brain') return <BrainPage ctx={ctx} />;
+  if (id === 'alexa') return <AlexaPage />;
   if (id === 'usage') return <UsagePage />;
   if (id === 'device') return <DevicePage ctx={ctx} />;
   return null;
@@ -1458,6 +1460,67 @@ function BrainPage({ ctx }) {
           </form>
         ) : (
           <button className="set-item set-go add" onClick={() => setAdding(true)}><span className="set-plus" aria-hidden="true">+</span><span className="set-text"><b>Make a brain key</b></span></button>
+        ))}
+      </Group>
+      <Msg />
+    </>
+  );
+}
+
+/* -------------------------------------------------------------- alexa -- */
+
+/**
+ * Alexa voice: say "Alexa, ask ranch hive to link my voice" (it needs a voice
+ * profile in the Alexa app with Personalize skills on), type the six digits
+ * the Echo reads out, and that voice then acts as you. Without it an Echo
+ * answers as the household.
+ */
+const alexaMessage = (e) => {
+  const t = String(e?.message || '');
+  if (/^That code/.test(t)) return t;
+  if (/too many tries/i.test(t)) return 'Too many tries. Wait ten minutes, then ask the Echo for a new code.';
+  return authMessage(e);
+};
+
+function AlexaPage() {
+  const [code, setCode] = useState('');
+  const [linked, setLinked] = useState(undefined);
+  const [confirm, setConfirm] = useState(false);
+  const { busy, run, Msg } = useRun();
+  const load = () => alexaVoices().then(setLinked, () => setLinked(null));
+  useEffect(() => { load(); }, []);
+  const digits = code.replace(/\D/g, '');
+  return (
+    <>
+      <PageHead title="Alexa voice" intro="An Echo answers as the household by default. Link your voice and it answers as you, with your tasks and lists. Journal and other personal apps never open by voice." />
+      <Group label="Link your voice">
+        <form className="set-item set-form col" onSubmit={async (e) => { e.preventDefault(); const r = await run(() => linkAlexaVoice(digits), alexaMessage); if (r) { setCode(''); load(); } }}>
+          <p className="set-help">Say &ldquo;Alexa, ask ranch hive to link my voice.&rdquo; The Echo reads out six digits. Type them here within ten minutes.</p>
+          <div className="auth-form">
+            <label>Code from the Echo
+              <input value={code} onChange={(e) => setCode(e.target.value.slice(0, 12))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" maxLength={12} required />
+            </label>
+          </div>
+          <span className="row-actions">
+            <button className="pill strong" type="submit" disabled={busy || digits.length !== 6}>Link my voice</button>
+          </span>
+        </form>
+      </Group>
+      <Group label="Linked">
+        {linked === undefined && <Row title="Loading…" />}
+        {linked === 0 && <Row title="No voice linked" sub="Echoes answer as the household" />}
+        {linked > 0 && (confirm ? (
+          <div className="set-item set-form col">
+            <p className="set-help">Echoes go back to answering you as the household.</p>
+            <span className="row-actions">
+              <button className="pill" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
+              <button className="pill danger" disabled={busy} onClick={async () => { await run(() => unlinkAlexaVoices()); setConfirm(false); load(); }}>Unlink</button>
+            </span>
+          </div>
+        ) : (
+          <Row title={`${linked} ${linked === 1 ? 'voice' : 'voices'} linked to you`} sub="Or say: Alexa, ask ranch hive to forget my voice">
+            <button className="pill" disabled={busy} onClick={() => setConfirm(true)}>Unlink</button>
+          </Row>
         ))}
       </Group>
       <Msg />
