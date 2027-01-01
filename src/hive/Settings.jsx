@@ -15,7 +15,10 @@ import { HOME_CHOICES, IDLE_CHOICES, NIGHT_CHOICES, PAGES, QUIET_FROM, QUIET_UNT
 import {
   authMessage, brainKeys, makeBrainKey, revokeBrainKey, createAccount, createHousehold, eventPartners, householdMessage, makeEventPartner, removeEventPartner, removeMember, inviteCode, newInviteCode, joinHousehold, myHousehold,
   pairAsScreen, removeScreen, screenCode, setScreenShare, showCode, resendConfirmation, resetPassword, setMyName, setNewPassword, signInWithEmail, signInWithGoogle, signOut,
+  screenTheme,
 } from './account';
+import { ThemePicker } from './ThemePicker';
+import { TV_THEMES } from './themes';
 
 /**
  * Settings, redesigned as an app in the shared shell (docs/redesign-shell.md):
@@ -234,7 +237,7 @@ function SettingsHome({ ctx, pages, onPick }) {
           )) : (
             <div className="set-none" role="status">
               <b>Nothing called &ldquo;{q.trim()}&rdquo;.</b>
-              <span>Try &ldquo;notifications&rdquo;, &ldquo;household&rdquo; or &ldquo;dark&rdquo;.</span>
+              <span>Try &ldquo;notifications&rdquo;, &ldquo;household&rdquo; or &ldquo;theme&rdquo;.</span>
             </div>
           )}
         </Module>
@@ -282,9 +285,9 @@ function SettingsHome({ ctx, pages, onPick }) {
           )}
 
           <Module title="This device">
-            <ShellRow lead={<span className="set-lead"><PaintBrush size={20} weight="bold" /></span>} title="Wallpaper & look" detail="Colors, icons, columns, dock, badges, the clock screen" trail={<Chev />} onClick={onLook} />
+            <ShellRow lead={<span className="set-lead"><PaintBrush size={20} weight="bold" /></span>} title="Theme & home screen" detail="Fifteen themes, wallpapers, icons, dock, badges, the clock screen" trail={<Chev />} onClick={onLook} />
             <ShellRow lead={<span className="set-lead"><SquaresFour size={20} weight="bold" /></span>} title="Edit home screen" detail="Or press and hold any empty space" trail={<Chev />} onClick={onEdit} />
-            <ShellRow lead={<span className="set-lead"><House size={20} weight="bold" /></span>} title="Home screen" detail="Opens to, when left alone, theme, reset layout" trail={<Chev />} onClick={pick('device')} />
+            <ShellRow lead={<span className="set-lead"><House size={20} weight="bold" /></span>} title="Opening and idle" detail="Opens to, when left alone, light or dark, reset layout" trail={<Chev />} onClick={pick('device')} />
           </Module>
 
           <p className="set-end">
@@ -326,7 +329,8 @@ const PAGE_ICONS = { account: UserCircle, household: Users, screen: Monitor, goo
  */
 function Sentences({ ctx, quiet, flash }) {
   const { settings, setSettings, look, setLook, fridge } = ctx;
-  const { theme, setTheme, night, setNight } = useTheme();
+  const { theme, setTheme, night, setNight, hiveTheme } = useTheme();
+  const mine = hiveTheme === 'classic'; // the original Hive follows light and dark too; the other themes leave it to the board
   const set = (k) => (v) => setSettings((s) => ({ ...s, [k]: v, ...(k === 'idle' ? { idleToBoard: v === 'board' } : {}) }));
   const line = (key, children) => <p key={key} data-line={key} className={flash === key ? 'flash' : ''}>{children}</p>;
   const p = quiet.prefs;
@@ -339,8 +343,8 @@ function Sentences({ ctx, quiet, flash }) {
         ? <>When nobody touches this screen, <Slot label="When nobody touches this screen" value="off" choices={IDLE_CHOICES} onPick={set('idle')} />.</>
         : <>When nobody touches this screen for a few minutes, show <Slot label="What shows when nobody touches this screen" value={settings.idle} choices={IDLE_CHOICES} onPick={set('idle')} />.</>)}
       {line('theme', theme === 'dark'
-        ? <>Use <Slot label="Light or dark mode" value="dark" choices={THEME_CHOICES} onPick={setTheme} /> mode.</>
-        : <>Use <Slot label="Light or dark mode" value="light" choices={THEME_CHOICES} onPick={setTheme} /> mode{night === null ? ' ' : ', going dark '}<Slot label="When to go dark at night" value={night === null ? 'none' : String(night)} choices={NIGHT_CHOICES} onPick={(v) => setNight(v === 'none' ? null : Number(v))} />.</>)}
+        ? <>Show {mine ? 'Hive' : 'the Fridge Board'} in <Slot label="Light or dark" value="dark" choices={THEME_CHOICES} onPick={setTheme} />.</>
+        : <>Show {mine ? 'Hive' : 'the Fridge Board'} in <Slot label="Light or dark" value="light" choices={THEME_CHOICES} onPick={setTheme} />{night === null ? ' ' : ', going dark '}<Slot label="When to go dark at night" value={night === null ? 'none' : String(night)} choices={NIGHT_CHOICES} onPick={(v) => setNight(v === 'none' ? null : Number(v))} />.</>)}
       {p && line('quiet', quietOn
         ? <>Hold phone notifications from <Slot label="Hold notifications from" value={String(p.quiet_start)} disabled={quiet.busy}
             choices={[...QUIET_FROM.filter((h) => h !== p.quiet_end).map((h) => [String(h), hourText(h)]), ['off', 'never (send them any time)']]}
@@ -795,6 +799,7 @@ function Screens({ h, onChange }) {
   const [name, setName] = useState('Kitchen screen');
   const [made, setMade] = useState(null); // { code, expiresAt }
   const [confirm, setConfirm] = useState(null);
+  const [theming, setTheming] = useState(null); // the screen whose theme is being picked
   const { busy, run, Msg } = useRun();
   if (h.role !== 'owner' && !h.screens.length) return null;
   const owner = h.role === 'owner';
@@ -811,8 +816,11 @@ function Screens({ h, onChange }) {
                 <button className="pill danger" disabled={busy} onClick={async () => { await run(() => removeScreen(s.id), householdMessage); setConfirm(null); onChange(); }}>Remove {s.name}</button>
               </span>
             </div>
+          ) : theming === s.id ? (
+            <ScreenTheme key={s.id} screen={s} onDone={() => setTheming(null)} />
           ) : (
-            <Row key={s.id} icon="screen" title={s.name} sub={`Signed in as ${h.name}`}>
+            <Row key={s.id} icon="screen" title={s.name} sub={`Signed in as ${h.name}`} className={owner ? 'has-actions' : ''}>
+              {owner && <button className="pill" disabled={busy} onClick={() => setTheming(s.id)}>Theme</button>}
               {owner && <button className="pill" disabled={busy} onClick={async () => { const r = await run(() => screenCode(h.id, s.name, s.id), householdMessage); if (r) { setAdding(false); setMade({ ...r, name: s.name }); } }}>New code</button>}
               {owner && <button className="pill" disabled={busy} onClick={() => setConfirm(s.id)}>Remove</button>}
             </Row>
@@ -839,6 +847,33 @@ function Screens({ h, onChange }) {
       </Group>
       <Msg />
     </>
+  );
+}
+
+/** Owner: what one screen wears, picked from here. It changes over within a minute. */
+function ScreenTheme({ screen, onDone }) {
+  const [theme, setTheme] = useState(undefined); // undefined: still asking; null: never picked here
+  const [said, setSaid] = useState('');
+  const { busy, run, Msg } = useRun();
+  useEffect(() => {
+    let live = true;
+    screenTheme(screen.id).then((t) => { if (live) setTheme(t); }, () => { if (live) setTheme(null); });
+    return () => { live = false; };
+  }, [screen.id]);
+  const pick = async (id) => {
+    const was = theme;
+    setTheme(id); setSaid('');
+    const done = await run(() => screenTheme(screen.id, id), householdMessage);
+    if (done) setSaid(`${screen.name} changes within a minute.`); else setTheme(was);
+  };
+  return (
+    <div className="set-item set-form col">
+      <p className="set-help"><b>{screen.name}</b> can wear the original Hive or a painted world.</p>
+      <ThemePicker value={theme} only={TV_THEMES} busy={busy || theme === undefined} onPick={pick} />
+      <p className="set-help" role="status">{said}</p>
+      <Msg />
+      <button className="pill wide" onClick={onDone}>Done</button>
+    </div>
   );
 }
 
@@ -1434,13 +1469,14 @@ function BrainPage({ ctx }) {
 
 function DevicePage({ ctx }) {
   const { settings, setSettings, onResetLayout, onLook, onEdit } = ctx;
-  const { theme, setTheme, night, setNight } = useTheme();
+  const { theme, setTheme, night, setNight, hiveTheme } = useTheme();
+  const mine = hiveTheme === 'classic'; // the original Hive follows light and dark too; the other themes leave it to the board
   const [confirm, setConfirm] = useState(false);
   return (
     <>
       <PageHead title="Home screen" intro="These stay on this device." />
       <Group>
-        <Row title="Wallpaper & look" sub="Colors, icons, columns, dock, badges, the clock screen" onClick={onLook} />
+        <Row title="Theme & home screen" sub="Fifteen themes, wallpapers, icons, dock, badges, the clock screen" onClick={onLook} />
         <Row title="Edit home screen" sub="Or press and hold any empty space" onClick={onEdit} />
       </Group>
       <Group label="Behavior">
@@ -1461,8 +1497,8 @@ function DevicePage({ ctx }) {
           </select>
         </label>
         <div className="set-item">
-          <span className="set-text"><b>Theme</b></span>
-          <span className="seg" role="radiogroup" aria-label="Theme">
+          <span className="set-text"><b>Light or dark</b><small>{mine ? 'For Hive and the Fridge Board' : 'For the Fridge Board. Your theme has its own light'}</small></span>
+          <span className="seg" role="radiogroup" aria-label="Light or dark">
             <button role="radio" aria-checked={theme === 'light'} onClick={() => setTheme('light')}>Light</button>
             <button role="radio" aria-checked={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button>
           </span>
@@ -1479,7 +1515,7 @@ function DevicePage({ ctx }) {
       <Group foot="The layout is saved on this device for now. It follows your account once Hive sign-in is ready.">
         {confirm ? (
           <div className="set-item set-form col">
-            <p className="set-help">Apps and widgets go back to where Hive first put them. Your wallpaper and look stay.</p>
+            <p className="set-help">Apps and widgets go back to where Hive first put them. Your theme and wallpaper stay.</p>
             <span className="row-actions">
               <button className="pill" onClick={() => setConfirm(false)}>Cancel</button>
               <button className="pill danger" onClick={() => { onResetLayout(); setConfirm(false); }}>Reset layout</button>

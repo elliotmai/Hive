@@ -36,3 +36,12 @@ test('only an app’s own branch deploys count as its preview origins', () => {
   assert.ok(!isPreviewOriginOf('aerologger', 'https://dev--aero-logger.netlify.app'));
   assert.ok(Object.keys(APP_SITES).length >= 15);
 });
+
+test('every Hive app in its own repo opens its dev copy on the preview Hives', async () => {
+  const { CATALOG } = await import('./catalog.js');
+  for (const [id, a] of Object.entries(CATALOG)) {
+    if (!/^https:\/\/hive-[a-z]+(-[a-z]+)?\.vercel\.app$/.test(a.url || '')) continue;
+    assert.match(APP_PREVIEWS[id] || '', /^https:\/\/hive-[a-z]+-git-dev-/, id);
+    assert.equal(resolveApp(id, a.url, 'prod').url, a.url);
+  }
+});

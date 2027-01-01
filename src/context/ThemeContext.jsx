@@ -1,5 +1,8 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { APP_KEY } from '@/config/app';
+import { fromSaved } from '@/hive/look';
+import { applyTheme } from '@/hive/shell/theme';
+import { themeFor } from '@/hive/themes';
 import { isNight } from './night';
 
 const STORAGE_KEY = `${APP_KEY}.theme`;
@@ -28,14 +31,22 @@ function getInitialNight() {
   }
 }
 
+/** The Hive theme this device picked (hive.look, which Hive.jsx keeps), so the first paint is already in it. */
+function getInitialHiveTheme() {
+  try { return fromSaved(JSON.parse(localStorage.getItem(`${APP_KEY}.hive.look`))).theme || 'classic'; } catch { return 'classic'; }
+}
+
 /**
- * App-wide light/dark theme: system default, user-toggleable, persisted.
- * `theme` is what the person picked; `night` (an hour, or null) also goes dark
- * from that hour until 6 AM on this device; `dark` is what is showing now.
+ * What the page looks like: Hive's theme (hive/themes.js), and light or dark.
+ * `theme` is light or dark as picked, by the system until then; `night` (an hour, or null) also goes dark
+ * from that hour until 6 AM on this device; `dark` is what that comes to now. The original Hive and Fridge
+ * Board follow it; the other themes bring their own, and leave it to the board (`board-dark`).
+ * `hiveTheme` is the theme's id, `page` the theme as applied (shell/theme.js).
  */
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(getInitialTheme);
   const [night, setNight] = useState(getInitialNight);
+  const [hiveTheme, setHiveTheme] = useState(getInitialHiveTheme);
   const [hour, setHour] = useState(() => new Date().getHours());
 
   useEffect(() => {
@@ -49,9 +60,14 @@ export function ThemeProvider({ children }) {
 
   const dark = theme === 'dark' || (night !== null && isNight(hour, night));
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
-  }, [dark]);
+  const page = useMemo(() => themeFor(hiveTheme, dark), [hiveTheme, dark]);
+  useLayoutEffect(() => { document.documentElement.classList.toggle('board-dark', dark); }, [dark]);
+  useLayoutEffect(() => {
+    applyTheme(page);
+    const el = document.documentElement;
+    el.style.removeProperty('background'); // index.html's first color: the page has its own now
+    try { localStorage.setItem(`${APP_KEY}.pageColor`, getComputedStyle(el).getPropertyValue('--bg').trim()); } catch { /* no storage */ }
+  }, [page]);
 
   useEffect(() => {
     try {
@@ -66,7 +82,7 @@ export function ThemeProvider({ children }) {
   const toggle = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggle, night, setNight, dark }}>
+    <ThemeContext.Provider value={{ theme, setTheme, toggle, night, setNight, dark, hiveTheme, setHiveTheme, page }}>
       {children}
     </ThemeContext.Provider>
   );

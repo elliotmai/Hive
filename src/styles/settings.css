@@ -120,6 +120,8 @@ button.set-me:hover { background: color-mix(in srgb, var(--surface) 92%, var(--i
 .set-item .seg { margin: 0; flex: none; grid-auto-flow: column; grid-template-columns: none; }
 .set-item .seg button { padding: 0 var(--s4); }
 .set-item > .pill { flex: none; }
+/* A row with several buttons: on a narrow page they go under the name instead of squeezing it. */
+@media (max-width: 700px) { .set-item.has-actions { flex-wrap: wrap; row-gap: var(--s2); } .set-item.has-actions .set-text { flex: 1 1 calc(100% - 64px); } .set-item.has-actions > .pill { flex: 1 1 auto; } }
 .set-item.add .set-text b { color: var(--ink); }
 .set-plus { width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--sunken); display: grid; place-items: center; font-size: 22px; font-weight: 600; flex: none; }
 .set-chip { font-size: var(--t-xs); font-weight: 700; color: var(--ink); background: var(--sunken); border-radius: 999px; padding: 3px 9px; }

@@ -29,7 +29,11 @@
     <meta name="theme-color" content="#e8ece6" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Fonts load without blocking first paint (swap shows system text meanwhile). -->
+    <script>
+      // The first moment, before the app is up, is already the picked theme's color (ThemeContext.jsx keeps it here).
+      try { var bg = localStorage.getItem('fridge-board.pageColor'); if (/^#[0-9a-f]{6}$/i.test(bg || '')) document.documentElement.style.background = bg; } catch (e) { /* no storage */ }
+    </script>
+    <!-- The original look's and the Fridge Board's fonts (the painted worlds' are in /rain). They load without blocking first paint (swap shows system text meanwhile). -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400..800&family=Barlow+Semi+Condensed:wght@600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400..800&family=Barlow+Semi+Condensed:wght@600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap" /></noscript>
     <!-- Installable / standalone on iOS + Android -->

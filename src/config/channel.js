@@ -40,6 +40,17 @@ export const APP_SITES = {
 export const APP_PREVIEWS = {
   canvas: 'https://live-canvas-git-dev-elliotmais-projects.vercel.app',
   hivetasks: 'https://hive-tasks-git-dev-elliotmais-projects.vercel.app',
+  calendar: 'https://hive-calendar-git-dev-elliotmais-projects.vercel.app',
+  notes: 'https://hive-notes-git-dev-elliotmais-projects.vercel.app',
+  folks: 'https://hive-folks-git-dev-elliotmais-projects.vercel.app',
+  finances: 'https://hive-finances-git-dev-elliotmais-projects.vercel.app',
+  jobs: 'https://hive-jobs-git-dev-elliotmais-projects.vercel.app',
+  land: 'https://hive-land-git-dev-elliotmais-projects.vercel.app',
+  brain: 'https://hive-brain-git-dev-elliotmais-projects.vercel.app',
+  workshop: 'https://hive-workshop-git-dev-elliotmais-projects.vercel.app',
+  insights: 'https://hive-insights-git-dev-elliotmais-projects.vercel.app',
+  flights: 'https://hive-flights-git-dev-elliotmais-projects.vercel.app',
+  auctions: 'https://hive-auctions-git-dev-elliotmais-projects.vercel.app',
 };
 
 /** 'dev', 'sandbox' or 'prod', from a host name. */

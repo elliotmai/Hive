@@ -31,7 +31,7 @@ test('lanes: waiting on you first, recent only, with planet and pulse', () => {
   assert.equal(l[0].status, 'Needs you');
   assert.equal(l[0].step, 'Pick a design');
   assert.equal(l[0].planet, 'GalaxyFarm');
-  assert.equal(l[1].planet, 'ticket-booth');
+  assert.equal(l[1].planet, 'Ticket Booth');
   assert.equal(l[1].pulse.length, 12);
   assert.equal(l[1].pulse.reduce((a, b) => a + b, 0), 3); // events 1, 2 and 6 in the last hour
 });
@@ -54,7 +54,7 @@ test('feed never shows prompts in words or private events', () => {
   assert.ok(!f.some((x) => x.text.includes('private thing')));
   assert.equal(f[0].text, 'Explored');
   assert.equal(f[1].text, 'New message');
-  assert.equal(f[1].who, 'ticket-booth');
+  assert.equal(f[1].who, 'Ticket Booth');
   assert.ok(f.some((x) => x.text === 'Posted mockups · YOU: Pick a design'));
 });
 
@@ -73,9 +73,9 @@ test('feed says what happened, skips empty lines and twin reports', () => {
 test('planets: every project, the quiet ones dimmed, moons from the last day', () => {
   const p = planets(nodes, events, NOW);
   const live = p.filter((x) => !x.dim);
-  assert.deepEqual(live.map((x) => x.name).sort(), ['GalaxyFarm', 'ticket-booth']);
+  assert.deepEqual(live.map((x) => x.name).sort(), ['GalaxyFarm', 'Ticket Booth']);
   assert.equal(p.find((x) => x.name === 'GalaxyFarm').moons.length, 2);
-  assert.equal(p.find((x) => x.name === 'ticket-booth').key, 'repo:elliotmai/ticket-booth');
+  assert.equal(p.find((x) => x.name === 'Ticket Booth').key, 'repo:elliotmai/ticket-booth');
   assert.ok(p.every((x) => typeof x.dim === 'boolean'));
 });
 
@@ -115,13 +115,14 @@ test('clock, night and drift', () => {
 
 test('planetStyle: fixed per project, listed or worked out from the name', () => {
   const { planetStyle, PLANET_STYLES } = mod;
-  assert.deepEqual(planetStyle('repo:elliotmai/Fridge-Board'), PLANET_STYLES['fridge-board']);
-  assert.deepEqual(planetStyle('repo:elliotmai/GalaxyFarm'), PLANET_STYLES.galaxyfarm);
+  assert.deepEqual(planetStyle('repo:elliotmai/Fridge-Board'), { look: 'gas', rings: true, ...PLANET_STYLES['fridge-board'] });
+  assert.deepEqual(planetStyle('repo:elliotmai/GalaxyFarm'), { look: 'terra', rings: false, ...PLANET_STYLES.galaxyfarm });
   const a = planetStyle('repo:someone/new-thing');
   assert.deepEqual(planetStyle('repo:someone/new-thing'), a);
-  assert.ok(a.look && a.size >= 0.8 && a.color.startsWith('#'));
+  assert.ok(a.glyph && a.look && a.size >= 0.8 && a.color.startsWith('#'));
   const p = planets(nodes, events, NOW);
-  assert.equal(p[0].style.look, 'violet'); // ticket-booth
+  assert.equal(p[0].style.glyph, 'ticket'); // ticket-booth
+  assert.equal(p[0].style.look, 'violet');
 });
 
 test('stats count today only', () => {

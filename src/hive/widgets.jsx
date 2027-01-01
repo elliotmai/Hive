@@ -8,6 +8,8 @@ const short = (d) => fmt(d, { month: 'short', day: 'numeric' });
 import { agendaDays, dedupeEvents, mergeTodos } from '@/lib/agenda';
 import { nextBreeding, tripState } from '@/lib/derive';
 import { UI } from './glyphs';
+import { releaseLantern } from './lantern';
+import { useWorld } from './shell/theme';
 import { useWidgetActions } from './live';
 import { makeCalendar, makeNeeds, makeNotes, makeSensors, makeTasks, makeWorkbench } from './widgetsHive';
 
@@ -83,7 +85,7 @@ export function Widget({ w, size, data, now, onOpen, color, still }) {
   // A tap on the card that isn't on something it can do opens the app.
   const onBody = (e) => { if (!e.target.closest('.w-act, .w-scroll-x, input, form')) onOpen(); };
   return (
-    <div className={`widget size-${sz} ${still ? 'still' : ''}`} style={{ '--tint': color }}>
+    <div className={`widget size-${sz} ${still ? 'still' : ''} ${w === 'needsyou' ? 'w-paper' : ''}`} style={{ '--tint': color }}>
       <button className="widget-head" onClick={() => onOpen()} aria-label={`Open ${def.label}`}>
         <i aria-hidden="true" /><span>{def.label}</span>
         {data && <Freshness s={def.status(data)} />}
@@ -115,7 +117,7 @@ function Scroll({ children, className = '', label }) {
 function Check({ on, label, onToggle, children, sub, tone }) {
   return (
     <li className={`w-row ${on ? 'is-done' : ''}`}>
-      <button className="w-act w-check" onClick={onToggle} role="checkbox" aria-checked={on} aria-label={label}>
+      <button className="w-act w-check" onClick={(e) => { if (!on) releaseLantern(e.currentTarget.querySelector('.w-box')); onToggle(e); }} role="checkbox" aria-checked={on} aria-label={label}>
         <span className="w-box" aria-hidden="true">{on && <UI.check />}</span>
         <span className="w-text">{children}{sub && <small className={tone || ''}>{sub}</small>}</span>
       </button>
@@ -188,6 +190,7 @@ function Today({ data, now, size }) {
 
 /** Scrolls sideways: hours, or days. */
 function Strip({ items }) {
+  const painted = useWorld();
   const rainy = items.some((x) => x.sub || x.rain >= 20);
   return (
     <div className="w-scroll-x" tabIndex={0} aria-label="Forecast">
@@ -197,6 +200,7 @@ function Strip({ items }) {
         return (
           <div className="w-cell" key={x.key}>
             <small>{x.top}</small><I />
+            {rainy && painted && <span className="w-pour" aria-hidden="true"><i style={{ transform: `scaleY(${Math.max(0.04, (x.rain || 0) / 100)})` }} /></span>}
             <b>{x.main}</b>
             {x.sub ? <small>{x.sub}</small> : x.rain >= 20 ? <small className="w-rain">{x.rain}%</small> : rainy && <small>&nbsp;</small>}
           </div>

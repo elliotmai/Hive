@@ -157,20 +157,39 @@ export async function claimScreen(raw, { call, random = () => crypto.randomUUID(
   return { token, name: claim.name, household: claim.household_id };
 }
 
+/** Is `screenId` a screen of a household `owner` owns? */
+async function ownsScreen(owner, screenId, call) {
+  if (!owner?.uid || isScreen(owner) || !/^[0-9a-f-]{36}$/i.test(String(screenId || ''))) return false;
+  const core = { headers: { 'accept-profile': 'core' } };
+  const [screen] = await call(`/rest/v1/screens?select=household_id&user_id=eq.${screenId}`, core);
+  if (!screen) return false;
+  const own = await call(`/rest/v1/household_members?select=role&household_id=eq.${screen.household_id}&user_id=eq.${owner.uid}&role=eq.owner`, core);
+  return Boolean(own?.length);
+}
+
 /**
  * An owner removes one of their household's screens: its account is deleted,
  * which ends its sign-in everywhere (membership goes with it). Returns false
  * when `screenId` isn't a screen of a household `owner` owns.
  */
 export async function removeScreen(owner, screenId, { call }) {
-  if (!owner?.uid || isScreen(owner) || !/^[0-9a-f-]{36}$/i.test(String(screenId || ''))) return false;
-  const core = { headers: { 'accept-profile': 'core' } };
-  const [screen] = await call(`/rest/v1/screens?select=household_id&user_id=eq.${screenId}`, core);
-  if (!screen) return false;
-  const own = await call(`/rest/v1/household_members?select=role&household_id=eq.${screen.household_id}&user_id=eq.${owner.uid}&role=eq.owner`, core);
-  if (!own?.length) return false;
+  if (!await ownsScreen(owner, screenId, call)) return false;
   await call(`/auth/v1/admin/users/${screenId}`, { method: 'DELETE' });
   return true;
+}
+
+/**
+ * The theme an owner picked for a screen from their own phone (src/hive/themes.js), kept
+ * on the screen's account, where the screen itself reads it (app_metadata.hive_theme).
+ * With `theme`, sets it. Returns { theme } (null: never picked here), or null when
+ * `screenId` isn't theirs.
+ */
+export async function screenTheme(owner, screenId, theme, { call }) {
+  if (theme !== undefined && !/^[a-z]{1,30}$/.test(String(theme))) return null;
+  if (!await ownsScreen(owner, screenId, call)) return null;
+  const path = `/auth/v1/admin/users/${screenId}`;
+  const u = theme === undefined ? await call(path) : await call(path, { method: 'PUT', body: JSON.stringify({ app_metadata: { hive_theme: theme } }) });
+  return { theme: u?.app_metadata?.hive_theme || null };
 }
 
 export const signingKey = () => env('HIVE_SIGNING_KEY');

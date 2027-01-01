@@ -1,11 +1,15 @@
+import { THEMES, themeId } from './themes.js';
+
 /**
  * How the home screen looks: wallpaper, icon size, grid density, and which
  * parts show. Saved per device (hive.look). Everything here is a choice the
- * person makes in Settings → Wallpaper & home screen.
+ * person makes in Settings → Theme & home screen.
  */
 export const DEFAULT_LOOK = {
-  wallpaper: 'honey',
+  theme: 'classic', // themes.js
+  wallpaper: 'own', // the theme's own, or one of WALLPAPERS, or 'photo'
   dim: false,
+  rain: true, // what moves over a painted world's home screen: rain, fireflies, bubbles, snow
   iconSize: 'm', // s | m | l
   labels: true,
   cols: 'auto', // auto | 4 | 5 | 6 | 7 | 8
@@ -46,30 +50,67 @@ export function fromSaved(saved) {
     delete l.wallColour;
   }
   if (l.iconStyle === 'colour') l.iconStyle = 'color';
+  // Before there were themes to pick (2026-12-31), the test Hive was all Rain City: a painting there means that theme.
+  if (!l.theme && WALLPAPERS[l.wallpaper]?.group === 'rain') { l.theme = 'rain'; if (l.wallpaper === 'city') l.wallpaper = 'own'; }
+  if (l.theme) l.theme = themeId(l.theme);
+  if (l.wallpaper && l.wallpaper !== 'photo' && l.wallpaper !== 'own' && !WALLPAPERS[l.wallpaper]) l.wallpaper = 'own';
   return l;
 }
 
-/**
- * Wallpapers. `dark` means light text reads better on it (labels turn white).
- * `accent` is the color Hive's own chrome takes from it (the dock, folders,
- * page dots, tinted icons), like a phone matching its colors to the
- * wallpaper. `photo` is the person's own picture, stored separately (it's
- * big), with its accent picked out when it was chosen.
- */
+/** Every wallpaper, by group, for the picker. */
+export const WALL_GROUPS = [['paint', 'Flat paint'], ['rain', 'Rain City'], ['worlds', 'Other worlds']];
+
 const honeycomb = (stroke, opacity) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0l28 16v32L28 64 0 48V16zM28 64l28 16v32L28 128 0 112V80z' fill='none' stroke='%23${stroke}' stroke-opacity='${opacity}' stroke-width='1.4'/%3E%3C/svg%3E")`;
-// Flat painted colors, like a wall or a barn door. Keys stay the same so
-// saved choices carry over; only the paint changed.
+const paint = (name, accent, css, dark) => ({ group: 'paint', name, accent, css, ...(dark ? { dark } : {}) });
+const painting = (name, file, accent, at = 'center') => ({ group: 'rain', name, accent, dark: true, painted: true, thumb: `center / cover url(/rain/${file}-s.webp)`, css: `${at} / cover no-repeat url(/rain/${file}.webp) #0f1f2b` });
+/**
+ * Wallpapers. `dark` means light text reads better on it (labels turn white); `follows` that it is
+ * the page's own color, so labels follow the theme. `accent` is the color Hive's own chrome takes from it
+ * (the dock, folders, page dots, tinted icons), like a phone matching its colors to the
+ * wallpaper. Paintings live in public/rain (NAME.webp, and NAME-s.webp for the picker). `photo` is the
+ * person's own picture, stored separately (it's big), with its accent picked out when it was
+ * chosen; `own` is whatever the theme brings (wallOf). Keys stay the same so saved choices carry over.
+ */
 export const WALLPAPERS = {
-  honey: { name: 'Limewash', accent: '#8a5a00', css: 'var(--bg)' },
-  comb: { name: 'Honeycomb', accent: '#a8741c', css: `${honeycomb('8a5a00', '.16')}, #efe6cf` },
-  meadow: { name: 'Pasture', accent: '#4d7a3c', css: '#cfdcc4' },
-  sand: { name: 'Oat', accent: '#94703f', css: '#e6dccb' },
-  ocean: { name: 'Pond', dark: true, accent: '#4b98aa', css: '#1e4652' },
-  barn: { name: 'Barn', dark: true, accent: '#c0604a', css: '#6e2a22' },
-  dusk: { name: 'Slate', dark: true, accent: '#7a90a6', css: '#36414c' },
-  night: { name: 'Night', dark: true, accent: '#6f8fa8', css: `${honeycomb('ffffff', '.05')}, #131a20` },
-  plain: { name: 'Plain', accent: '#8a5a00', css: 'var(--surface)' },
+  honey: { ...paint('Limewash', '#8a5a00', 'var(--bg)'), follows: true },
+  comb: paint('Honeycomb', '#a8741c', `${honeycomb('8a5a00', '.16')}, #efe6cf`),
+  meadow: paint('Pasture', '#4d7a3c', '#cfdcc4'),
+  sand: paint('Oat', '#94703f', '#e6dccb'),
+  ocean: paint('Pond', '#4b98aa', '#1e4652', true),
+  barn: paint('Barn', '#c0604a', '#6e2a22', true),
+  dusk: paint('Slate', '#7a90a6', '#36414c', true),
+  night: paint('Night', '#6f8fa8', `${honeycomb('ffffff', '.05')}, #131a20`, true),
+  plain: { ...paint('Plain', '#8a5a00', 'var(--surface)'), follows: true },
+  city: { ...painting('Rain city', 'alley', '#5fd6d2'), css: 'var(--wall-rain)' },
+  alley: painting('The alley', 'alley', '#5fd6d2'),
+  roofs: painting('Rooftops', 'roofs', '#5fa8d8', 'center bottom'),
+  greenhouse: painting('Greenhouse', 'glass', '#6fcf9f'),
+  clear: painting('Clear dusk', 'dusk', '#b08ae0'),
+  mountain: painting('Mountain', 'path', '#7aa8e6'),
+  tree: painting('Old tree', 'tree', '#5fc9b4'),
+  ink: { group: 'rain', name: 'Plain night', accent: '#5fd6d2', dark: true, css: '#0f1f2b' },
+  ranch: { ...painting('Firefly ranch', 'ranch', '#8fcf6f'), group: 'worlds', css: 'var(--wall-ranch)' },
+  sea: { ...painting('Deep sea', 'sea', '#5fb8e6'), group: 'worlds', css: 'var(--wall-sea)' },
+  snow: { ...painting('Snow village', 'snow', '#a9a4f0'), group: 'worlds', css: 'var(--wall-snow)' },
 };
+const WORLD_WALL = { rain: 'city', ranch: 'ranch', sea: 'sea', snow: 'snow' };
+
+/** The wall showing now: { css, dark, painted, accent }. `dark` is whether the theme itself is (Hive in the dark, say). */
+export function wallOf(look, photo, dark) {
+  const t = THEMES[look.theme] || THEMES.classic;
+  if (look.wallpaper === 'photo' && photo) return { css: `center / cover no-repeat url(${photo.dataUrl})`, dark: !!photo.dark, accent: photo.accent || null };
+  const w = WALLPAPERS[look.wallpaper];
+  // A painted world is always night with light words, so a light wall doesn't go with it.
+  if (w && !(t.world && !w.dark)) return { ...w, dark: w.follows ? dark : !!w.dark };
+  if (t.world) return WALLPAPERS[WORLD_WALL[look.theme]];
+  return { css: 'var(--theme-wall, var(--bg))', dark, accent: look.theme === 'classic' ? WALLPAPERS.honey.accent : t.vars['--honey'] };
+}
+
+/** The wallpapers to offer with a theme, by group. */
+export function wallsFor(look) {
+  const night = !!THEMES[look.theme]?.world;
+  return WALL_GROUPS.map(([g, name]) => [name, Object.entries(WALLPAPERS).filter(([, w]) => w.group === g && (!night || w.dark))]).filter(([, list]) => list.length);
+}
 
 export const ICON_PX = { s: 52, m: 60, l: 70 };
 
@@ -107,11 +148,9 @@ export function gridFor(width, height, look) {
   return { cols, rows, icon };
 }
 
-/** The color Hive's chrome takes: from the wallpaper (or photo), or Hive's own honey. */
+/** The color Hive's chrome takes: from the wallpaper (or photo), or the theme's own. */
 export function accentFor(look, photo) {
-  if (look.wallColor === false) return null;
-  if (look.wallpaper === 'photo') return photo?.accent || null;
-  return WALLPAPERS[look.wallpaper]?.accent || null;
+  return look.wallColor === false ? null : wallOf(look, photo, false).accent;
 }
 
 /**
