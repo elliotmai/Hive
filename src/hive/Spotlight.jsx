@@ -13,13 +13,13 @@ import { UI } from './glyphs';
  * Results open the app that owns them, at the right page when the app has one.
  * Arrow keys move, Enter opens, Escape closes.
  */
-export function Spotlight({ initial = '', data, now, custom, recent, onOpen, onAction, onClose }) {
+export function Spotlight({ initial = '', apps, data, now, custom, recent, onOpen, onAction, onClose }) {
   const [q, setQ] = useState(initial);
   const [sel, setSel] = useState(0);
   const input = useRef(null);
   useEffect(() => { input.current?.focus(); }, []);
 
-  const results = useMemo(() => search(q, { data, now, custom }), [q, data, now, custom]);
+  const results = useMemo(() => search(q, { data, now, custom, apps }), [q, data, now, custom, apps]);
   const flat = results.flatMap((g) => g.items);
   useEffect(() => setSel(0), [q]);
 
@@ -104,13 +104,13 @@ const has = (s, q) => String(s || '').toLowerCase().includes(q);
 const when = (d, now) => { const n = daysBetween(startOf(now), d); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : md(d); };
 
 /** Search results, grouped. Exported for tests and kept pure. */
-export function search(query, { data, now, custom = {} }) {
+export function search(query, { data, now, custom = {}, apps = appIds }) {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const groups = [];
-  const add = (title, items, max = 6) => { if (items.length) groups.push({ title, items: items.slice(0, max) }); };
+  const add = (title, all, max = 6) => { const items = all.filter((i) => !i.app || apps.includes(i.app)); if (items.length) groups.push({ title, items: items.slice(0, max) }); };
 
-  add('Apps', appIds
+  add('Apps', apps
     .filter((id) => has(appLook(id, custom).name, q) || has(CATALOG[id].blurb, q))
     .sort((a, b) => Number(!appLook(a, custom).name.toLowerCase().startsWith(q)) - Number(!appLook(b, custom).name.toLowerCase().startsWith(q)))
     .map((id) => ({ key: `app:${id}`, app: id, title: appLook(id, custom).name, sub: CATALOG[id].blurb })), 8);

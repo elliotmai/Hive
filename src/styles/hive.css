@@ -364,6 +364,12 @@ p.w-note { text-decoration: none; }
 .on-dark .lib-cells { background: rgba(0, 0, 0, .28); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
 .lib-cells .icon { --icon: 50px; }
 .lib-cells .tile-name { display: none; }
+.app-pages.many > .lib-cells { grid-template-rows: repeat(3, minmax(0, 1fr)); }
+/* Three rows: a little smaller, so the icons don't touch. */
+.lib-cells:has(> :nth-child(5)) .icon, .app-pages.many > .lib-cells .icon { --icon: 42px; }
+.lib-group .app-pages-nav { justify-content: space-between; }
+.lib-group .app-pages-dots { margin: -10px 0; }
+.on-dark .app-pages-dots { color: #fff; }
 .lib-name { font-size: 13px; font-weight: 700; text-align: left; padding-left: 2px; }
 .on-dark .lib-name { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
 .lib-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--s4) 6px; }
@@ -461,7 +467,28 @@ p.w-note { text-decoration: none; }
 .folder-open { width: min(calc(100vw - 32px), 460px); background: var(--surface); border-radius: var(--r-lg); padding: var(--s5) var(--s4); box-shadow: var(--shadow-float); box-sizing: border-box; }
 .folder-title, .folder-name { font-size: 22px; font-weight: 800; text-align: left; margin: 0 0 var(--s4); padding: 0 var(--s1); }
 .folder-name { width: 100%; font: inherit; font-size: 22px; font-weight: 800; border: 0; border-radius: var(--r-sm); height: 48px; padding: 0 var(--s3); background: var(--sunken); color: var(--ink); box-sizing: border-box; }
-.folder-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5) var(--s2); }
+.folder-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5) var(--s2); align-content: start; }
+
+/* A folder's pages, six apps each (AppPages.jsx): a sideways scroller that snaps to a page. */
+.app-pages { display: flex; }
+.app-pages > * { flex: 0 0 100%; min-width: 0; box-sizing: border-box; }
+.app-pages.many { overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x pan-y; }
+.app-pages.many::-webkit-scrollbar { display: none; }
+.app-pages.many > * { scroll-snap-align: start; scroll-snap-stop: always; }
+/* Scrolling clips: leave room for the badges that stick out of the top row. */
+.app-pages.many > .folder-grid { padding: 10px 0 6px; }
+.folder-title + .app-pages.many, .folder-name + .app-pages.many { margin-top: -10px; }
+.app-pages-nav { display: flex; align-items: center; justify-content: center; min-height: 24px; }
+.folder-open .app-pages-nav { margin: var(--s2) 0 calc(var(--s2) * -1); gap: var(--s1); }
+.app-pages-turn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--ink); }
+.app-pages-turn:hover { background: var(--press); }
+.app-pages-turn:disabled { opacity: .3; background: none; }
+.app-pages-turn svg { width: 18px; height: 18px; }
+.app-pages-dots { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; height: 44px; padding: 0 var(--s2); border-radius: var(--r-sm); color: var(--ink); }
+.app-pages-dots i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .35; transition: opacity var(--d-quick), width var(--d-move) var(--ease-out); }
+.app-pages-dots i.on { opacity: 1; width: 18px; border-radius: 4px; }
+/* Something is waiting on a page you can't see. */
+.app-pages-dots i.lit:not(.on) { opacity: 1; background: var(--late); }
 
 /* ---------- framed apps ---------- */
 .frame-view { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--surface); }
@@ -688,7 +715,6 @@ div.add-row:hover { background: none; }
 /* ---------- folder editing ---------- */
 .folder-actions { display: flex; gap: var(--s2); justify-content: space-between; margin-top: var(--s4); }
 .folder-add { max-height: 40vh; overflow-y: auto; margin-top: var(--s3); }
-.pill.danger { color: var(--danger, #b3261e); }
 
 /* ---------- widgets for Calendar, Tasks, Notes and the Workshop ---------- */
 .w-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--tint); }
