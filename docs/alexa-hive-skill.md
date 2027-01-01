@@ -13,7 +13,7 @@ Built 2027-01-01 on dev. Files for Amazon: `alexa/skill.json` and
 
 ## Safety
 - `alexaVerify.mjs` checks Amazon's certificate URL, certificate chain, RSA-SHA256 signature, 150-second timestamp and that the application id is ours (`ALEXA_SKILL_ID`). With none set, everything is refused.
-- It acts as ONE dedicated speaker account named by `ALEXA_POD_KEY` (a brain key, `hb_…`), never as a person. Optional `ALEXA_ALLOWED_USERS` limits it to listed Alexa user ids.
+- It acts as ONE dedicated speaker account named by `ALEXA_POD_USER` (its Hive account id, so there is no key to store or leak), never as a person. Optional `ALEXA_ALLOWED_USERS` limits it to listed Alexa user ids.
 - 20 asks per 10 minutes, plus Ask Hive's 150 a day.
 - Alexa allows about 8 seconds. It uses `claude-haiku-5-5` (override with `ALEXA_MODEL`), at most 5 tool rounds, and cuts off at 6.3 seconds with "That is taking too long. Try a shorter question."
 
@@ -21,11 +21,11 @@ Built 2027-01-01 on dev. Files for Amazon: `alexa/skill.json` and
 1. developer.amazon.com/alexa/console/ask, Create Skill, name Hive, English (US), Custom, Provision your own.
 2. Build tab, JSON Editor: paste `alexa/interactionModels/custom/en-US.json`, Save, Build. If Amazon refuses the invocation name "hive", use "home hive".
 3. Endpoint: HTTPS, `https://dev--fridge-board-7u23.netlify.app/api/alexa`, certificate type "My development endpoint has a certificate from a trusted certificate authority" (wildcard option for netlify.app). Copy the skill id (amzn1.ask.skill…).
-4. On the Hive site (dev context) set `ALEXA_SKILL_ID` and `ALEXA_POD_KEY`.
+4. On the Hive site (dev context) set `ALEXA_SKILL_ID` and `ALEXA_POD_USER`.
 5. Test tab: enable testing in Development, type "open hive". The skill is then on every Echo signed in to that Amazon account.
 
 ## Not built or not tested
 - Not run against real Alexa (needs Eli's Amazon sign-in); the tests use made-up certificates and requests.
-- The speaker account and its key are not created yet.
+- The speaker account (a household member named Alexa speaker) is not created yet.
 - No production endpoint yet (waits for the next dev to main release).
 - Calendar is left out because the speaker account has no Google link.
