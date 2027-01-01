@@ -26,7 +26,7 @@ export function mergeTodos({ learnleaf = [], subjects = {}, google = [], hive = 
     dated.push({ key: `ll:${t.id}`, source: 'learnleaf', id: t.id, name: t.name, due: parseDate(t.due), time: t.time || '', color, tag: subject, ...whoOf(t) });
   }
   for (const t of hive) {
-    const row = { key: `h:${t.id}`, source: 'hive', id: t.id, name: t.title, time: '', color: 'var(--ahead)', tag: 'Hive Tasks', ...whoOf(t) };
+    const row = { key: `h:${t.id}`, source: 'hive', id: t.id, name: t.title, time: '', color: 'var(--ahead)', tag: t.household ? 'Household' : 'Hive Tasks', ...whoOf(t) };
     if (t.due) dated.push({ ...row, due: parseDate(t.due) });
     else undated.push({ ...row, due: null, n: null });
   }

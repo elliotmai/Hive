@@ -34,9 +34,9 @@
 import { env, getJson, json, SourceError, urls } from '../lib/shared.mjs';
 import { asUser, passHeader } from '../lib/hiveUser.mjs';
 import { admin, adminRead, boardGate, screenPeople } from '../lib/household.mjs';
-import { bothView, isScreen, mergeGoogle, mergeHiveTasks, mergeLearnleaf, mergeWander } from '../lib/screens.mjs';
+import { bothView, isScreen, mergeGoogle, mergeHiveTasks, mergeLearnleaf, mergeWander, poolTasksFor } from '../lib/screens.mjs';
 import { contextFor } from '../lib/actions/index.mjs';
-import { readOwner } from '../lib/hiveTasks.mjs';
+import { readOwner, readPool } from '../lib/hiveTasks.mjs';
 import { GOOGLE_NOT_CONNECTED } from '../../src/config/google.js';
 
 // Travel is looked up for every trip starting this soon (or under way): it decides
@@ -171,6 +171,13 @@ async function hiveTasks(user) {
   if (!user) return { status: 'unconfigured', reason: 'Sign in to Hive to see your tasks' };
   const rows = await readOwner(contextFor(user), { name: user.name || '', me: true });
   return { status: 'live', data: { tasks: rows.filter((t) => !t.done).map((t) => ({ id: t.id, title: t.title, due: t.due || null, account: t.account || '' })) } };
+}
+
+// The household's own tasks: nobody's stay everyone's, one given to a person is theirs.
+async function householdTasks(user, people) {
+  if (!user) return [];
+  const names = new Map((people || []).map((p) => [p.uid, p.name]));
+  return poolTasksFor(await readPool(contextFor(user), names), { people, viewerUid: user.uid });
 }
 
 // As the signed-in Hive user (a pass) when there is one; LEARNLEAF_TOKEN otherwise.
@@ -311,7 +318,12 @@ export default async (req) => {
     settle('znt', () => znt(where, gate.household)),
     settle('google', () => personal('google', (u) => google(where, u), mergeGoogle)),
     // A screen's Both view follows the Google Calendar & Tasks switch (Tasks sync with Google).
-    settle('hivetasks', () => personal('google', hiveTasks, mergeHiveTasks)),
+    settle('hivetasks', async () => {
+      const mine = await personal('google', hiveTasks, mergeHiveTasks);
+      if (mine.status !== 'live' || !mine.data?.tasks) return mine;
+      const pool = await householdTasks(user, people).catch((e) => { console.error('[board] household tasks:', e.message); return []; });
+      return { ...mine, data: { ...mine.data, tasks: [...mine.data.tasks, ...pool] } };
+    }),
   ]);
   const sources = { galaxyfarm: gf, weather: w, kitchenhub: kh, learnleaf: ll, wander: wa, znt: z, google: g, hivetasks: ht };
   // One line per request, so the log says what each widget got and why.
