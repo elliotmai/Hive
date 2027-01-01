@@ -26,6 +26,6 @@ Built 2027-01-01 on dev. Files for Amazon: `alexa/skill.json` and
 
 ## Not built or not tested
 - Not run against real Alexa (needs Eli's Amazon sign-in); the tests use made-up certificates and requests.
-- The speaker account (a household member named Alexa speaker) is not created yet.
+- The Echo acts as the household: on dev `ALEXA_POD_USER` is the Kitchen screen account (a household screen account in Mai-Mertz), the same identity the wall screens use. No new account was made. Later, voice IDs (Alexa personId) can map to people, linked only by a code read out by the Echo and entered while signed in to Hive.
 - No production endpoint yet (waits for the next dev to main release).
 - Calendar is left out because the speaker account has no Google link.
