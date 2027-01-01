@@ -9,6 +9,7 @@ export const WHATS_NEW = [
     version: '2027.01.01',
     date: 'January 2027',
     items: [
+      'On a household screen, Calendar, Tasks, Notes, Folks, Job Search, Land, Flight Watch and Auction Watch open as the person the camera recognizes, with no password. When nobody is in view they go back to the household. Journal, Side Quest and Finances never show on a household screen.',
       'Folders show six apps at a time. A folder with more has pages: swipe, or tap the dots or arrows under the apps. The groups in the App Library work the same way. A colored dot means something is waiting on a page you can’t see.',
     ],
   },

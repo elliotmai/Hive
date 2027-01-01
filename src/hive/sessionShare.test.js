@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessionValue, withoutRefresh } from './sessionShare.js';
+import { sessionValue, withoutRefresh, faceCookieValue } from './sessionShare.js';
 
 const enc = (o) => 'base64-' + Buffer.from(JSON.stringify(o)).toString('base64url');
 const session = { access_token: 'a.b.c', refresh_token: 'r123', expires_at: 2000000000, user: { id: 'u1', email: 'e@x.com' } };
@@ -27,4 +27,21 @@ test('anything that is not a session is refused', () => {
   assert.equal(withoutRefresh('nope'), null);
   assert.equal(withoutRefresh('base64-!!!'), null);
   assert.equal(withoutRefresh(enc({ access_token: 'x' })), null);
+});
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwt = (claims) => `${b64({ alg: 'ES256' })}.${b64(claims)}.sig`;
+
+test('a face sign-in becomes a cookie value with no refresh token and the person in it', () => {
+  const v = faceCookieValue({ access_token: jwt({ sub: 'u-1', email: 'a@b.c', exp: 4102444800 }), refresh_token: 'secret' });
+  assert.ok(v.startsWith('base64-'));
+  const s = JSON.parse(Buffer.from(v.slice(7), 'base64url').toString());
+  assert.equal(s.refresh_token, '');
+  assert.equal(s.user.id, 'u-1');
+  assert.ok(!JSON.stringify(s).includes('secret'));
+});
+
+test('an unreadable face token gives nothing', () => {
+  assert.equal(faceCookieValue({ access_token: 'nope' }), null);
+  assert.equal(faceCookieValue(null), null);
 });
