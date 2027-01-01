@@ -13,7 +13,7 @@ export default async (req) => {
   if (!a) return new Response(JSON.stringify({ error: 'Hive is not set up for Alexa yet.' }), { status: 503, headers: { 'content-type': 'application/json' } });
   return handleAlexa(req, {
     call: brainCaller(a),
-    env: { ALEXA_SKILL_ID: env('ALEXA_SKILL_ID'), ALEXA_POD_KEY: env('ALEXA_POD_KEY'), ALEXA_ALLOWED_USERS: env('ALEXA_ALLOWED_USERS'), ALEXA_MODEL: env('ALEXA_MODEL') },
+    env: { ALEXA_SKILL_ID: env('ALEXA_SKILL_ID'), ALEXA_POD_USER: env('ALEXA_POD_USER'), ALEXA_ALLOWED_USERS: env('ALEXA_ALLOWED_USERS'), ALEXA_MODEL: env('ALEXA_MODEL') },
   });
 };
 

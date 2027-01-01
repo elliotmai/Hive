@@ -5,9 +5,10 @@ import { APPS } from './ask.mjs';
 import { Refused } from './alexaVerify.mjs';
 
 const KEY = `hb_${'a'.repeat(48)}`;
+const POD = '22222222-2222-2222-2222-222222222222';
 const ID = '11111111-1111-1111-1111-111111111111';
 const ctx = (burst = 0) => ({ as: async () => [{ n: burst }] });
-const env = { ALEXA_SKILL_ID: 'amzn1.ask.skill.test', ALEXA_POD_KEY: KEY };
+const env = { ALEXA_SKILL_ID: 'amzn1.ask.skill.test', ALEXA_POD_USER: POD };
 const post = () => new Request('https://hive.test/api/alexa', { method: 'POST', body: '{}' });
 const intent = (name, query, { isNew = true, attrs } = {}) => ({
   session: { new: isNew, attributes: attrs, user: { userId: 'u1' }, application: { applicationId: env.ALEXA_SKILL_ID } },

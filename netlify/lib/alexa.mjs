@@ -7,23 +7,22 @@
  *
  *   - Only Amazon's signed requests for OUR skill get in (alexaVerify.mjs).
  *   - It acts as ONE dedicated Hive account, the speaker account, named by
- *     ALEXA_POD_KEY (a brain key, hb_…). Anyone in the room can talk to an
- *     Echo, so it never acts as a person.
+ *     ALEXA_POD_USER (its account id, so there is no key to leak). Anyone in
+ *     the room can talk to an Echo, so it never acts as a person.
  *   - Claude only drafts. A spoken "yes" in the same conversation saves what
  *     was drafted; "no" drops it. Nothing is saved without it.
  *   - Alexa gives a skill about 8 seconds. Answers use a fast model and are
  *     cut off at 6.3 s with a short apology instead of going silent.
  *   - 20 asks per 10 minutes, plus Ask Hive's daily cap.
  *
- * Environment: ALEXA_SKILL_ID (amzn1.ask.skill.…), ALEXA_POD_KEY, optionally
+ * Environment: ALEXA_SKILL_ID (amzn1.ask.skill.…), ALEXA_POD_USER, optionally
  * ALEXA_ALLOWED_USERS (comma-separated Alexa user ids, to limit who can
  * talk to it) and ALEXA_MODEL.
  */
 import { callAction, contextFor } from './actions/index.mjs';
-import { personFor } from './actions/person.mjs';
+import { personById } from './actions/person.mjs';
 import { DAILY_CAP, askState, askTurn, logAsk, newClaude } from './ask.mjs';
 import { verifyAlexa, Refused } from './alexaVerify.mjs';
-import { hashKey } from './brain.mjs';
 
 export const MODEL = 'claude-haiku-5-5';
 export const BURST_CAP = 20;
@@ -66,11 +65,12 @@ const EMPTY = () => json(200, { version: '1.0', response: {} });
 
 let who = null;
 /** The speaker account, looked up once in a while. */
-async function podPerson({ key, call, personOf }) {
-  const h = hashKey(key);
-  if (who && who.h === h && Date.now() - who.at < 5 * 60 * 1000) return who;
-  const person = await personOf(call, h);
-  who = { h, person, at: Date.now() };
+async function podPerson({ uid, personOf }) {
+  if (!/^[0-9a-fA-F-]{36}$/.test(String(uid || ''))) throw new Error('No speaker account set');
+  if (who && who.uid === uid && Date.now() - who.at < 5 * 60 * 1000) return who;
+  const person = await personOf(uid);
+  if (!person?.email && !person?.name) throw new Error('Speaker account not found');
+  who = { uid, person, at: Date.now() };
   return who;
 }
 
@@ -93,7 +93,7 @@ const HELP = 'Ask me about your tasks, the shopping list, dinner, the pantry, fa
 export async function handleAlexa(req, deps = {}) {
   const {
     env = {}, call, claude, turn = askTurn, run = callAction, context = contextFor, state = askState, log = logAsk,
-    personOf = personFor, verify = verifyAlexa, now = Date.now(), deadline = DEADLINE_MS,
+    personOf = personById, verify = verifyAlexa, now = Date.now(), deadline = DEADLINE_MS,
   } = deps;
   if (req.method !== 'POST') return json(405, { error: 'POST only' });
   const raw = (await req.text()).slice(0, 64 * 1024);
@@ -128,14 +128,14 @@ export async function handleAlexa(req, deps = {}) {
 
   let pod;
   try {
-    pod = await podPerson({ key: env.ALEXA_POD_KEY, call, personOf });
+    pod = await podPerson({ uid: env.ALEXA_POD_USER, personOf });
   } catch (e) {
     console.error('[alexa] account', e.message);
     return reply('Hive could not sign in on this speaker. Try again later.', { end: true });
   }
-  const { person, h } = pod;
+  const { person } = pod;
   const ctx = context(person);
-  const as = (tool, input) => run(tool, input, { call, h, person, context: () => ctx });
+  const as = (tool, input) => run(tool, input, { call, person, context: () => ctx });
 
   if (name === 'AMAZON.YesIntent' || name === 'AMAZON.NoIntent') {
     const pending = Array.isArray(attrs.pending) ? attrs.pending.filter((id) => /^[0-9a-fA-F-]{36}$/.test(String(id))).slice(0, MAX_PENDING) : [];
