@@ -1,7 +1,7 @@
 /*
  * POST /api/alexa: the "Alexa, open Hive" skill (netlify/lib/alexa.mjs,
  * docs/alexa-hive-skill.md). Only Amazon's signed requests for our skill are
- * answered; it acts as the one dedicated speaker account.
+ * answered; it acts as the household (ALEXA_POD_USER, a household screen account).
  */
 import { brainCaller } from '../lib/brain.mjs';
 import { admin } from '../lib/household.mjs';
