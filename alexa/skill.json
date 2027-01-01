@@ -7,7 +7,7 @@
           "name": "Hive",
           "summary": "Ask the household's Hive about tasks, shopping, dinner and the farm.",
           "description": "Our family's own skill. Ask Hive what is on the list, what is for dinner or when the next trip is, and add tasks or shopping by voice.",
-          "examplePhrases": ["Alexa, open Hive", "Alexa, ask Hive what is for dinner", "Alexa, tell Hive to add milk to the shopping list"],
+          "examplePhrases": ["Alexa, launch ranch hive", "Alexa, ask ranch hive what is for dinner", "Alexa, tell ranch hive to add milk to the shopping list"],
           "keywords": ["hive", "household"]
         }
       },

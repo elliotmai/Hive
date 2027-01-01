@@ -6,7 +6,7 @@ Built 2027-01-01 on dev. Files for Amazon: `alexa/skill.json` and
 `alexa/interactionModels/custom/en-US.json`.
 
 ## What it does
-- "Alexa, open Hive" starts a conversation. "Alexa, ask Hive what is for dinner" is one question.
+- "Alexa, launch ranch hive" starts a conversation. "Alexa, ask ranch hive what is for dinner" is one question.
 - Answers are one to three spoken sentences: tasks, shopping list, meal plan, pantry, farm chores, trips.
 - Writes (`task_add`, `kitchen_add_shopping`) are only drafted. Hive says what it drafted and asks "Say yes to save it, or no." A yes in the same conversation saves; a no drops it. Nothing saves without a spoken yes.
 - Left out on purpose (anyone in the room can talk to an Echo): notes, money, jobs, Folks, drinks, Hive Brain search, remembered facts, calendar, deletes, messages.
@@ -19,10 +19,10 @@ Built 2027-01-01 on dev. Files for Amazon: `alexa/skill.json` and
 
 ## Setup (Eli's Amazon sign-in needed)
 1. developer.amazon.com/alexa/console/ask, Create Skill, name Hive, English (US), Custom, Provision your own.
-2. Build tab, JSON Editor: paste `alexa/interactionModels/custom/en-US.json`, Save, Build. If Amazon refuses the invocation name "hive", use "home hive".
+2. Build tab, JSON Editor: paste `alexa/interactionModels/custom/en-US.json`, Save, Build. Alexa would not route "hive" or "home hive" (simulator said not supported), so the invocation name is "ranch hive".
 3. Endpoint: HTTPS, `https://dev--fridge-board-7u23.netlify.app/api/alexa`, certificate type "My development endpoint has a certificate from a trusted certificate authority" (wildcard option for netlify.app). Copy the skill id (amzn1.ask.skill…).
 4. On the Hive site (dev context) set `ALEXA_SKILL_ID` and `ALEXA_POD_USER`.
-5. Test tab: enable testing in Development, type "open hive". The skill is then on every Echo signed in to that Amazon account.
+5. Test tab: enable testing in Development, type "launch ranch hive" (the simulator rejects "open ..."; "ask ranch hive what is for dinner" also works). The skill is then on every Echo signed in to that Amazon account.
 
 ## Not built or not tested
 - Not run against real Alexa (needs Eli's Amazon sign-in); the tests use made-up certificates and requests.
