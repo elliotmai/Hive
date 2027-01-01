@@ -25,7 +25,7 @@ const membersOf = async (uid) => {
 export async function handle(req, { verify = verifySupabaseToken, context = contextFor, members = membersOf } = {}) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
-  try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
+  try { person = await verify(token, { allowFace: true }); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
   if (person.screen) return json(403, { error: 'Sign in as a person to see your notes.' });
   const ctx = context(person);
   try {

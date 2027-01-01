@@ -19,6 +19,7 @@ import { isMade, madeEntries } from './made.js';
  *   session   true = the app lives outside flyingdoublemranch.com, where Hive's sign-in
  *             cookie can't reach, but uses the same accounts: Hive hands its frame the
  *             sign-in (bridge.js, `hive:session`). Only for an app of ours at a fixed address.
+ *   screenHidden  true = never shown on a household screen (Eli, 2027-01-01: Journal, Side Quest, Finances).
  *   personal  true = only data-track names are recorded for it, never labels (Insights:
  *             journal, drinks, notes, anything holding someone's own content). The usage
  *             server reads this, so a new personal app is one flag.
@@ -54,23 +55,23 @@ export const CATALOG = {
   // hive: existing Property Care accounts sign in with Hive (inside Hive and on its own address).
   property: { name: 'Property Care', url: 'https://landlord-property-maintenance.netlify.app', hive: true, color: '#56606b', glyph: 'wrench', audience: 'anyone', blurb: 'Work orders for landlords and residents.' },
   ourden: { name: 'Our Den', url: 'https://den.flyingdoublemranch.com', color: '#4b3b78', glyph: 'moon', audience: 'invite', personal: true, blurb: 'A private space for two, across the distance.' },
-  wander: { name: 'Wander', url: APPS.wander.url, color: '#2c5e9e', glyph: 'plane', audience: 'anyone', blurb: 'Trips, itineraries and live flights.' },
+  wander: { name: 'Wander', url: APPS.wander.url, color: '#2c5e9e', glyph: 'plane', audience: 'anyone', face: true, blurb: 'Trips, itineraries and live flights.' },
   // hive: signs you in with your Hive account when opened inside Hive.
   aerologger: { name: 'AeroLogger', url: 'https://aero-logger.com', hive: true, color: '#3b6f8f', glyph: 'binoculars', audience: 'anyone', blurb: 'Log the aircraft you spot.' },
   // hive: signs you in with your Hive account when opened inside Hive.
   learnleaf: { name: 'LearnLeaf', url: APPS.learnleaf.url, hive: true, color: '#355147', glyph: 'leaf', audience: 'anyone', blurb: 'Tasks, subjects and projects for school and life.',
     shortcuts: [{ label: 'Tasks', path: APPS.learnleaf.paths.tasks }] },
-  journal: { name: 'Journal Together', url: 'https://journal.flyingdoublemranch.com', color: '#8a5a44', glyph: 'book', audience: 'anyone', personal: true, blurb: 'A shared journal.' },
+  journal: { name: 'Journal Together', screenHidden: true, url: 'https://journal.flyingdoublemranch.com', color: '#8a5a44', glyph: 'book', audience: 'anyone', personal: true, blurb: 'A shared journal.' },
   stimultrack: { name: 'StimulTrack', url: 'https://stimul.flyingdoublemranch.com', color: '#6b4226', glyph: 'cup', audience: 'anyone', personal: true, blurb: 'How much caffeine is in you right now.' },
   alcohol: { name: 'Drink Tracker', url: 'https://drinks.flyingdoublemranch.com', color: '#8e2f3c', glyph: 'glass', audience: 'anyone', personal: true, face: true, blurb: 'Track drinks over time.' },
-  sidequest: { name: 'Side Quest', url: 'https://sidequest.flyingdoublemranch.com', color: '#c2603a', glyph: 'dice', audience: 'anyone', blurb: 'Points games for trips, game days and hangouts.' },
+  sidequest: { name: 'Side Quest', screenHidden: true, url: 'https://sidequest.flyingdoublemranch.com', color: '#c2603a', glyph: 'dice', audience: 'anyone', blurb: 'Points games for trips, game days and hangouts.' },
   // Hive Brain: every Claude session and agent the household's work reports, and what they've learned.
   brain: { name: 'Brain', url: 'https://hive-brain-six.vercel.app', session: true, color: '#2b2f5e', glyph: 'orbit', audience: 'household', blurb: 'Every Claude session and agent at work, what needs you, usage, and what the brain knows.' },
   // Insights: how the household uses Hive and its apps (public/hive-track.js). Actions only, never what anyone typed.
   insights: { name: 'Insights', url: 'https://hive-insights.vercel.app', session: true, color: '#2a5890', glyph: 'chart', audience: 'owner', blurb: 'Which screens and buttons get used, the paths people take, and what gets in their way.' },
   // Finances: personal (each person sees only their own). Its first section reads your own email accounts
   // for subscriptions and ways to save (netlify/lib/finances.mjs). Never tracked by name, never in Hive Brain.
-  finances: { name: 'Finances', url: 'https://hive-finances.vercel.app', session: true, color: '#0e5c55', glyph: 'wallet', audience: 'anyone', personal: true, blurb: 'Your subscriptions and recurring bills, found in your email, and where you could pay less.' },
+  finances: { name: 'Finances', screenHidden: true, url: 'https://hive-finances.vercel.app', session: true, color: '#0e5c55', glyph: 'wallet', audience: 'anyone', personal: true, blurb: 'Your subscriptions and recurring bills, found in your email, and where you could pay less.' },
   // Calendar: every linked Google account's calendars in one place (Settings, Linked Google accounts).
   // Your own accounts are yours; another person's show only if they turned the household switch on.
   calendar: { name: 'Calendar', url: 'https://hive-calendar-psi.vercel.app', session: true, color: '#2f5fb3', glyph: 'calendar', audience: 'anyone', personal: true, blurb: 'Every Google calendar you have linked, and the household\'s shared ones, in one week view.' },
@@ -123,6 +124,8 @@ export const AUDIENCE = {
 };
 
 export const appIds = Object.keys(CATALOG);
+/** The app ids a home screen may show: a household screen leaves out the apps marked screenHidden. */
+export const appIdsFor = (onScreen) => (onScreen ? appIds.filter((id) => !CATALOG[id].screenHidden) : appIds);
 
 /** Used to name a new folder: two apps from the same group get its name. */
 export const GROUPS = {

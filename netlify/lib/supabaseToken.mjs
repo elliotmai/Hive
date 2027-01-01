@@ -10,6 +10,7 @@
 import { createPublicKey, verify } from 'node:crypto';
 import { SUPABASE_URL, projectFor } from '../../src/config/supabase.js';
 import { onProd } from './shared.mjs';
+import { isFaceSession } from './faceSession.mjs';
 
 // Branch deploys (dev--, sandbox--) sign people in against the Supabase dev branch, so that is who signs their tokens.
 const projectUrl = () => (onProd() ? SUPABASE_URL : projectFor('dev').url);
@@ -32,7 +33,7 @@ const b64url = (part) => Buffer.from(part, 'base64url');
  * throws otherwise. `screen` is the household id when the account is a
  * household screen (app_metadata, which only the server can set), else null.
  */
-export async function verifySupabaseToken(token, { url = projectUrl(), keys = () => projectKeys(url), now = Date.now() } = {}) {
+export async function verifySupabaseToken(token, { url = projectUrl(), keys = () => projectKeys(url), now = Date.now(), allowFace = false, faceCheck = isFaceSession } = {}) {
   const parts = String(token).split('.');
   if (parts.length !== 3) throw new Error('malformed token');
   let header, claims;
@@ -49,7 +50,7 @@ export async function verifySupabaseToken(token, { url = projectUrl(), keys = ()
   if (typeof claims.sub !== 'string' || !claims.sub) throw new Error('no subject');
   if (claims.is_anonymous) throw new Error('anonymous');
   const meta = claims.user_metadata || {};
-  return {
+  const person = {
     uid: claims.sub,
     email: claims.email || null,
     email_verified: Boolean(claims.email) && meta.email_verified !== false,
@@ -57,4 +58,8 @@ export async function verifySupabaseToken(token, { url = projectUrl(), keys = ()
     session_id: typeof claims.session_id === 'string' ? claims.session_id : null,
     screen: typeof claims.app_metadata?.hive_screen === 'string' ? claims.app_metadata.hive_screen : null,
   };
+  // A sign-in a face made on a household screen (faceSession.mjs) is refused unless the caller opts in
+  // with `allowFace`: only the functions for apps a face may open do. Unsure counts as a face.
+  if (!allowFace && await faceCheck(person)) throw new Error('face sign-in');
+  return person;
 }

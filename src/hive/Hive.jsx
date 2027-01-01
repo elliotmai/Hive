@@ -6,7 +6,7 @@ import { EggsSheet } from '@/components/board/EggsSheet';
 import { Footer } from '@/components/Footer';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { APP_KEY } from '@/config/app';
-import { CATALOG, appIds, appLook, appUrl, opensInTab } from '@/config/catalog';
+import { CATALOG, appIds, appIdsFor, appLook, appUrl, opensInTab } from '@/config/catalog';
 import { useTheme } from '@/context/ThemeContext';
 import { mergeTodos } from '@/lib/agenda';
 import { useIsDesk, useIsPhone } from '@/hooks/useMedia';
@@ -93,7 +93,7 @@ export function Hive() {
   // Apps made in Live Canvas join the catalog as they go live; `made` changes when they do, and the layout takes them in.
   const { user, ready, recovering } = useHiveUser();
   const made = useMadeApps(user?.uid, ready);
-  const layout = useMemo(() => normalize(stored ?? defaultLayout(), appIds, widgetIds), [stored, made]); // eslint-disable-line react-hooks/exhaustive-deps
+  const layout = useMemo(() => normalize(stored ?? defaultLayout(), appIdsFor(Boolean(user?.screen)), widgetIds), [stored, made, user?.screen]); // eslint-disable-line react-hooks/exhaustive-deps
   const setLayout = useCallback((next) => setStored(typeof next === 'function' ? next(layout) : next), [layout, setStored]);
 
   const [view, setView] = useState(() => viewFromHash() ?? (s.start === 'board' ? 'board' : null));
@@ -288,7 +288,7 @@ export function Hive() {
   /** Open an app; `path` opens it at a page, for shortcuts and search results. */
   const open = useCallback((id, from, path) => {
     const a = CATALOG[id];
-    if (!a) return;
+    if (!a || (user?.screen && a.screenHidden)) return; // Journal, Side Quest and Finances never open on a household screen
     fromFolder.current = folderRef.current;
     setFolder(null);
     if (id === 'settings') { setSheet('settings'); return; }
@@ -300,7 +300,7 @@ export function Hive() {
     // under it (showApp), so its loading never competes with the fade.
     if (viewFromHash() !== id && viewRef.current !== id && fades.current) { fades.current.open(id, path); return; }
     showApp(id, path);
-  }, [navigate, look.inside, look.external]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [navigate, look.inside, look.external, user?.screen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Put an app on screen: mount it (if it isn't kept loaded already) and make it the view. */
   const showApp = useCallback((id, path) => {
