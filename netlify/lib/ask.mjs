@@ -143,6 +143,22 @@ APPS.voice = {
 - Questions about the household ("when is my next trip", "what is on my list", "how old is Athena"): use your tools and answer from them.`,
 };
 
+/**
+ * The Alexa skill (netlify/lib/alexa.mjs): anyone in the room can talk to an
+ * Echo, so this is deliberately the household's plain, shared things only:
+ * tasks, shopping, meals, pantry, chores and trips. No notes, money, jobs,
+ * people, drinks, Hive Brain search or saved facts. Writes are drafted, and
+ * alexa.mjs saves them only after a spoken "yes".
+ */
+APPS.alexa = {
+  name: 'Hive on Alexa', label: 'voice assistant',
+  tools: ['task_list', 'task_add', 'kitchen_shopping_list', 'kitchen_add_shopping', 'kitchen_meal_plan', 'kitchen_pantry', 'farm_chore_list', 'wander_trips'],
+  focus: `Your answer is spoken on a speaker in a shared room, so speak plainly: one to three short sentences, no markdown, no lists, no symbols.
+- Only the household's tasks, shopping list, meal plan, pantry, farm chores and trips are here. Anything else (notes, money, jobs, people): say in one sentence that it is not available by voice.
+- "Add milk to the shopping list", "add a task to call the vet": call the add tool once for exactly what was said, then say what you drafted in one sentence. Do not say it is saved; the speaker asks for a yes.
+- Questions ("what is on my list", "what's for dinner", "when is my next trip"): read with your tools and answer in a sentence or two.`,
+};
+
 export const appNames = () => Object.keys(APPS);
 
 const STATUS = [
