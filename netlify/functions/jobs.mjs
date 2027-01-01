@@ -68,7 +68,7 @@ export async function handle(req, params = {}, { verify = verifySupabaseToken, c
 
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
-  try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
+  try { person = await verify(token, { allowFace: true }); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
   if (person.screen) return json(403, { error: 'Job Search is personal: a household screen can’t open it.' });
   const ctx = context(person);
   try {

@@ -22,7 +22,7 @@ export async function hiveSession(req, { verify = verifySupabaseToken, faceCheck
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return { user: null, expired: false };
   try {
-    const user = await verify(token);
+    const user = await verify(token, { allowFace: true });
     // A sign-in a face made on a household screen (netlify/lib/faceSession.mjs) opens no Hive function:
     // not Google, Gmail, Finances, passes to other apps. Unsure counts as a face.
     if (await faceCheck(user)) return { user: null, expired: false, face: true };

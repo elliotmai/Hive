@@ -45,3 +45,15 @@ test('bad tokens are refused', async () => {
 test('an email Google says is unverified does not count', async () => {
   assert.equal((await check(token({ ...good, user_metadata: { email_verified: false } }))).email_verified, false);
 });
+
+test('a face sign-in is refused unless the caller opts in', async () => {
+  const t = token({ ...good, session_id: 's-face' });
+  const face = async (u) => u.session_id === 's-face';
+  await assert.rejects(verifySupabaseToken(t, { url: URL, keys, now, faceCheck: face }), /face sign-in/);
+  assert.equal((await verifySupabaseToken(t, { url: URL, keys, now, faceCheck: face, allowFace: true })).uid, 'u-1');
+  assert.equal((await verifySupabaseToken(token({ ...good, session_id: 's-pw' }), { url: URL, keys, now, faceCheck: face })).uid, 'u-1');
+});
+
+test('when the face check itself throws, the sign-in is not let through', async () => {
+  await assert.rejects(verifySupabaseToken(token({ ...good, session_id: 's-1' }), { url: URL, keys, now, faceCheck: async () => { throw new Error('down'); } }));
+});

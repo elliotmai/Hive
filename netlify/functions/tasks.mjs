@@ -52,7 +52,7 @@ export function screenBody(body, screen) {
 export async function handle(req, { verify = verifySupabaseToken, context = contextFor, members = membersOf, hid = householdOf, ...deps } = {}) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
-  try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
+  try { person = await verify(token, { allowFace: true }); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
   // A household screen (Kitchen screen, a TV) works with the household's tasks only: no personal tasks, no Google accounts of its own.
   const screen = Boolean(person.screen);
   const q = new URL(req.url).searchParams;
