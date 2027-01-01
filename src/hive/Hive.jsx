@@ -289,7 +289,7 @@ export function Hive() {
   const open = useCallback((id, from, path) => {
     const a = CATALOG[id];
     if (!a || (user?.screen && a.screenHidden)) return; // Journal, Side Quest and Finances never open on a household screen
-    fromFolder.current = folderRef.current;
+    fromFolder.current = folderRef.current && { ...folderRef.current, app: id }; // the app says which page to come back to
     setFolder(null);
     if (id === 'settings') { setSheet('settings'); return; }
     // In its own tab: apps that can't be framed, and any the person chose (in a
@@ -540,7 +540,7 @@ export function Hive() {
       </div>
 
       {!view && folderItem?.k === 'folder' && (
-        <FolderView key={folderItem.key} folder={folderItem} origin={folder.rect} still={folder.still} custom={layout.custom} badges={look.badges ? badges : {}}
+        <FolderView key={folderItem.key} folder={folderItem} origin={folder.rect} still={folder.still} start={folder.app} custom={layout.custom} badges={look.badges ? badges : {}}
           editing={editing} onOpen={open} onClose={() => setFolder(null)}
           onRename={(n) => setLayout(rename(layout, folderItem.key, n))}
           spare={appIds.filter((id) => !folderItem.apps.includes(id) && locate(layout, id)?.item.k === 'app')}

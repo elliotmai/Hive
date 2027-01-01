@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToFolder, createFolder, deleteFolder, addApp, addStack, stackWith, defaultLayout, DOCK_MAX, locate, merge, move, normalize, pack, placedApps, placedWidgets, remove, rename, setCustom, setPageBreak, setStack, setWidgetSize, takeOut, unstack } from './layout.js';
+import { addToFolder, appPages, createFolder, deleteFolder, addApp, addStack, stackWith, defaultLayout, DOCK_MAX, locate, merge, move, normalize, pack, placedApps, placedWidgets, remove, rename, setCustom, setPageBreak, setStack, setWidgetSize, takeOut, unstack } from './layout.js';
 
 const keys = (list) => list.map((i) => i.key);
 const base = () => ({
@@ -279,4 +279,10 @@ test('normalize adds apps new since the layout was saved, but not ones you remov
   assert.deepEqual(normalize(l, ['a', 'b', 'c'], []).grid.map((i) => i.key), ['a', 'c']);
   const old = { v: 3, grid: [{ k: 'app', key: 'a' }], dock: [], custom: {} }; // saved before `known` existed
   assert.deepEqual(normalize(old, ['a', 'b'], []).grid.map((i) => i.key), ['a']);
+});
+
+test('a folder shows at most six apps to a page, in order', () => {
+  const ids = (n) => Array.from({ length: n }, (_, i) => `a${i}`);
+  assert.deepEqual([0, 1, 6, 7, 12, 13].map((n) => appPages(ids(n)).map((p) => p.length)), [[0], [1], [6], [6, 1], [6, 6], [6, 6, 1]]);
+  assert.deepEqual(appPages(ids(13)).flat(), ids(13));
 });

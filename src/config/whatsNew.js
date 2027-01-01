@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2027.01.01',
+    date: 'January 2027',
+    items: [
+      'Folders show six apps at a time. A folder with more has pages: swipe, or tap the dots or arrows under the apps. The groups in the App Library work the same way. A colored dot means something is waiting on a page you can’t see.',
+    ],
+  },
+  {
     version: '2026.12.31',
     date: 'December 2026',
     items: [

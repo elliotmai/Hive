@@ -1,10 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Equals, Minus } from '@phosphor-icons/react';
 import { CATALOG, GROUPS, appIds, appLook, folderName, opensInTab } from '@/config/catalog';
-import { isWidgetLike, locate, merge, move, pack, placedApps, remove, setPageBreak, setStack, setWidgetSize } from './layout';
+import { FOLDER_PAGE, isWidgetLike, locate, merge, move, pack, placedApps, remove, setPageBreak, setStack, setWidgetSize } from './layout';
 import { Fallback, GLYPHS, UI } from './glyphs';
 import { gridFor } from './look';
 import { ContextMenu } from './Menu';
+import { AppPages } from './AppPages';
 import { prefersReducedMotion, usePager, velocity } from './pager';
 import { glance, smartPick } from './smart';
 import { StackView } from './Stack';
@@ -72,7 +73,7 @@ function DayClock({ now, onClock, wide, line, lineColor, onLine, greet }) {
 function FolderIcon({ apps, custom, badge }) {
   return (
     <span className={`icon folder-icon${apps.length <= 4 ? ' few' : ''}${badge > 0 ? ' lit' : ''}`}>
-      {apps.slice(0, 9).map((id) => <AppIcon key={id} id={id} custom={custom} />)}
+      {apps.slice(0, FOLDER_PAGE).map((id) => <AppIcon key={id} id={id} custom={custom} />)}
       {badge > 0 && <span className="badge">{badge > 99 ? '99+' : badge}</span>}
     </span>
   );
@@ -236,7 +237,7 @@ function HomeScreen({
   const rectFor = (el) => (el.querySelector('.icon, .widget') || el).getBoundingClientRect();
 
   /** Which way a scroller under the finger scrolls, so the page doesn't steal its swipe. */
-  const scrollAxis = (t) => (t.closest?.('.w-scroll-x') ? 'x' : t.closest?.('.w-add, input') ? 'both' : t.closest?.('.w-scroll, .w-today, .library-page') ? 'y' : null);
+  const scrollAxis = (t) => (t.closest?.('.w-scroll-x') ? 'x' : t.closest?.('.w-add, input, .app-pages.many') ? 'both' : t.closest?.('.w-scroll, .w-today, .library-page') ? 'y' : null);
 
   const onPointerDown = (e, item, zone) => {
     if (e.button && e.button !== 0) return;
@@ -432,7 +433,7 @@ function HomeScreen({
     const t = e.target;
     const vertical = Math.abs(e.deltaY) > Math.abs(e.deltaX);
     if (vertical && t.closest?.('.w-scroll, .w-today, .library-page')) return; // it scrolls that list
-    if (!vertical && t.closest?.('.w-scroll-x')) return;
+    if (!vertical && t.closest?.('.w-scroll-x, .app-pages.many')) return;
     const w = wheel.current;
     const stackEl = vertical && t.closest?.('.tile-stack');
     w.acc += vertical ? e.deltaY : e.deltaX;
@@ -700,8 +701,7 @@ function Library({ layout, custom, badges, onOpen, onPress, suppress }) {
             const list = ids.filter((id) => CATALOG[id]);
             return list.length ? (
               <div className="lib-group" key={g}>
-                <div className="lib-cells">{list.map(cell)}</div>
-                <span className="lib-name">{g}</span>
+                <AppPages apps={list} grid="lib-cells" cell={cell} badges={badges} label={g}><span className="lib-name">{g}</span></AppPages>
               </div>
             ) : null;
           })}
