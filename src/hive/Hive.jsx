@@ -6,7 +6,7 @@ import { EggsSheet } from '@/components/board/EggsSheet';
 import { Footer } from '@/components/Footer';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { APP_KEY } from '@/config/app';
-import { CATALOG, appIds, appIdsFor, appLook, appUrl, opensInTab } from '@/config/catalog';
+import { CATALOG, appIdsFor, appLook, appUrl, opensInTab } from '@/config/catalog';
 import { useTheme } from '@/context/ThemeContext';
 import { mergeTodos } from '@/lib/agenda';
 import { useIsDesk, useIsPhone } from '@/hooks/useMedia';
@@ -93,7 +93,9 @@ export function Hive() {
   // Apps made in Live Canvas join the catalog as they go live; `made` changes when they do, and the layout takes them in.
   const { user, ready, recovering } = useHiveUser();
   const made = useMadeApps(user?.uid, ready);
-  const layout = useMemo(() => normalize(stored ?? defaultLayout(), appIdsFor(Boolean(user?.screen)), widgetIds), [stored, made, user?.screen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Every list of apps reads `apps`, so the ones a household screen may not show appear nowhere on it.
+  const apps = useMemo(() => appIdsFor(Boolean(user?.screen)), [made, user?.screen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const layout = useMemo(() => normalize(stored ?? defaultLayout(), apps, widgetIds), [stored, made, user?.screen]); // eslint-disable-line react-hooks/exhaustive-deps
   const setLayout = useCallback((next) => setStored(typeof next === 'function' ? next(layout) : next), [layout, setStored]);
 
   const [view, setView] = useState(() => viewFromHash() ?? (s.start === 'board' ? 'board' : null));
@@ -384,7 +386,7 @@ export function Hive() {
   // Laptop keyboard shortcuts (the list: ShortcutsSheet in Desk.jsx).
   useEffect(() => {
     if (!desk) return;
-    const order = railOrder(layout).numbered;
+    const order = railOrder(layout, apps).numbered;
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setFolder(null); setSheet('search'); return; }
       if (e.defaultPrevented || typing(e) || e.metaKey || e.ctrlKey || document.querySelector('.hive-layer, .spot')) return;
@@ -487,7 +489,7 @@ export function Hive() {
   return (
     <div className={`hive${desk ? ' desk' : ''}${desk && slim ? ' slim' : ''}${side ? ' split' : ''}${dragging ? ' dragging' : ''}`} data-icons={look.iconStyle || 'color'} data-badges={look.badgeStyle || 'count'} style={{ ...(accent ? { '--accent': accent } : {}), '--split': split }}>
       {desk && (
-        <Rail layout={layout} badges={badges} view={view} side={side} loaded={recent} collapsed={slim} now={now} user={user} inTab={inTab}
+        <Rail layout={layout} apps={apps} badges={badges} view={view} side={side} loaded={recent} collapsed={slim} now={now} user={user} inTab={inTab}
           onCollapse={() => setDeskPrefs((p) => ({ ...p, slim: !p?.slim }))} onHome={goHome} onOpen={open} onBeside={openBeside}
           onSearch={() => { setFolder(null); setSheet('search'); }} onSettings={() => toSheet('settings')}
           onAccount={() => toSheet(accountsOn ? 'account' : 'settings')} onShortcuts={() => setKeys(true)} />
@@ -509,11 +511,11 @@ export function Hive() {
           onPath={(p) => setPaths((x) => ({ ...x, [id]: { path: p, n: (x[id]?.n || 0) + 1 } }))}
           onBeside={desk && id === view && !side && paneable(id, inTab) ? () => setPicker((o) => !o) : null}
           onClosePane={paneOf(id) ? () => closePane(id) : null}
-          picker={picker && id === view ? <BesidePicker current={id} custom={layout.custom} inTab={inTab} onPick={openBeside} onClose={() => setPicker(false)} /> : null} />
+          picker={picker && id === view ? <BesidePicker apps={apps} current={id} custom={layout.custom} inTab={inTab} onPick={openBeside} onClose={() => setPicker(false)} /> : null} />
       ))}
       {/* "Open beside" from one of Hive's own tools (an app has the picker in its bar). */}
       {picker && view && CATALOG[view]?.native && (
-        <div className="tool-pickhost"><BesidePicker current={view} custom={layout.custom} inTab={inTab} onPick={openBeside} onClose={() => setPicker(false)} /></div>
+        <div className="tool-pickhost"><BesidePicker apps={apps} current={view} custom={layout.custom} inTab={inTab} onPick={openBeside} onClose={() => setPicker(false)} /></div>
       )}
       {side && view && (
         <div className="split-area"><SplitDivider split={split} setSplit={(v) => setDeskPrefs((p) => ({ ...p, split: v }))} onDragging={setDragging} onSwap={swapSides} /></div>
@@ -522,13 +524,13 @@ export function Hive() {
       {/* Kept laid out behind an open app (hidden, not removed), so it's ready the moment the app fades out. */}
       <div className={`hive-view home-view ${view ? 'behind' : ''}`} aria-hidden={view ? 'true' : undefined} inert={view ? '' : undefined} style={{ '--wall': wall.css }}>
         {mapHome ? (
-          <HiveMap layout={layout} sig={sig} badges={look.badges ? badges : {}} now={now} greet={faces.person} active={!view}
+          <HiveMap layout={layout} apps={apps} sig={sig} badges={look.badges ? badges : {}} now={now} greet={faces.person} active={!view}
             onOpen={open} onSearch={() => { setFolder(null); setSheet('search'); }} />
         ) : <>
         <div className={`wallpaper ${dim ? 'dim' : ''} ${wall.painted ? 'painted' : ''}`} aria-hidden="true" />
         {page.world && look.rain !== false && <Weather kind={page.world} />}
         <WidgetActions.Provider value={act}>
-        <Home layout={layout} setLayout={setLayout} data={data} now={now} greet={faces.person} sig={sig} look={desk ? { ...look, dock: false } : look} badges={badges} dark={wallDark}
+        <Home layout={layout} apps={apps} setLayout={setLayout} data={data} now={now} greet={faces.person} sig={sig} look={desk ? { ...look, dock: false } : look} badges={badges} dark={wallDark}
           onEditStack={setStackEdit} onStackWith={setStackOn} onClock={() => setResting(true)}
           editing={editing} setEditing={setEditing} onOpen={open}
           onOpenFolder={(key, el) => setFolder({ key, rect: el?.getBoundingClientRect?.() || null })}
@@ -543,7 +545,7 @@ export function Hive() {
         <FolderView key={folderItem.key} folder={folderItem} origin={folder.rect} still={folder.still} start={folder.app} custom={layout.custom} badges={look.badges ? badges : {}}
           editing={editing} onOpen={open} onClose={() => setFolder(null)}
           onRename={(n) => setLayout(rename(layout, folderItem.key, n))}
-          spare={appIds.filter((id) => !folderItem.apps.includes(id) && locate(layout, id)?.item.k === 'app')}
+          spare={apps.filter((id) => !folderItem.apps.includes(id) && locate(layout, id)?.item.k === 'app')}
           onAddApp={(id) => setLayout(addToFolder(layout, folderItem.key, id))}
           onDelete={() => { setLayout(deleteFolder(layout, folderItem.key)); setFolder(null); }}
           onTakeOut={(id) => { const next = takeOut(layout, id); setLayout(next); if (!locate(next, folderItem.key)) setFolder(null); }} />
@@ -553,7 +555,7 @@ export function Hive() {
           onCreate={(apps, name) => { setLayout(createFolder(layout, apps, name)); setSheet(null); }} />
       )}
       {(!view || desk) && sheet === 'search' && (
-        <Spotlight key={askText} initial={askText} data={data} now={now} custom={layout.custom} recent={recentApps.filter((id) => CATALOG[id])}
+        <Spotlight key={askText} apps={apps} initial={askText} data={data} now={now} custom={layout.custom} recent={recentApps.filter((id) => apps.includes(id))}
           onOpen={open} onAction={spotAction} onClose={() => { setSheet(null); setAskText(''); }} />
       )}
       {!view && sheet === 'look' && (
@@ -563,7 +565,7 @@ export function Hive() {
       {!view && iconEdit && <IconEditor id={iconEdit} layout={layout} setLayout={setLayout} onClose={() => setIconEdit(null)} />}
       <AppFades ref={fades} custom={layout.custom} onShow={showApp} onHide={leaveApp} />
       {!view && sheet === 'add' && (
-        <AddSheet layout={layout} onClose={() => setSheet(null)}
+        <AddSheet layout={layout} apps={apps} onClose={() => setSheet(null)}
           data={data} now={now} custom={layout.custom}
           onAddApp={(id) => setLayout(addApp(layout, id))} onAddWidget={(w, size) => setLayout(addWidget(layout, w, size))}
           onAddStack={(ws, size) => { setLayout(addStack(layout, ws, size)); setSheet(null); }} />

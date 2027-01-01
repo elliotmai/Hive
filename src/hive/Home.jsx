@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Equals, Minus } from '@phosphor-icons/react';
-import { CATALOG, GROUPS, appIds, appLook, folderName, opensInTab } from '@/config/catalog';
+import { CATALOG, GROUPS, appLook, folderName, opensInTab } from '@/config/catalog';
 import { FOLDER_PAGE, isWidgetLike, locate, merge, move, pack, placedApps, remove, setPageBreak, setStack, setWidgetSize } from './layout';
 import { Fallback, GLYPHS, UI } from './glyphs';
 import { gridFor } from './look';
@@ -124,7 +124,7 @@ function sameHome(a, b) {
 }
 
 function HomeScreen({
-  layout, setLayout, data, now, sig, editing, setEditing, look, badges = {}, dark,
+  layout, apps, setLayout, data, now, sig, editing, setEditing, look, badges = {}, dark,
   onOpen, onOpenFolder, onAdd, onCustomize, onNewFolder, onSearch, onEditIcon, onEditStack, onStackWith, onAddToHome, onSetExternal, onClock, account, greet,
 }) {
   const custom = layout.custom || {};
@@ -637,7 +637,7 @@ function HomeScreen({
           ))}
           {look.library && (
             <section className="page library-page" data-page={pages.length} aria-label="App Library">
-              <Library layout={layout} custom={custom} badges={look.badges ? badges : {}} onOpen={onOpen}
+              <Library layout={layout} apps={apps} custom={custom} badges={look.badges ? badges : {}} onOpen={onOpen}
                 onPress={(e, id) => onPointerDown(e, { k: 'app', key: id }, 'library')} suppress={suppress} />
             </section>
           )}
@@ -676,11 +676,11 @@ function HomeScreen({
 }
 
 /** The last page: every app, grouped, with search. Hold one to add it to the home screen. */
-function Library({ layout, custom, badges, onOpen, onPress, suppress }) {
+function Library({ layout, apps, custom, badges, onOpen, onPress, suppress }) {
   const [q, setQ] = useState('');
   const onHome = placedApps(layout);
   const name = (id) => appLook(id, custom).name;
-  const found = q.trim() ? appIds.filter((id) => name(id).toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => name(a).localeCompare(name(b))) : null;
+  const found = q.trim() ? apps.filter((id) => name(id).toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => name(a).localeCompare(name(b))) : null;
   const tap = (id, e) => { if (suppress.current) { suppress.current = false; return; } onOpen(id, e.currentTarget.querySelector('.icon')); };
   const cell = (id) => (
     <div className="lib-app" key={id} data-key={id} onPointerDown={(e) => onPress(e, id)} onContextMenu={(e) => e.preventDefault()}>
@@ -698,7 +698,7 @@ function Library({ layout, custom, badges, onOpen, onPress, suppress }) {
       ) : (
         <div className="lib-groups">
           {Object.entries(GROUPS).map(([g, ids]) => {
-            const list = ids.filter((id) => CATALOG[id]);
+            const list = ids.filter((id) => apps.includes(id));
             return list.length ? (
               <div className="lib-group" key={g}>
                 <AppPages apps={list} grid="lib-cells" cell={cell} badges={badges} label={g}><span className="lib-name">{g}</span></AppPages>

@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MagnifyingGlass, MagnifyingGlassMinus, MagnifyingGlassPlus } from '@phosphor-icons/react';
-import { CATALOG, appIds, appLook } from '@/config/catalog';
+import { CATALOG, appLook } from '@/config/catalog';
 import { Fallback, GLYPHS } from './glyphs';
 import { placedApps } from './layout';
 import { OPEN_AT, islandLine, islandName, islandSize, mapRegions, nudge, pinchScale } from './mapModel';
@@ -24,10 +24,10 @@ const SHAPES = ['50% 46% 54% 48%', '46% 54% 48% 52% / 54% 46% 54% 46%', '54% 46%
  * Fridge Board is only an island here; the fridge tablet keeps the icon home
  * (Home.jsx) unless someone picks the map in Settings.
  */
-export const HiveMap = memo(function HiveMap({ layout, sig, badges, now, active, onOpen, onSearch, greet }) {
+export const HiveMap = memo(function HiveMap({ layout, apps, sig, badges, now, active, onOpen, onSearch, greet }) {
   const list = useListView('home');
   const placed = useMemo(() => placedApps(layout), [layout]);
-  const regions = useMemo(() => mapRegions(placed, (id) => !!CATALOG[id], appIds), [placed]);
+  const regions = useMemo(() => mapRegions(placed, (id) => apps.includes(id), apps), [placed, apps]);
   const custom = layout.custom;
 
   const date = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });

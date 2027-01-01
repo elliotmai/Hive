@@ -19,15 +19,15 @@ export const paneable = (id, inTab) => (CATALOG[id]?.native
  * other app by group. Apps you removed from the home screen still show here:
  * the sidebar is the complete list, like the App Library.
  */
-export function railOrder(layout) {
-  const pinned = layout.dock.filter((i) => i.k === 'app' && CATALOG[i.key]).map((i) => i.key);
+export function railOrder(layout, apps = Object.keys(CATALOG)) {
+  const pinned = layout.dock.filter((i) => i.k === 'app' && apps.includes(i.key)).map((i) => i.key);
   const seen = new Set(pinned);
   const groups = Object.entries(GROUPS).map(([name, ids]) => {
-    const apps = ids.filter((id) => CATALOG[id] && !seen.has(id));
-    apps.forEach((id) => seen.add(id));
-    return { name, apps };
+    const mine = ids.filter((id) => apps.includes(id) && !seen.has(id));
+    mine.forEach((id) => seen.add(id));
+    return { name, apps: mine };
   }).filter((g) => g.apps.length);
-  const rest = Object.keys(CATALOG).filter((id) => !seen.has(id));
+  const rest = apps.filter((id) => !seen.has(id));
   if (rest.length) groups.push({ name: 'More', apps: rest });
   return { pinned, groups, numbered: [...pinned, ...groups.flatMap((g) => g.apps)].slice(0, 9) };
 }

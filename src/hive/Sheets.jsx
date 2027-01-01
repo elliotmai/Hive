@@ -215,11 +215,11 @@ export function StackWithSheet({ targetKey, layout, onPick, onClose }) {
   );
 }
 
-export function AddSheet({ layout, data, now, custom = {}, onAddApp, onAddWidget, onAddStack, onClose }) {
+export function AddSheet({ layout, apps: all, data, now, custom = {}, onAddApp, onAddWidget, onAddStack, onClose }) {
   const ref = useDialog(onClose);
   const onHome = placedApps(layout);
   const widgetsOn = placedWidgets(layout);
-  const apps = appIds.filter((id) => !onHome.has(id));
+  const apps = all.filter((id) => !onHome.has(id));
   const widgets = widgetIds.filter((w) => !widgetsOn.has(w));
   return (
     <div className="scrim hive-layer" onClick={onClose}>
