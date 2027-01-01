@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2027.01.01.2',
+    date: 'January 2027',
+    items: [
+      'Alexa can now answer as you. Say “Alexa, ask ranch hive to link my voice”, then type the six digits the Echo reads out into Settings, Alexa voice. Until then an Echo answers as the household. Deleting, messaging people, money, jobs and Journal never open by voice, and anything it adds waits for a spoken yes.',
+    ],
+  },
+  {
     version: '2027.01.01.1',
     date: 'January 2027',
     items: [
