@@ -38,3 +38,20 @@ export function withoutRefresh(value) {
     return PREFIX + b64urlEncode(JSON.stringify({ ...s, refresh_token: '' }));
   } catch { return null; }
 }
+
+/**
+ * A session cookie value ("base64-…", no refresh token) for a face sign-in { access_token }, built from the token's own
+ * claims, so a `session` app (Calendar, Tasks...) can open as that person on a household screen. Null if the token is unreadable.
+ */
+export function faceCookieValue(session) {
+  try {
+    const token = session?.access_token;
+    const claims = JSON.parse(b64urlDecode(String(token).split('.')[1]));
+    if (!claims?.sub) return null;
+    return PREFIX + b64urlEncode(JSON.stringify({
+      access_token: token, refresh_token: '', token_type: 'bearer', expires_at: claims.exp,
+      expires_in: Math.max(0, claims.exp - Math.floor(Date.now() / 1000)),
+      user: { id: claims.sub, aud: 'authenticated', role: 'authenticated', email: claims.email || null, app_metadata: claims.app_metadata || {}, user_metadata: claims.user_metadata || {} },
+    }));
+  } catch { return null; }
+}
