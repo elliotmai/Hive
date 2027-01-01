@@ -1,10 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Equals, Minus } from '@phosphor-icons/react';
-import { CATALOG, GROUPS, appIds, appLook, folderName, opensInTab } from '@/config/catalog';
-import { isWidgetLike, locate, merge, move, pack, placedApps, remove, setPageBreak, setStack, setWidgetSize } from './layout';
+import { CATALOG, GROUPS, appLook, folderName, opensInTab } from '@/config/catalog';
+import { FOLDER_PAGE, isWidgetLike, locate, merge, move, pack, placedApps, remove, setPageBreak, setStack, setWidgetSize } from './layout';
 import { Fallback, GLYPHS, UI } from './glyphs';
 import { gridFor } from './look';
 import { ContextMenu } from './Menu';
+import { AppPages } from './AppPages';
 import { prefersReducedMotion, usePager, velocity } from './pager';
 import { glance, smartPick } from './smart';
 import { StackView } from './Stack';
@@ -72,7 +73,7 @@ function DayClock({ now, onClock, wide, line, lineColor, onLine, greet }) {
 function FolderIcon({ apps, custom, badge }) {
   return (
     <span className={`icon folder-icon${apps.length <= 4 ? ' few' : ''}${badge > 0 ? ' lit' : ''}`}>
-      {apps.slice(0, 9).map((id) => <AppIcon key={id} id={id} custom={custom} />)}
+      {apps.slice(0, FOLDER_PAGE).map((id) => <AppIcon key={id} id={id} custom={custom} />)}
       {badge > 0 && <span className="badge">{badge > 99 ? '99+' : badge}</span>}
     </span>
   );
@@ -123,7 +124,7 @@ function sameHome(a, b) {
 }
 
 function HomeScreen({
-  layout, setLayout, data, now, sig, editing, setEditing, look, badges = {}, dark,
+  layout, apps, setLayout, data, now, sig, editing, setEditing, look, badges = {}, dark,
   onOpen, onOpenFolder, onAdd, onCustomize, onNewFolder, onSearch, onEditIcon, onEditStack, onStackWith, onAddToHome, onSetExternal, onClock, account, greet,
 }) {
   const custom = layout.custom || {};
@@ -236,7 +237,7 @@ function HomeScreen({
   const rectFor = (el) => (el.querySelector('.icon, .widget') || el).getBoundingClientRect();
 
   /** Which way a scroller under the finger scrolls, so the page doesn't steal its swipe. */
-  const scrollAxis = (t) => (t.closest?.('.w-scroll-x') ? 'x' : t.closest?.('.w-add, input') ? 'both' : t.closest?.('.w-scroll, .w-today, .library-page') ? 'y' : null);
+  const scrollAxis = (t) => (t.closest?.('.w-scroll-x') ? 'x' : t.closest?.('.w-add, input, .app-pages.many') ? 'both' : t.closest?.('.w-scroll, .w-today, .library-page') ? 'y' : null);
 
   const onPointerDown = (e, item, zone) => {
     if (e.button && e.button !== 0) return;
@@ -432,7 +433,7 @@ function HomeScreen({
     const t = e.target;
     const vertical = Math.abs(e.deltaY) > Math.abs(e.deltaX);
     if (vertical && t.closest?.('.w-scroll, .w-today, .library-page')) return; // it scrolls that list
-    if (!vertical && t.closest?.('.w-scroll-x')) return;
+    if (!vertical && t.closest?.('.w-scroll-x, .app-pages.many')) return;
     const w = wheel.current;
     const stackEl = vertical && t.closest?.('.tile-stack');
     w.acc += vertical ? e.deltaY : e.deltaX;
@@ -636,7 +637,7 @@ function HomeScreen({
           ))}
           {look.library && (
             <section className="page library-page" data-page={pages.length} aria-label="App Library">
-              <Library layout={layout} custom={custom} badges={look.badges ? badges : {}} onOpen={onOpen}
+              <Library layout={layout} apps={apps} custom={custom} badges={look.badges ? badges : {}} onOpen={onOpen}
                 onPress={(e, id) => onPointerDown(e, { k: 'app', key: id }, 'library')} suppress={suppress} />
             </section>
           )}
@@ -675,11 +676,11 @@ function HomeScreen({
 }
 
 /** The last page: every app, grouped, with search. Hold one to add it to the home screen. */
-function Library({ layout, custom, badges, onOpen, onPress, suppress }) {
+function Library({ layout, apps, custom, badges, onOpen, onPress, suppress }) {
   const [q, setQ] = useState('');
   const onHome = placedApps(layout);
   const name = (id) => appLook(id, custom).name;
-  const found = q.trim() ? appIds.filter((id) => name(id).toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => name(a).localeCompare(name(b))) : null;
+  const found = q.trim() ? apps.filter((id) => name(id).toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => name(a).localeCompare(name(b))) : null;
   const tap = (id, e) => { if (suppress.current) { suppress.current = false; return; } onOpen(id, e.currentTarget.querySelector('.icon')); };
   const cell = (id) => (
     <div className="lib-app" key={id} data-key={id} onPointerDown={(e) => onPress(e, id)} onContextMenu={(e) => e.preventDefault()}>
@@ -697,11 +698,10 @@ function Library({ layout, custom, badges, onOpen, onPress, suppress }) {
       ) : (
         <div className="lib-groups">
           {Object.entries(GROUPS).map(([g, ids]) => {
-            const list = ids.filter((id) => CATALOG[id]);
+            const list = ids.filter((id) => apps.includes(id));
             return list.length ? (
               <div className="lib-group" key={g}>
-                <div className="lib-cells">{list.map(cell)}</div>
-                <span className="lib-name">{g}</span>
+                <AppPages apps={list} grid="lib-cells" cell={cell} badges={badges} label={g}><span className="lib-name">{g}</span></AppPages>
               </div>
             ) : null;
           })}

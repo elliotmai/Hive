@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import {
   ArrowsLeftRight, GearSix, House, Keyboard, MagnifyingGlass, SidebarSimple, SquareSplitHorizontal, UserCircle, X,
 } from '@phosphor-icons/react';
-import { CATALOG, appLook } from '@/config/catalog';
+import { appLook } from '@/config/catalog';
 import { ALT, MOD, paneable, railOrder } from './deskModel';
 import { AppIcon } from './Home';
 
@@ -35,8 +35,8 @@ function RailItem({ id, custom, badge, active, loaded, n, collapsed, canSplit, o
 }
 
 /** The sidebar. `view` and `side` are the apps on screen; `loaded` are kept running. */
-export function Rail({ layout, badges, view, side, loaded, collapsed, now, user, inTab, onCollapse, onHome, onOpen, onBeside, onSearch, onSettings, onAccount, onShortcuts }) {
-  const { pinned, groups, numbered } = railOrder(layout);
+export function Rail({ layout, apps, badges, view, side, loaded, collapsed, now, user, inTab, onCollapse, onHome, onOpen, onBeside, onSearch, onSettings, onAccount, onShortcuts }) {
+  const { pinned, groups, numbered } = railOrder(layout, apps);
   const custom = layout.custom;
   const splitFrom = view && paneable(view, inTab);
   const item = (id) => (
@@ -83,7 +83,7 @@ export function Rail({ layout, badges, view, side, loaded, collapsed, now, user,
 }
 
 /** "Open beside": the apps that can share the screen with the one open now. */
-export function BesidePicker({ current, custom, inTab, onPick, onClose }) {
+export function BesidePicker({ apps, current, custom, inTab, onPick, onClose }) {
   const ref = useRef(null);
   useEffect(() => {
     const out = (e) => { if (!ref.current?.contains(e.target)) onClose(); };
@@ -93,7 +93,7 @@ export function BesidePicker({ current, custom, inTab, onPick, onClose }) {
     ref.current?.querySelector('button')?.focus();
     return () => { document.removeEventListener('pointerdown', out, true); window.removeEventListener('keydown', esc, true); };
   }, [onClose]);
-  const ids = Object.keys(CATALOG).filter((id) => id !== current && paneable(id, inTab));
+  const ids = apps.filter((id) => id !== current && paneable(id, inTab));
   return (
     <div className="beside-pick" ref={ref} role="menu" aria-label="Open beside">
       <p>Open beside {appLook(current, custom).name}</p>

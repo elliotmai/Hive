@@ -34,7 +34,7 @@ async function run(req, { verify, context, claude, turn, confirm }) {
   if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
-  try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
+  try { person = await verify(token, { allowFace: true }); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
   if (person.screen) return json(403, { error: 'Sign in as a person to use the assistant.' });
   const body = await req.json().catch(() => ({}));
   const path = new URL(req.url).pathname.replace(/\/$/, '');

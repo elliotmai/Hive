@@ -24,7 +24,7 @@ export const config = { path: ['/api/flights', '/api/flights/approve', '/api/fli
 export async function handle(req, { verify = verifySupabaseToken, context = contextFor, start = startScan, kick = kickScan } = {}) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   let person;
-  try { person = await verify(token); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
+  try { person = await verify(token, { allowFace: true }); } catch { return json(401, { error: 'Sign in to Hive first.' }); }
   if (person.screen) return json(403, { error: 'Sign in as a person to see your flights.' });
   const ctx = context(person);
   const path = new URL(req.url).pathname.replace(/\/$/, '');

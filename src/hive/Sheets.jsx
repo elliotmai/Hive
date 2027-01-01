@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowClockwise, ArrowDown, ArrowSquareOut, ArrowUp, CaretLeft, Minus, SquareSplitHorizontal, X } from '@phosphor-icons/react';
 import { AUDIENCE, CATALOG, appIds, appLook, appUrl } from '@/config/catalog';
 import { AppIcon } from './Home';
+import { AppPages } from './AppPages';
 import { forgetFrame, markFrameReady } from './frameReady';
 import { locate, placedApps, placedWidgets, setStack, unstack } from './layout';
 import { Widget, WIDGETS, widgetIds } from './widgets';
@@ -12,17 +13,21 @@ import { UI } from './glyphs';
 /** Close on Escape and put focus inside, like any dialog. */
 function useDialog(onClose) {
   const ref = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose; // callers pass a new function each render: focus must not jump back each time
   useEffect(() => {
     const prev = document.activeElement;
-    ref.current?.querySelector('button, input, a')?.focus();
-    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    const first = ref.current?.querySelector('button, input, a');
+    // In a folder, the first app of the page it opens at, or focus would turn it back to page one.
+    (first?.closest('.app-pages') ? ref.current.querySelector('[data-now] button') : first)?.focus();
+    const esc = (e) => { if (e.key === 'Escape') close.current(); };
     window.addEventListener('keydown', esc);
     return () => { window.removeEventListener('keydown', esc); prev?.focus?.(); };
-  }, [onClose]);
+  }, []);
   return ref;
 }
 
-export function FolderView({ folder, origin, still, custom, badges = {}, editing, spare = [], onOpen, onRename, onTakeOut, onAddApp, onDelete, onClose }) {
+export function FolderView({ folder, origin, still, start, custom, badges = {}, editing, spare = [], onOpen, onRename, onTakeOut, onAddApp, onDelete, onClose }) {
   const ref = useDialog(onClose);
   const [name, setName] = useState(folder.name);
   const [adding, setAdding] = useState(false);
@@ -34,8 +39,8 @@ export function FolderView({ folder, origin, still, custom, badges = {}, editing
         {editing
           ? <input className="folder-name" value={name} aria-label="Folder name" onChange={(e) => setName(e.target.value)} onBlur={() => onRename(name)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
           : <h2 className="folder-title">{folder.name}</h2>}
-        <div className="folder-grid">
-          {folder.apps.map((id) => (
+        <AppPages apps={folder.apps} grid="folder-grid" start={start} badges={badges} label={folder.name} arrows
+          cell={(id) => (
             <div className="tile" key={id}>
               <button className="tile-btn" onClick={(e) => !editing && onOpen(id, e.currentTarget.querySelector('.icon'))}>
                 <AppIcon id={id} custom={custom} badge={badges[id]} /><span className="tile-name">{appLook(id, custom).name}</span>
@@ -46,8 +51,7 @@ export function FolderView({ folder, origin, still, custom, badges = {}, editing
                 </button>
               )}
             </div>
-          ))}
-        </div>
+          )} />
         {editing && (
           <>
             <p className="sheet-note">Tap the arrow to move an app back to the home screen.</p>
@@ -211,11 +215,11 @@ export function StackWithSheet({ targetKey, layout, onPick, onClose }) {
   );
 }
 
-export function AddSheet({ layout, data, now, custom = {}, onAddApp, onAddWidget, onAddStack, onClose }) {
+export function AddSheet({ layout, apps: all, data, now, custom = {}, onAddApp, onAddWidget, onAddStack, onClose }) {
   const ref = useDialog(onClose);
   const onHome = placedApps(layout);
   const widgetsOn = placedWidgets(layout);
-  const apps = appIds.filter((id) => !onHome.has(id));
+  const apps = all.filter((id) => !onHome.has(id));
   const widgets = widgetIds.filter((w) => !widgetsOn.has(w));
   return (
     <div className="scrim hive-layer" onClick={onClose}>

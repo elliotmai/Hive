@@ -32,3 +32,10 @@ test('shortcuts stay out of the way while typing', () => {
   assert.equal(typing({ target: { tagName: 'DIV', isContentEditable: true } }), true);
   assert.equal(typing({ target: { tagName: 'BUTTON' } }), false);
 });
+
+test('the sidebar leaves out apps a household screen may not show', () => {
+  const apps = Object.keys(CATALOG).filter((id) => !CATALOG[id].screenHidden);
+  const { pinned, groups } = railOrder(defaultLayout(), apps);
+  const shown = [...pinned, ...groups.flatMap((g) => g.apps)];
+  assert.deepEqual([...shown].sort(), [...apps].sort());
+});

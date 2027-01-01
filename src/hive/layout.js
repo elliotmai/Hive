@@ -52,6 +52,16 @@ export function defaultLayout() {
   };
 }
 
+/** A folder of apps shows at most this many at once; the rest are on its next pages. */
+export const FOLDER_PAGE = 6;
+
+/** A folder's apps in pages of FOLDER_PAGE (always at least one page). */
+export function appPages(apps) {
+  const out = [];
+  for (let i = 0; i < apps.length; i += FOLDER_PAGE) out.push(apps.slice(i, i + FOLDER_PAGE));
+  return out.length ? out : [[]];
+}
+
 /** Apps that are on the home screen anywhere: grid, dock or a folder. */
 export function placedApps(layout) {
   const out = new Set();
