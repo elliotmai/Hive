@@ -70,3 +70,10 @@ test('greets by the time of day', () => {
   assert.equal(hello(new Date(2026, 10, 28, 14)), 'Good afternoon');
   assert.equal(hello(new Date(2026, 10, 28, 20)), 'Good evening');
 });
+
+test('a recognized person sees their own tasks and the household’s; nobody recognized sees all', () => {
+  const data = { hivetasks: [{ id: 'a', who: 'E' }, { id: 'b', who: 'K' }, { id: 'h', household: true }, { id: 'g', household: true, who: 'E' }], gtasks: [], tasks: [], events: [], trips: [] };
+  assert.deepEqual(viewFor(data, { initial: 'E' }).hivetasks.map((t) => t.id), ['a', 'h', 'g']);
+  assert.deepEqual(viewFor(data, { initial: 'K' }).hivetasks.map((t) => t.id), ['b', 'h']);
+  assert.equal(viewFor(data, null).hivetasks.length, 4);
+});

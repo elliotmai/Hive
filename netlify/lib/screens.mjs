@@ -281,6 +281,25 @@ export function mergeHiveTasks(results) {
   return { tasks };
 }
 
+/**
+ * The household's own tasks (tasks.items with a household) as the board lists
+ * them. Nobody's are left "household": no `who`, so every view shows them. One
+ * given to a person carries their initial: on a screen it shows for that
+ * person (and in Both); off a screen, only the person it is given to sees it.
+ * Done ones are left out.
+ */
+export function poolTasksFor(rows, { people = null, viewerUid = null } = {}) {
+  const byId = new Map((people || []).map((p) => [p.uid, p]));
+  const out = [];
+  for (const t of rows || []) {
+    if (t.done) continue;
+    const owner = t.assignee_id ? byId.get(t.assignee_id) : null;
+    if (!people && t.assignee_id && t.assignee_id !== viewerUid) continue;
+    out.push({ id: t.id, title: t.title, due: t.due || null, account: '', household: true, ...(owner ? whoOf(owner) : {}) });
+  }
+  return out;
+}
+
 /** Wander for several people: a shared trip once, carrying both and each one's own travel. */
 export function mergeWander(results) {
   const trips = new Map();

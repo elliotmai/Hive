@@ -6,6 +6,13 @@
  */
 export const WHATS_NEW = [
   {
+    version: '2027.01.01.1',
+    date: 'January 2027',
+    items: [
+      'The fridge now shows household tasks in its chores list. With nobody in front of it, it shows everyone’s chores and tasks. When it recognizes you, it shows yours plus the household’s, and goes back to everyone’s when you walk away.',
+    ],
+  },
+  {
     version: '2027.01.01',
     date: 'January 2027',
     items: [

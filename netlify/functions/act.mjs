@@ -57,10 +57,11 @@ export default async (req, context) => {
       if (path.startsWith('/api/todos/hive/')) {
         let as = user, taskId = id;
         if (isScreen(user)) {
+          // A person's task carries whose it is (`<uid>~<id>`). A household task has a plain id:
+          // the screen changes it itself (row security lets a member change the household's).
           const hit = personFor(await screenPeople(gate.household), id, 'google');
-          if (!hit) return json(403, { error: 'That isn’t shown on this screen' });
-          as = asPerson(hit.person);
-          taskId = hit.id;
+          if (hit) { as = asPerson(hit.person); taskId = hit.id; }
+          else if (id.includes('~')) return json(403, { error: 'That isn’t shown on this screen' });
         }
         if (!as) return json(401, { error: 'Sign in to Hive first' });
         try { await changeTask(contextFor(as), { id: taskId, done: body.done }); } catch (e) {

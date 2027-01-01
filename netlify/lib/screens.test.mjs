@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeKeys, verifyPass } from './hiveAssertion.mjs';
 import { appAuth, passHeader } from './hiveUser.mjs';
 import { boardGate } from './household.mjs';
-import { bothView, claimScreen, householdPeople, initialsFor, looksLikeCode, mergeGoogle, mergeLearnleaf, mergeWander, normalizeCode, personFor, removeScreen, screenPass, screenTheme, SCREEN_EMAIL_DOMAIN, tagId, untagId, withMembers } from './screens.mjs';
+import { bothView, claimScreen, householdPeople, initialsFor, looksLikeCode, mergeGoogle, mergeLearnleaf, mergeWander, normalizeCode, personFor, poolTasksFor, removeScreen, screenPass, screenTheme, SCREEN_EMAIL_DOMAIN, tagId, untagId, withMembers } from './screens.mjs';
 
 const HID = '11111111-2222-3333-4444-555555555555';
 const SCREEN = { uid: '99999999-0000-0000-0000-000000000001', email: `screen-x@${SCREEN_EMAIL_DOMAIN}`, email_verified: true, name: 'Kitchen screen', screen: HID };
@@ -231,4 +231,21 @@ test('Both asks only people who share, as themselves, and says who is missing', 
   assert.deepEqual(conn, { status: 'unconfigured', reason: 'Eli hasn’t connected Google in Hive yet' });
   const thrown = await bothView([ELI], 'wander', async () => { throw new Error('boom'); }, mergeWander);
   assert.equal(thrown.status, 'error');
+});
+
+test('household tasks: nobody’s are everyone’s, given ones carry their person, done ones are left out', () => {
+  const people = [{ uid: 'e', name: 'Eli', initial: 'E' }, { uid: 'k', name: 'Katy', initial: 'K' }];
+  const rows = [
+    { id: 1, title: 'Drip faucets', due: '2027-01-01', assignee_id: null },
+    { id: 2, title: 'Cut acrylic', due: null, assignee_id: 'e' },
+    { id: 3, title: 'Wash sheets', due: null, assignee_id: 'k' },
+    { id: 4, title: 'Done thing', done: true },
+  ];
+  // On a screen: everyone's, each carrying whose it is (nobody's carry no `who`).
+  const onScreen = poolTasksFor(rows, { people });
+  assert.deepEqual(onScreen.map((t) => [t.title, t.who ?? null]), [['Drip faucets', null], ['Cut acrylic', 'E'], ['Wash sheets', 'K']]);
+  assert.ok(onScreen.every((t) => t.household && t.account === ''));
+  // Off a screen: the household's own and the ones given to you, never a housemate's.
+  const mine = poolTasksFor(rows, { viewerUid: 'e' });
+  assert.deepEqual(mine.map((t) => t.title), ['Drip faucets', 'Cut acrylic']);
 });
