@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleAlexa, speakable, clearPodCache, DEADLINE_MS } from './alexa.mjs';
+import { handleAlexa, speakable, clearPodCache, toolsForQuestion, GROUPS, DEADLINE_MS } from './alexa.mjs';
 import { APPS } from './ask.mjs';
 import { Refused } from './alexaVerify.mjs';
 
@@ -126,4 +126,75 @@ test('each kind of question gets its first word back, and unknown intents do not
   assert.deepEqual(seen, ['Add milk to the shopping list', 'What is for dinner', 'When is my next trip']);
   const j = await say(intent('SomethingElse', 'x'), { turn: async () => { throw new Error('must not run'); } });
   assert.match(speech(j), /can not do that/);
+});
+
+const VOICE = 'amzn1.ask.person.ABCDEFGHIJKLMNOP';
+const withVoice = (body, id = VOICE) => ({ ...body, context: { System: { person: { personId: id } } } });
+
+test('a linked voice acts as that person; an unlinked or missing voice acts as the household', async () => {
+  clearPodCache();
+  const seen = [];
+  const turn = async (app, msgs, person) => { seen.push(person.uid); return { reply: 'ok', drafts: [], tools: [] }; };
+  const personOf = async (uid) => ({ uid, email: `${uid}@x.test`, name: 'N' });
+  const voices = { userFor: async (v) => (v === VOICE ? 'eli-uid' : null) };
+  await say(withVoice(intent('AskIntent', 'hi')), { turn, personOf, voices });
+  await say(withVoice(intent('AskIntent', 'hi'), 'amzn1.ask.person.SOMEONEELSEXX'), { turn, personOf, voices });
+  await say(intent('AskIntent', 'hi'), { turn, personOf, voices });
+  assert.deepEqual(seen, ['eli-uid', POD, POD]);
+});
+
+test('link my voice reads a code once; with no recognized voice it explains how to set one up', async () => {
+  const issued = [];
+  const voices = { issueCode: async (v) => { issued.push(v); return '048213'; } };
+  let j = await say(withVoice(intent('LinkVoiceIntent')), { voices });
+  assert.match(speech(j), /0 4 8 2 1 3/);
+  assert.match(speech(j), /Settings, Alexa voice/);
+  assert.deepEqual(issued, [VOICE]);
+  j = await say(intent('LinkVoiceIntent'), { voices });
+  assert.match(speech(j), /do not recognize your voice/);
+  assert.equal(issued.length, 1);
+});
+
+test('a spoken name or a made-up voice id never links anything', async () => {
+  const voices = { issueCode: async () => { throw new Error('must not run'); } };
+  const j = await say(withVoice(intent('LinkVoiceIntent'), 'bad id!'), { voices });
+  assert.match(speech(j), /do not recognize your voice/);
+});
+
+test('forget my voice drops only the voice that spoke', async () => {
+  const gone = [];
+  const voices = { forget: async (v) => { gone.push(v); return 1; } };
+  const j = await say(withVoice(intent('ForgetVoiceIntent')), { voices });
+  assert.match(speech(j), /forgot your voice/);
+  assert.deepEqual(gone, [VOICE]);
+});
+
+test('a linked voice has the Brain tools for daily life, never delete, message, money, jobs, Journal or memory writes', () => {
+  const t = APPS.alexaPerson.tools;
+  assert.ok(!APPS.alexaPerson.autoSave);
+  assert.ok(t.length > 30);
+  for (const n of t) assert.ok(!/delete|remove|message|inbox|confirm|decide|finance|jobs|journal|drink|ask_remember|ask_forget|build_request|wren|board_|^brain_|^land_/.test(n), n);
+  for (const [, list] of GROUPS) for (const n of list) assert.ok(t.includes(n), `${n} is in a group but not allowed`);
+});
+
+test('a linked voice only sends Claude the tool groups the question needs', () => {
+  assert.deepEqual(toolsForQuestion('add call the vet to my tasks').sort(), ['task_add', 'task_change', 'task_list']);
+  const both = toolsForQuestion('what is for dinner and any chores today');
+  assert.ok(both.includes('kitchen_meal_plan') && both.includes('farm_chore_list') && !both.includes('task_add'));
+  assert.ok(toolsForQuestion('hmm').includes('task_list'));
+  assert.ok(toolsForQuestion('hmm').length <= 8);
+});
+
+test('a linked voice runs the person app with the narrowed tools and the same spoken yes', async () => {
+  clearPodCache();
+  const seen = [];
+  const turn = async (app, msgs, person, opts) => { seen.push([app, opts.only]); return { reply: 'ok', drafts: [], tools: [] }; };
+  const voices = { userFor: async () => 'eli-uid' };
+  const personOf = async (uid) => ({ uid, email: `${uid}@x.test`, name: 'Eli' });
+  await say(withVoice(intent('AskIntent', 'what is on my calendar')), { turn, personOf, voices });
+  await say(intent('AskIntent', 'what is on my calendar'), { turn, personOf, voices });
+  assert.equal(seen[0][0], 'alexaPerson');
+  assert.deepEqual(seen[0][1].sort(), ['calendar_events', 'calendar_free_together']);
+  assert.equal(seen[1][0], 'alexa');
+  assert.equal(seen[1][1], undefined);
 });

@@ -6,9 +6,13 @@
  * chores and trips, nothing personal. Rules:
  *
  *   - Only Amazon's signed requests for OUR skill get in (alexaVerify.mjs).
- *   - It acts as ONE dedicated Hive account, the speaker account, named by
- *     ALEXA_POD_USER (its account id, so there is no key to leak). Anyone in
- *     the room can talk to an Echo, so it never acts as a person.
+ *   - By default it acts as ONE dedicated Hive account, the household
+ *     account, named by ALEXA_POD_USER (its account id, so there is no key to
+ *     leak). Anyone in the room can talk to an Echo. A voice Alexa recognizes
+ *     (personId) acts as that person only once they linked it: "link my
+ *     voice" makes the Echo read out a one-time code, typed into Hive
+ *     Settings while signed in (supabase/migrations/20270101230000). A name
+ *     said aloud links nothing.
  *   - Claude only drafts. A spoken "yes" in the same conversation saves what
  *     was drafted; "no" drops it. Nothing is saved without it.
  *   - Alexa gives a skill about 8 seconds. Answers use a fast model and are
@@ -63,6 +67,39 @@ const reply = (text, { end = false, reprompt, attrs = {} } = {}) => json(200, {
 
 const EMPTY = () => json(200, { version: '1.0', response: {} });
 
+const VOICE_RE = /^[\w.:-]{10,300}$/;
+/**
+ * The tool groups a linked voice may use, and the words that call each one up.
+ * Only the matching groups go to Claude, so the prompt stays small and the
+ * answer fits Alexa's eight seconds. Nothing here deletes, messages anyone,
+ * or opens money, jobs, Journal or memory.
+ */
+export const GROUPS = [
+  [/\b(tasks?|to-?dos?|remind|reminders?|due|overdue)\b/i, ['task_list', 'task_add', 'task_change']],
+  [/\b(notes?|write down|jot)\b/i, ['note_list', 'note_add', 'note_change']],
+  [/\b(dinner|lunch|breakfast|meals?|shopping|groceries|grocery|pantry|recipes?|cook\w*|fridge|freezer|food|buy|bought)\b/i,
+    ['kitchen_meal_plan', 'kitchen_pantry', 'kitchen_shopping_list', 'kitchen_add_shopping', 'kitchen_tick_shopping', 'kitchen_plan_meal', 'kitchen_change_meal', 'kitchen_find_recipes', 'kitchen_add_inventory']],
+  [/\b(chores?|cows?|cattle|calf|calves|farm|feed\w*|heats?|breed\w*|pens?|herd|horses?|chickens?)\b/i,
+    ['farm_chore_list', 'farm_chores', 'farm_add_chore', 'farm_tick_chores', 'farm_groups', 'farm_animal']],
+  [/\b(trips?|travel\w*|hotel|stays?|vacation|itinerary|flying|airport)\b/i, ['wander_trips', 'wander_trip', 'wander_trip_summary', 'wander_add_event', 'wander_add_idea']],
+  [/\b(calendar|schedule|meetings?|appointments?|events?|free|busy|tomorrow|this week)\b/i, ['calendar_events', 'calendar_free_together']],
+  [/\b(birthdays?|gifts?|anniversary|friends?|family)\b/i, ['folks_people', 'folks_add_note', 'folks_add_gift_idea']],
+  [/\b(homework|assignments?|school|class\w*|learnleaf|studying)\b/i, ['learnleaf_summary', 'learnleaf_tasks', 'learnleaf_add_task', 'learnleaf_set_task_status']],
+  [/\b(price|fares?|flight watch|watching flights)\b/i, ['flight_watches', 'flight_add_watch', 'flight_change_watch']],
+  [/\b(auctions?|bids?|bidding)\b/i, ['auction_watches', 'auction_add_watch', 'auction_change_watch']],
+  [/\b(what do you know|what do you remember)\b/i, ['ask_facts']],
+];
+const DEFAULT_GROUP = ['task_list', 'task_add', 'kitchen_meal_plan', 'kitchen_shopping_list', 'kitchen_add_shopping', 'calendar_events', 'wander_trips'];
+
+/** The tools a linked voice's question needs: every group its words match, else the everyday few. */
+export function toolsForQuestion(text) {
+  const names = new Set();
+  for (const [re, list] of GROUPS) if (re.test(text)) list.forEach((n) => names.add(n));
+  return names.size ? [...names] : DEFAULT_GROUP;
+}
+
+const CODE_SPOKEN = (c) => String(c).split('').join(' ');
+
 let who = null;
 /** The speaker account, looked up once in a while. */
 async function podPerson({ uid, personOf }) {
@@ -86,6 +123,20 @@ export const SPOKEN = { AskIntent: '', AddIntent: 'Add ', WhatIntent: 'What ', W
 
 const HELP = 'Ask me about your tasks, the shopping list, dinner, the pantry, farm chores or trips. You can also say add milk to the shopping list.';
 
+/** The voice table, through Supabase's service role (`call` is brainCaller). */
+export function voiceStore(call) {
+  const rpc = async (fn, args) => {
+    const res = await call(`/rest/v1/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json', 'content-profile': 'brain', 'accept-profile': 'brain' }, body: JSON.stringify(args) });
+    if (!res.ok) throw new Error(`${fn} answered ${res.status}`);
+    return res.json();
+  };
+  return {
+    userFor: async (vid) => (await rpc('alexa_voice_user', { vid })) || null,
+    issueCode: (vid) => rpc('alexa_issue_code', { vid }),
+    forget: (vid) => rpc('alexa_forget_voice', { vid }),
+  };
+}
+
 /**
  * Handle one Alexa request. `deps` lets the tests replace everything that
  * touches the network.
@@ -93,7 +144,7 @@ const HELP = 'Ask me about your tasks, the shopping list, dinner, the pantry, fa
 export async function handleAlexa(req, deps = {}) {
   const {
     env = {}, call, claude, turn = askTurn, run = callAction, context = contextFor, state = askState, log = logAsk,
-    personOf = personById, verify = verifyAlexa, now = Date.now(), deadline = DEADLINE_MS,
+    personOf = personById, verify = verifyAlexa, voices = null, now = Date.now(), deadline = DEADLINE_MS,
   } = deps;
   if (req.method !== 'POST') return json(405, { error: 'POST only' });
   const raw = (await req.text()).slice(0, 64 * 1024);
@@ -126,16 +177,37 @@ export async function handleAlexa(req, deps = {}) {
   if (name === 'AMAZON.HelpIntent') return reply(HELP, { reprompt: HELP, attrs });
   if (name === 'AMAZON.FallbackIntent') return wrap('Sorry, I did not get that. Try saying ask, then your question.', { keep: true, attrs });
 
-  let pod;
+  // Who is talking: a linked voice acts as that person, everyone else as the household.
+  const voiceId = String(body?.context?.System?.person?.personId || '');
+  const vs = voices || voiceStore(call);
+  let person; let isLinked = false;
   try {
-    pod = await podPerson({ uid: env.ALEXA_POD_USER, personOf });
+    const linked = VOICE_RE.test(voiceId) ? await Promise.resolve().then(() => vs.userFor(voiceId)).catch(() => null) : null;
+    person = linked ? (await personOf(linked)) : (await podPerson({ uid: env.ALEXA_POD_USER, personOf })).person;
+    if (linked && !person?.email) person = (await podPerson({ uid: env.ALEXA_POD_USER, personOf })).person;
+    else isLinked = Boolean(linked);
   } catch (e) {
     console.error('[alexa] account', e.message);
     return reply('Hive could not sign in on this speaker. Try again later.', { end: true });
   }
-  const { person } = pod;
   const ctx = context(person);
   const as = (tool, input) => run(tool, input, { call, person, context: () => ctx });
+
+  if (name === 'LinkVoiceIntent') {
+    if (!VOICE_RE.test(voiceId)) return wrap('I do not recognize your voice yet. Set up voice recognition in the Alexa app, turn on personalize skills for this skill, then try again.', { keep: true, attrs });
+    try {
+      const code = await vs.issueCode(voiceId);
+      return wrap(`Your code is ${CODE_SPOKEN(code)}. Type it into Hive, Settings, Alexa voice, in the next ten minutes. I will say it once more: ${CODE_SPOKEN(code)}.`, { keep: true, attrs });
+    } catch (e) {
+      console.error('[alexa] code', e.message);
+      return wrap('I could not make a code just now. Try again in a moment.', { keep: true, attrs });
+    }
+  }
+  if (name === 'ForgetVoiceIntent') {
+    if (!VOICE_RE.test(voiceId)) return wrap('I do not recognize your voice, so there is nothing to forget.', { keep: true, attrs });
+    const n = await vs.forget(voiceId).catch(() => 0);
+    return wrap(n ? 'Okay, I forgot your voice. I will use the household again.' : 'Your voice was not linked.', { keep: true, attrs });
+  }
 
   if (name === 'AMAZON.YesIntent' || name === 'AMAZON.NoIntent') {
     const pending = Array.isArray(attrs.pending) ? attrs.pending.filter((id) => /^[0-9a-fA-F-]{36}$/.test(String(id))).slice(0, MAX_PENDING) : [];
@@ -169,8 +241,9 @@ export async function handleAlexa(req, deps = {}) {
       .slice(-MAX_HISTORY).map((m) => ({ role: m.role, content: m.content.slice(0, 500) }));
     const messages = [...history, { role: 'user', content: text }];
     const started = Date.now();
-    const out = await withDeadline(turn('alexa', messages, person, {
+    const out = await withDeadline(turn(isLinked ? 'alexaPerson' : 'alexa', messages, person, {
       claude: claude || newClaude(), run: as, facts: [], model: env.ALEXA_MODEL || MODEL, maxTurns: 5,
+      ...(isLinked ? { only: toolsForQuestion(messages.filter((m) => m.role === 'user').slice(-2).map((m) => m.content).join(' ')) } : {}),
     }), deadline);
     await log(ctx, 'alexa', { tools: out.tools, drafts: out.drafts.length, ms: Date.now() - started });
     const said = speakable(out.reply);

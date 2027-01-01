@@ -323,6 +323,28 @@ export async function revokeBrainKey(hash) {
   must(await sb.schema('core').from('api_tokens').update({ revoked_at: new Date().toISOString() }).eq('hash', hash).eq('app', 'brain'));
 }
 
+/**
+ * Alexa voice: type the code the Echo read out ("Alexa, ask ranch hive to link
+ * my voice") and that voice acts as you. Codes last ten minutes, work once,
+ * and five wrong tries lock it for ten minutes (brain.alexa_link).
+ */
+export async function linkAlexaVoice(code) {
+  const sb = await supabase();
+  return must(await sb.schema('brain').rpc('alexa_link', { code: String(code || '').replace(/\D/g, '') }));
+}
+
+/** How many Alexa voices are linked to me. */
+export async function alexaVoices() {
+  const sb = await supabase();
+  return must(await sb.schema('brain').rpc('alexa_my_voices'));
+}
+
+/** Unlink all of my Alexa voices. */
+export async function unlinkAlexaVoices() {
+  const sb = await supabase();
+  return must(await sb.schema('brain').rpc('alexa_unlink_mine'));
+}
+
 /** Owner: remove one of the household's screens. Its sign-in ends everywhere. */
 export async function removeScreen(id) {
   const token = await idToken();

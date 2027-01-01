@@ -159,6 +159,34 @@ APPS.alexa = {
 - Questions ("what is on my list", "what's for dinner", "when is my next trip"): read with your tools and answer in a sentence or two.`,
 };
 
+/**
+ * A voice Alexa recognized and the person linked (alexa.mjs): the same tools
+ * Hive Brain gives Claude in the chat apps, as that person, except everything
+ * that deletes, messages someone, or opens a personal app (money, jobs,
+ * Journal, memory). alexa.mjs sends only the groups a question needs so the
+ * answer stays inside Alexa's eight seconds. Writes are still drafts that a
+ * spoken "yes" saves.
+ */
+APPS.alexaPerson = {
+  name: 'Hive on Alexa', label: 'voice assistant',
+  tools: [
+    'task_list', 'task_add', 'task_change', 'note_list', 'note_add', 'note_change',
+    'kitchen_meal_plan', 'kitchen_pantry', 'kitchen_shopping_list', 'kitchen_add_shopping', 'kitchen_tick_shopping', 'kitchen_plan_meal', 'kitchen_change_meal', 'kitchen_find_recipes', 'kitchen_add_inventory',
+    'farm_chore_list', 'farm_chores', 'farm_add_chore', 'farm_tick_chores', 'farm_groups', 'farm_animal',
+    'wander_trips', 'wander_trip', 'wander_trip_summary', 'wander_add_event', 'wander_add_idea',
+    'calendar_events', 'calendar_free_together',
+    'folks_people', 'folks_add_note', 'folks_add_gift_idea',
+    'learnleaf_summary', 'learnleaf_tasks', 'learnleaf_add_task', 'learnleaf_set_task_status',
+    'flight_watches', 'flight_add_watch', 'flight_change_watch',
+    'auction_watches', 'auction_add_watch', 'auction_change_watch',
+    'ask_facts',
+  ],
+  focus: `Your answer is spoken aloud, so speak plainly: one to three short sentences, no markdown, no lists, no symbols.
+- This is the person's own voice: use their own tasks, notes, calendar, lists and the household's shared things. You have no tool for deleting anything, messaging anyone, money, jobs or Journal: say in one sentence that is not available by voice.
+- For an add or a change, call the tool once for exactly what was said, then say what you drafted in one sentence. Do not say it is saved; the speaker asks for a yes.
+- Questions: read with your tools and answer in a sentence or two.`,
+};
+
 export const appNames = () => Object.keys(APPS);
 
 const STATUS = [
@@ -196,9 +224,10 @@ export function toolsFor(appKey) {
  * One turn of Ask in `appKey`. `run(name, input)` runs a tool as the person;
  * `onStatus(text)` hears what it is doing. Returns { reply, drafts, tools }.
  */
-export async function askTurn(appKey, messages, person, { claude, run, facts = [], onStatus = () => {}, model = MODEL, maxTurns = MAX_TURNS, today = todayIn() } = {}) {
+export async function askTurn(appKey, messages, person, { claude, run, facts = [], onStatus = () => {}, model = MODEL, maxTurns = MAX_TURNS, today = todayIn(), only = null } = {}) {
   if (!APPS[appKey]) throw new Error(`No assistant for ${appKey}`);
-  const tools = toolsFor(appKey);
+  // `only` narrows the app's tools to the ones this question needs (shorter prompt, faster answer).
+  const tools = toolsFor(appKey).filter((t) => !only || only.includes(t.name));
   const allowed = new Set(tools.map((t) => t.name));
   const system = systemPrompt(appKey, person, today, facts);
   const convo = [...messages];

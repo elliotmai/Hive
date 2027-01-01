@@ -3,42 +3,133 @@
     "languageModel": {
       "invocationName": "ranch hive",
       "intents": [
-        { "name": "AMAZON.CancelIntent", "samples": [] },
-        { "name": "AMAZON.HelpIntent", "samples": [] },
-        { "name": "AMAZON.StopIntent", "samples": [] },
-        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
-        { "name": "AMAZON.FallbackIntent", "samples": [] },
-        { "name": "AMAZON.YesIntent", "samples": [] },
-        { "name": "AMAZON.NoIntent", "samples": [] },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.YesIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
+        },
         {
           "name": "AskIntent",
-          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
-          "samples": ["ask {query}", "tell me {query}", "check {query}", "look up {query}", "read me {query}", "show me {query}"]
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "ask {query}",
+            "tell me {query}",
+            "check {query}",
+            "look up {query}",
+            "read me {query}",
+            "show me {query}"
+          ]
         },
         {
           "name": "AddIntent",
-          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
-          "samples": ["add {query}", "put {query}"]
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "add {query}",
+            "put {query}"
+          ]
         },
         {
           "name": "WhatIntent",
-          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
-          "samples": ["what {query}"]
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "what {query}"
+          ]
         },
         {
           "name": "WhenIntent",
-          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
-          "samples": ["when {query}"]
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "when {query}"
+          ]
         },
         {
           "name": "WhoIntent",
-          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
-          "samples": ["who {query}"]
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "who {query}"
+          ]
         },
         {
           "name": "HowIntent",
-          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
-          "samples": ["how {query}"]
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "how {query}"
+          ]
+        },
+        {
+          "name": "LinkVoiceIntent",
+          "slots": [],
+          "samples": [
+            "link my voice",
+            "connect my voice",
+            "remember my voice",
+            "this is me",
+            "set up my voice",
+            "sign me in"
+          ]
+        },
+        {
+          "name": "ForgetVoiceIntent",
+          "slots": [],
+          "samples": [
+            "forget my voice",
+            "unlink my voice",
+            "disconnect my voice",
+            "stop recognizing my voice"
+          ]
         }
       ],
       "types": []
