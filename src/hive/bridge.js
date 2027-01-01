@@ -2,7 +2,7 @@ import { markFrameReady } from './frameReady';
 import { CATALOG } from '@/config/catalog';
 import { passFor, supabase } from './account';
 import { isPreview } from '@/config/channel';
-import { sessionValue, withoutRefresh } from './sessionShare';
+import { sessionValue, withoutRefresh, faceCookieValue } from './sessionShare';
 import { currentTheme, onTheme } from './shell/theme';
 import { themeForFrame } from './themes';
 
@@ -60,6 +60,14 @@ const PREVIEW_APP = /^https:\/\/(dev|sandbox)--[a-z0-9-]+\.netlify\.app$/;
 
 /** Give a framed app that can't see Hive's cookie this Hive's sign-in, without its refresh token (see sessionShare.js). */
 function pushSession(frame) {
+  const app = CATALOG[frame.dataset.app];
+  // On a household screen with a face in view, an app a face may open gets that person's sign-in instead (sendFace).
+  if (screenFaces && lastFace && app?.session && app.face) { sendFace(frame); return; }
+  pushScreen(frame);
+}
+
+/** The Hive sign-in this page itself holds (on a household screen: the screen's). */
+function pushScreen(frame) {
   const app = CATALOG[frame.dataset.app];
   const origin = originOf(frame.dataset.app);
   if (!origin || !frame.contentWindow || app.made || !(app.session || (isPreview && PREVIEW_APP.test(origin)))) return;
@@ -245,6 +253,13 @@ async function sendFace(frame) {
   let session = null;
   try { session = who ? await faceSessionFor(who, id) : null; } catch (e) { console.warn(`[hive] no face sign-in for ${id}:`, e.message); }
   if (who !== lastFace) return; // they moved on while the session was made
+  if (CATALOG[id].session) {
+    // Apps that take Hive's own sign-in (Calendar, Tasks...): open as that person, or back to the screen's own when nobody is in view.
+    const value = session ? faceCookieValue(session) : null;
+    if (value) frame.contentWindow.postMessage({ type: 'hive:session', v: 1, value }, origin);
+    else pushScreen(frame);
+    return;
+  }
   frame.contentWindow?.postMessage({ type: 'hive:face', v: 1, id: session ? who : null, session }, origin);
 }
 

@@ -74,26 +74,26 @@ export const CATALOG = {
   finances: { name: 'Finances', screenHidden: true, url: 'https://hive-finances.vercel.app', session: true, color: '#0e5c55', glyph: 'wallet', audience: 'anyone', personal: true, blurb: 'Your subscriptions and recurring bills, found in your email, and where you could pay less.' },
   // Calendar: every linked Google account's calendars in one place (Settings, Linked Google accounts).
   // Your own accounts are yours; another person's show only if they turned the household switch on.
-  calendar: { name: 'Calendar', url: 'https://hive-calendar-psi.vercel.app', session: true, color: '#2f5fb3', glyph: 'calendar', audience: 'anyone', personal: true, blurb: 'Every Google calendar you have linked, and the household\'s shared ones, in one week view.' },
+  calendar: { name: 'Calendar', url: 'https://hive-calendar-psi.vercel.app', session: true, face: true, color: '#2f5fb3', glyph: 'calendar', audience: 'anyone', personal: true, blurb: 'Every Google calendar you have linked, and the household\'s shared ones, in one week view.' },
   // Tasks: Hive's own list, kept in step with Google Tasks on the accounts linked in Settings.
-  hivetasks: { name: 'Tasks', url: 'https://hive-tasks-weld.vercel.app', session: true, color: '#b5473a', glyph: 'tasklist', audience: 'anyone', personal: true, blurb: 'Your to-dos, kept in step with Google Tasks on every account you linked. Type one to add it.' },
+  hivetasks: { name: 'Tasks', url: 'https://hive-tasks-weld.vercel.app', session: true, face: true, color: '#b5473a', glyph: 'tasklist', audience: 'anyone', personal: true, blurb: 'Your to-dos, kept in step with Google Tasks on every account you linked. Type one to add it.' },
   // Notes: your own notes and checklists, private unless you share a note with the household.
-  notes: { name: 'Notes', url: 'https://hive-notes-bay.vercel.app', session: true, color: '#2c7a54', glyph: 'note', audience: 'anyone', personal: true, blurb: 'Notes and checklists with labels and search. Private until you share one with the household.' },
+  notes: { name: 'Notes', url: 'https://hive-notes-bay.vercel.app', session: true, face: true, color: '#2c7a54', glyph: 'note', audience: 'anyone', personal: true, blurb: 'Notes and checklists with labels and search. Private until you share one with the household.' },
   // Folks: a private memory of the people who matter: dates, what they told you, gift ideas and what you gave.
   // Yours alone; reminders go out through Hive notifications.
   // Job Search: personal (each person sees only their own). Reads your job emails and company boards, scores roles,
   // pings your phone, writes application packets, tracks status (netlify/lib/jobs.mjs). Never tracked by name, never in Hive Brain.
-  jobs: { name: 'Job Search', url: 'https://hive-jobs.vercel.app', session: true, color: '#8c2f39', glyph: 'briefcase', audience: 'anyone', personal: true, blurb: 'Roles that fit you, found in your job emails and company boards, with every application tracked.' },
-  folks: { name: 'Folks', url: 'https://hive-folks.vercel.app', session: true, color: '#c8532a', glyph: 'people', audience: 'anyone', personal: true, blurb: 'Birthdays, what people told you, gift ideas, and a nudge to reach out. Private to you.' },
+  jobs: { name: 'Job Search', url: 'https://hive-jobs.vercel.app', session: true, face: true, color: '#8c2f39', glyph: 'briefcase', audience: 'anyone', personal: true, blurb: 'Roles that fit you, found in your job emails and company boards, with every application tracked.' },
+  folks: { name: 'Folks', url: 'https://hive-folks.vercel.app', session: true, face: true, color: '#c8532a', glyph: 'people', audience: 'anyone', personal: true, blurb: 'Birthdays, what people told you, gift ideas, and a nudge to reach out. Private to you.' },
   // Land: look for land and homes against rules you set (acres, barns, price, how far from work or a job).
   // Yours alone. Listings are pasted in (listing sites forbid scraping); public maps add drive times and flood zones.
-  land: { name: 'Land', url: 'https://hive-land.vercel.app', session: true, color: '#2b6a3a', glyph: 'map', audience: 'anyone', personal: true, blurb: 'Find land and homes that fit what you want, and how far each is from work or a job. Private to you.' },
+  land: { name: 'Land', url: 'https://hive-land.vercel.app', session: true, face: true, color: '#2b6a3a', glyph: 'map', audience: 'anyone', personal: true, blurb: 'Find land and homes that fit what you want, and how far each is from work or a job. Private to you.' },
   // Flight Watch: watches flights on airlines you pick between places you pick, finds events worth flying to, checks everyone's
   // calendar, pings your phone, and builds a Wander trip once you approve. Never books or buys anything (netlify/lib/hiveFlights.mjs).
-  flights: { name: 'Flight Watch', url: 'https://hive-flights-pi.vercel.app', session: true, color: '#2a5890', glyph: 'plane', audience: 'anyone', personal: true, blurb: 'Watches flights on the airlines you pick, finds events worth a trip, checks calendars, and builds a Wander trip when you approve.' },
+  flights: { name: 'Flight Watch', url: 'https://hive-flights-pi.vercel.app', session: true, face: true, color: '#2a5890', glyph: 'plane', audience: 'anyone', personal: true, blurb: 'Watches flights on the airlines you pick, finds events worth a trip, checks calendars, and builds a Wander trip when you approve.' },
   // Auction Watch: watches auction sites (Nellis first) for things you describe in your own words, judges lots by meaning, and pings your phone.
   // Never bids or buys (netlify/lib/hiveAuctionsFind.mjs).
-  auctions: { name: 'Auction Watch', url: 'https://hive-auctions.vercel.app', session: true, color: '#0e7c7b', glyph: 'gavel', audience: 'anyone', personal: true, blurb: 'Watches auction sites for things you describe in your own words, and pings your phone about good fits. Never bids.' },
+  auctions: { name: 'Auction Watch', url: 'https://hive-auctions.vercel.app', session: true, face: true, color: '#0e7c7b', glyph: 'gavel', audience: 'anyone', personal: true, blurb: 'Watches auction sites for things you describe in your own words, and pings your phone about good fits. Never bids.' },
   // Workshop: Claude's side projects and ideas (brain.workshop), logged by Claude sessions through the Hive Brain connector.
   // You answer with taps. Also shown on the Hive TV.
   workshop: { name: 'Workshop', url: 'https://hive-workshop-five.vercel.app', session: true, color: '#4b43b8', glyph: 'flask', audience: 'household', blurb: 'Wren’s house: a room for its interests, journal, mood, projects, mind map and asks, with its pictures on the wall and a chat in the living room.' },
