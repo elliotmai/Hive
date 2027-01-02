@@ -17,7 +17,7 @@ Laundry Room Light. Anyone in the room can switch them (same as Alexa today).
 No cameras, no Blink.
 
 Hive never reaches into the house. `plug_set` puts a request in
-`brain.plug_requests` and waits up to 4 seconds for the answer. Home Assistant
+`brain.plug_requests` and waits up to 2.5 seconds for the answer. Home Assistant
 at home calls out to Hive to collect it:
 
 ```
