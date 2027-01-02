@@ -11,7 +11,7 @@
 export const PLUGS = ['Living Room Light 1', 'Living Room Light 2', 'Laundry Room Light'];
 const STALE_S = 30 * 60;
 const WINDOW_S = 3 * 3600;
-const WAIT_MS = 4000;
+const WAIT_MS = 2500;
 const POLL_MS = 500;
 
 const MIN_F = -40;
