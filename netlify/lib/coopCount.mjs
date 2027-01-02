@@ -50,6 +50,34 @@ export const rpcTick = (call) => async (lim) => {
   return res.json();
 };
 
+/**
+ * GET /api/coop-flock: the flock size GalaxyFarm holds for the coop, for the
+ * same coop key. Read-only, one number; the counting model never sees it.
+ * `flock` is brain.coop_flock's answer.
+ */
+export async function handleCoopFlock(req, { env = {}, flock } = {}) {
+  if (!/^[0-9a-fA-F]{64}$/.test(String(env.COOP_COUNT_KEY_HASH || ''))) return json(503, { error: 'Coop counting is not set up.' });
+  const given = /^Bearer (.+)$/.exec(req.headers.get('authorization') || '')?.[1] || '';
+  if (!given || !same(sha(given), env.COOP_COUNT_KEY_HASH)) return json(401, { error: 'Not allowed.' });
+  if (req.method !== 'GET') return json(405, { error: 'GET only' });
+  try {
+    const f = await flock();
+    if (f?.error) return json(409, { error: f.error });
+    const t = Date.parse(f?.updated);
+    if (!f || typeof f.name !== 'string' || !Number.isInteger(f.count) || f.count < 0 || !Number.isFinite(t)) throw new Error('unexpected answer');
+    return json(200, { name: f.name, count: f.count, updated: new Date(t).toISOString() });
+  } catch (e) {
+    console.error('[coop-flock]', e.message);
+    return json(502, { error: 'GalaxyFarm could not be read, so the flock size is unknown.' });
+  }
+}
+
+export const rpcFlock = (call) => async () => {
+  const res = await call('/rest/v1/rpc/coop_flock', { method: 'POST', headers: { 'content-type': 'application/json', 'content-profile': 'brain', 'accept-profile': 'brain' }, body: '{}' });
+  if (!res.ok) throw new Error(`coop_flock answered ${res.status}`);
+  return res.json();
+};
+
 export async function handleCoopCount(req, { env = {}, tick, claude } = {}) {
   if (!/^[0-9a-fA-F]{64}$/.test(String(env.COOP_COUNT_KEY_HASH || '')) || !env.ANTHROPIC_API_KEY) return json(503, { error: 'Coop counting is not set up.' });
   const given = /^Bearer (.+)$/.exec(req.headers.get('authorization') || '')?.[1] || '';
