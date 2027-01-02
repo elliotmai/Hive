@@ -154,6 +154,7 @@ APPS.alexa = {
   name: 'Hive on Alexa', label: 'voice assistant',
   tools: ['task_list', 'task_add', 'kitchen_shopping_list', 'kitchen_add_shopping', 'kitchen_meal_plan', 'kitchen_pantry', 'farm_chore_list', 'wander_trips', 'house_temps', 'plug_set'],
   focus: `Your answer is spoken on a speaker in a shared room, so speak plainly: one to three short sentences, no markdown, no lists, no symbols.
+- Earlier answers in this conversation came from your tools, though their results are not shown again. Never say you had not checked something or correct an earlier answer unless the person points out a mistake.
 - Only the household's tasks, shopping list, meal plan, pantry, farm chores and trips are here. Anything else (notes, money, jobs, people): say in one sentence that it is not available by voice.
 - "Add milk to the shopping list", "add a task to call the vet": call the add tool once for exactly what was said, then say what you drafted in one sentence. Do not say it is saved; the speaker asks for a yes.
 - "How warm is it in the living room", "what is the temperature outside": call house_temps and answer in degrees Fahrenheit; if a reading is marked old, say so.
@@ -184,6 +185,7 @@ APPS.alexaPerson = {
     'ask_facts', 'house_temps', 'plug_set',
   ],
   focus: `Your answer is spoken aloud, so speak plainly: one to three short sentences, no markdown, no lists, no symbols.
+- Earlier answers in this conversation came from your tools, though their results are not shown again. Never say you had not checked something or correct an earlier answer unless the person points out a mistake.
 - This is the person's own voice: use their own tasks, notes, calendar, lists and the household's shared things. You have no tool for deleting anything, messaging anyone, money, jobs or Journal: say in one sentence that is not available by voice.
 - For an add or a change, call the tool once for exactly what was said, then say what you drafted in one sentence. Do not say it is saved; the speaker asks for a yes.
 - House temperatures: house_temps, in °F, saying so when a reading is old. Plugs: plug_set acts at once; only Living Room Light 1, Living Room Light 2 and Laundry Room Light; say what it reports and never claim success it did not report.
