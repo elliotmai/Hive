@@ -37,6 +37,9 @@ export function makeKeys() {
   };
 }
 
+/** The public half of a signing key, in HIVE_PUBLIC_KEY's format. Safe to share. */
+export const publicKeyOf = (signingKey) => createPublicKey(privateKey(signingKey)).export({ format: 'der', type: 'spki' }).toString('base64');
+
 /** Sign a pass for `app`. `user` = { uid, email, email_verified, name }. */
 export function signPass(user, app, signingKey, { now = Date.now() } = {}) {
   if (!app || typeof app !== 'string') throw new Error('no app');

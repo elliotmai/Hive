@@ -21,10 +21,10 @@ Hive never reaches into the house. `plug_set` puts a request in
 at home calls out to Hive to collect it:
 
 ```
-GET  https://<hive>/api/plugs?wait=8        Authorization: Bearer <PLUG_QUEUE_KEY>
+GET  https://<hive>/api/plugs?wait=8        Authorization: Bearer <key>
   -> { "requests": [ { "id", "plug", "action": "on"|"off", "created", "expires" } ] }
 
-POST https://<hive>/api/plugs/report        Authorization: Bearer <PLUG_QUEUE_KEY>
+POST https://<hive>/api/plugs/report        Authorization: Bearer <key>
   { "id": "<request id>", "ok": true|false, "changed": true|false, "detail": "short note" }
   -> 200 { ok: true }   409 if that request is not waiting for a report
 ```
@@ -37,5 +37,6 @@ POST https://<hive>/api/plugs/report        Authorization: Bearer <PLUG_QUEUE_KE
 - The key can do nothing but these two calls, for one household
   (`PLUG_HOUSEHOLD_ID`). Dev: https://dev--fridge-board-7u23.netlify.app.
 
-Environment (Hive site, branch-deploy context on dev): `PLUG_QUEUE_KEY`,
+Environment (Hive site, branch-deploy context on dev): `PLUG_QUEUE_KEY_HASH` (SHA-256 hex of the key; the key itself
+stays in Home Assistant),
 `PLUG_HOUSEHOLD_ID`. Migration: `20270102010000_plug_queue.sql`.
