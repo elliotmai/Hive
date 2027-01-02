@@ -59,3 +59,21 @@ test('the daily limit answers 429 and a broken limiter fails closed', async () =
   assert.equal((await handleCoopCount(req({ image_base64: IMG }), { env, tick: async () => false, claude: claudeSaying('') })).status, 429);
   assert.equal((await handleCoopCount(req({ image_base64: IMG }), { env, tick: async () => { throw new Error('db'); }, claude: claudeSaying('') })).status, 502);
 });
+
+test('coop-flock: same key, one number, errors never guesses', async () => {
+  const { handleCoopFlock } = await import('./coopCount.mjs');
+  const get = (key = KEY, method = 'GET') => new Request('https://x.test/api/coop-flock', { method, headers: key ? { authorization: `Bearer ${key}` } : {} });
+  const good = async () => ({ name: 'Chickens', count: 6, updated: '2026-12-16 22:34:34.358+00' });
+  const r = await handleCoopFlock(get(), { env, flock: good });
+  assert.deepEqual(await r.json(), { name: 'Chickens', count: 6, updated: '2026-12-16T22:34:34.358Z' });
+  assert.equal((await handleCoopFlock(get('wrong'), { env, flock: good })).status, 401);
+  assert.equal((await handleCoopFlock(get(null), { env, flock: good })).status, 401);
+  assert.equal((await handleCoopFlock(get(KEY, 'POST'), { env, flock: good })).status, 405);
+  assert.equal((await handleCoopFlock(get(), { env: {}, flock: good })).status, 503);
+  const amb = await handleCoopFlock(get(), { env, flock: async () => ({ error: 'More than one laying flock is kept in the coop.' }) });
+  assert.equal(amb.status, 409); assert.match((await amb.json()).error, /More than one/);
+  for (const bad of [async () => { throw new Error('relation does not exist'); }, async () => ({ name: 'x', count: 'six', updated: 'now' }), async () => null]) {
+    const e = await handleCoopFlock(get(), { env, flock: bad });
+    assert.equal(e.status, 502); const b = await e.json(); assert.equal(b.count, undefined); assert.doesNotMatch(JSON.stringify(b), /relation/);
+  }
+});
