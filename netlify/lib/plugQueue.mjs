@@ -10,7 +10,7 @@
  * (PLUG_QUEUE_KEY_HASH, hex), so the key itself lives only at home. It can do
  * nothing but these two calls, for the household PLUG_HOUSEHOLD_ID. Requests
  * are on or off for three fixed plugs and are dropped after 30 seconds.
- * Docs: docs/alexa-plugs.md.
+ * Docs: docs/alexa-plugs.md. (The key hash is set per deploy context in Netlify.)
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 
