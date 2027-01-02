@@ -87,9 +87,10 @@ export const GROUPS = [
   [/\b(homework|assignments?|school|class\w*|learnleaf|studying)\b/i, ['learnleaf_summary', 'learnleaf_tasks', 'learnleaf_add_task', 'learnleaf_set_task_status']],
   [/\b(price|fares?|flight watch|watching flights)\b/i, ['flight_watches', 'flight_add_watch', 'flight_change_watch']],
   [/\b(auctions?|bids?|bidding)\b/i, ['auction_watches', 'auction_add_watch', 'auction_change_watch']],
+  [/\b(temperatures?|how (warm|hot|cold)|degrees|thermostat|outside|sensors?|lights?|lamps?|plugs?|turn (on|off)|switch (on|off))\b/i, ['house_temps', 'plug_set']],
   [/\b(what do you know|what do you remember)\b/i, ['ask_facts']],
 ];
-const DEFAULT_GROUP = ['task_list', 'task_add', 'kitchen_meal_plan', 'kitchen_shopping_list', 'kitchen_add_shopping', 'calendar_events', 'wander_trips'];
+const DEFAULT_GROUP = ['task_list', 'task_add', 'kitchen_meal_plan', 'kitchen_shopping_list', 'kitchen_add_shopping', 'calendar_events', 'wander_trips', 'house_temps'];
 
 /** The tools a linked voice's question needs: every group its words match, else the everyday few. */
 export function toolsForQuestion(text) {
