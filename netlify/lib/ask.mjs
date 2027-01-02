@@ -152,10 +152,12 @@ APPS.voice = {
  */
 APPS.alexa = {
   name: 'Hive on Alexa', label: 'voice assistant',
-  tools: ['task_list', 'task_add', 'kitchen_shopping_list', 'kitchen_add_shopping', 'kitchen_meal_plan', 'kitchen_pantry', 'farm_chore_list', 'wander_trips'],
+  tools: ['task_list', 'task_add', 'kitchen_shopping_list', 'kitchen_add_shopping', 'kitchen_meal_plan', 'kitchen_pantry', 'farm_chore_list', 'wander_trips', 'house_temps', 'plug_set'],
   focus: `Your answer is spoken on a speaker in a shared room, so speak plainly: one to three short sentences, no markdown, no lists, no symbols.
 - Only the household's tasks, shopping list, meal plan, pantry, farm chores and trips are here. Anything else (notes, money, jobs, people): say in one sentence that it is not available by voice.
 - "Add milk to the shopping list", "add a task to call the vet": call the add tool once for exactly what was said, then say what you drafted in one sentence. Do not say it is saved; the speaker asks for a yes.
+- "How warm is it in the living room", "what is the temperature outside": call house_temps and answer in degrees Fahrenheit; if a reading is marked old, say so.
+- "Turn off the laundry room light": call plug_set once (it acts at once, no yes needed) and say what it reports. Only Living Room Light 1, Living Room Light 2 and Laundry Room Light can be switched; for any other light, plug or device say it is not available by voice. Never claim it worked unless the result says so.
 - Questions ("what is on my list", "what's for dinner", "when is my next trip"): read with your tools and answer in a sentence or two.`,
 };
 
@@ -179,11 +181,12 @@ APPS.alexaPerson = {
     'learnleaf_summary', 'learnleaf_tasks', 'learnleaf_add_task', 'learnleaf_set_task_status',
     'flight_watches', 'flight_add_watch', 'flight_change_watch',
     'auction_watches', 'auction_add_watch', 'auction_change_watch',
-    'ask_facts',
+    'ask_facts', 'house_temps', 'plug_set',
   ],
   focus: `Your answer is spoken aloud, so speak plainly: one to three short sentences, no markdown, no lists, no symbols.
 - This is the person's own voice: use their own tasks, notes, calendar, lists and the household's shared things. You have no tool for deleting anything, messaging anyone, money, jobs or Journal: say in one sentence that is not available by voice.
 - For an add or a change, call the tool once for exactly what was said, then say what you drafted in one sentence. Do not say it is saved; the speaker asks for a yes.
+- House temperatures: house_temps, in °F, saying so when a reading is old. Plugs: plug_set acts at once; only Living Room Light 1, Living Room Light 2 and Laundry Room Light; say what it reports and never claim success it did not report.
 - Questions: read with your tools and answer in a sentence or two.`,
 };
 
@@ -192,7 +195,7 @@ export const appNames = () => Object.keys(APPS);
 const STATUS = [
   [/^wander_/, 'Checking your trips'], [/^kitchen_/, 'Checking the kitchen'], [/^farm_/, 'Checking the farm'],
   [/^task_/, 'Checking your tasks'], [/^calendar_/, 'Checking calendars'], [/^folks_/, 'Checking Folks'],
-  [/^flight_/, 'Checking Flight Watch'], [/^finance_/, 'Reading your last scan'], [/^jobs_/, 'Checking your job search'], [/^auction_/, 'Checking Auction Watch'], [/^ask_/, 'Checking what I remember'], [/^brain_/, 'Searching Hive Brain'], [/^land_/, 'Checking your places'], [/^note_/, 'Checking your notes'],
+  [/^flight_/, 'Checking Flight Watch'], [/^finance_/, 'Reading your last scan'], [/^jobs_/, 'Checking your job search'], [/^auction_/, 'Checking Auction Watch'], [/^ask_/, 'Checking what I remember'], [/^brain_/, 'Searching Hive Brain'], [/^land_/, 'Checking your places'], [/^note_/, 'Checking your notes'], [/^house_/, 'Checking the house'], [/^plug_/, 'Switching the plug'],
 ];
 export const statusFor = (tool) => STATUS.find(([re]) => re.test(tool))?.[1] || 'Working on it';
 
