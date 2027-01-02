@@ -6,19 +6,21 @@
  *                                 (1-8 seconds) it holds until one arrives.
  *   POST /api/plugs/report        {id, ok, changed, detail}: what happened.
  *
- * Sign in with `Authorization: Bearer <PLUG_QUEUE_KEY>`. That key can do
+ * Sign in with `Authorization: Bearer <key>`. Hive keeps only the key's SHA-256
+ * (PLUG_QUEUE_KEY_HASH, hex), so the key itself lives only at home. It can do
  * nothing but these two calls, for the household PLUG_HOUSEHOLD_ID. Requests
  * are on or off for three fixed plugs and are dropped after 30 seconds.
  * Docs: docs/alexa-plugs.md.
  */
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const UUID = /^[0-9a-fA-F-]{36}$/;
 export const MAX_WAIT_S = 8;
 
+const sha = (k) => createHash('sha256').update(String(k)).digest('hex');
 const same = (a, b) => {
-  const x = Buffer.from(String(a)); const y = Buffer.from(String(b));
+  const x = Buffer.from(String(a).toLowerCase()); const y = Buffer.from(String(b).toLowerCase());
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
@@ -32,9 +34,9 @@ export function rpcStore(call) {
 }
 
 export async function handlePlugs(req, { env = {}, store, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-  if (!env.PLUG_QUEUE_KEY || !UUID.test(String(env.PLUG_HOUSEHOLD_ID || ''))) return json(503, { error: 'The plug queue is not set up.' });
+  if (!/^[0-9a-fA-F]{64}$/.test(String(env.PLUG_QUEUE_KEY_HASH || '')) || !UUID.test(String(env.PLUG_HOUSEHOLD_ID || ''))) return json(503, { error: 'The plug queue is not set up.' });
   const given = /^Bearer (.+)$/.exec(req.headers.get('authorization') || '')?.[1] || '';
-  if (!same(given, env.PLUG_QUEUE_KEY)) return json(401, { error: 'Not allowed.' });
+  if (!given || !same(sha(given), env.PLUG_QUEUE_KEY_HASH)) return json(401, { error: 'Not allowed.' });
   const hid = env.PLUG_HOUSEHOLD_ID;
   const path = new URL(req.url).pathname.replace(/\/+$/, '');
 

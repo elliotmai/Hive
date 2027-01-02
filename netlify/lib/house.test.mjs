@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { actions, tempsText, latestByKey, PLUGS } from './actions/house.mjs';
 import { handlePlugs } from './plugQueue.mjs';
@@ -64,7 +65,7 @@ test('the house tools are Ask-only and reach Alexa, never the Brain connector', 
 const KEY = 'k'.repeat(24);
 const HID = 'd990fc59-33aa-4ccd-8325-cecfe9b30782';
 const RID = '11111111-1111-4111-8111-111111111111';
-const env = { PLUG_QUEUE_KEY: KEY, PLUG_HOUSEHOLD_ID: HID };
+const env = { PLUG_QUEUE_KEY_HASH: createHash('sha256').update(KEY).digest('hex'), PLUG_HOUSEHOLD_ID: HID };
 const req = (path, { key = KEY, method = 'GET', body } = {}) => new Request(`https://x.test${path}`, { method, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
 
 test('the queue refuses without the key and when unset', async () => {
